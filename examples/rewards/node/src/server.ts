@@ -12,7 +12,7 @@
 //
 // The user is the `X-Demo-User` header: `admin`, or the ID of a member. The demo has no sign-in.
 import { createServer, memoryStore } from '@scribe-ts/server'
-import { Host, MemoryStore, type MessageStore, type Runtime } from '@ledger-ts/server'
+import { Host, MemoryStore, type MessageStore, type Publisher, type Runtime } from '@ledger-ts/server'
 import { ledgerFetch, scribeCommands } from '@ledger-ts/server/scribe'
 import { isAdmin, memberOf, type DemoUser } from './domain.js'
 import { rewardsRuntime } from './index.js'
@@ -25,6 +25,8 @@ export interface DemoServerOptions {
   store?: MessageStore
   /** The real clock. The demo adds the days of `POST /rewards/clock` to it. */
   now?: () => Date
+  /** Publishes the results and the entity changes. The in-page demo of the app gives its topics here. */
+  publisher?: Publisher
 }
 
 /** The user of a request, from `X-Demo-User`. */
@@ -65,6 +67,7 @@ export class DemoServer {
     this.runtime = rewardsRuntime(options.store ?? new MemoryStore(), {
       clock: () => new Date(realNow().getTime() + this.#offsetMs),
       allowed: (user, id) => isAdmin(user) || (user != null && memberOf(id) === (user as DemoUser).id),
+      ...(options.publisher ? { publisher: options.publisher } : {}),
     })
     this.host = new Host(this.runtime)
     const scribe = createServer({ store: memoryStore(), user: demoUser, commands: scribeCommands({ runtime: this.runtime }) })

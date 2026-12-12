@@ -62,6 +62,8 @@ export class FakeLedger {
   readonly ledgerUrl: string
   readonly #answers = new Map<string, FakeAnswer | ((run: FakeRun) => FakeAnswer)>()
   readonly #results = new Map<string, Record<string, unknown>>()
+  /** The first answer of each client ID, as the reply table of Scribe keeps it. */
+  readonly #replies = new Map<string, Record<string, unknown>>()
   readonly #presenters = new Map<string, { category: string; values: Map<string, { version: bigint; data: unknown }> }>()
   #position = 0n
 
@@ -153,8 +155,10 @@ export class FakeLedger {
       context: (attributes.context ?? {}) as Record<string, string>,
       result: null,
     }
-    const earlier = this.#results.get(clientId)
-    if (earlier) return this.#runResponse(run, { ...earlier, replayed: true })
+    // Scribe answers a client ID that it has with 200 and its first answer (a Scribe reply), even
+    // when the result changed after it.
+    const earlier = this.#replies.get(clientId)
+    if (earlier) return this.#runResponse(run, earlier, 200)
 
     const configured = this.#answers.get(run.command)
     if (!configured) return json(404, errorBody(404, 'not-found', `The fake has no answer for ${run.command}`))
@@ -165,12 +169,13 @@ export class FakeLedger {
     }
     const result = this.#result(clientId, answer) ?? this.#base(clientId, answer.status)
     this.#results.set(clientId, result)
+    this.#replies.set(clientId, result)
     this.runs.push({ ...run, result })
     return this.#runResponse(run, result)
   }
 
-  #runResponse(run: FakeRun, result: Record<string, unknown>): Response {
-    return json(201, {
+  #runResponse(run: FakeRun, result: Record<string, unknown>, status = 201): Response {
+    return json(status, {
       data: {
         type: 'command-runs',
         id: run.clientId,

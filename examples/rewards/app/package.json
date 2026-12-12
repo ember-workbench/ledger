@@ -1,0 +1,35 @@
+{
+  "name": "rewards-demo-app",
+  "private": true,
+  "description": "The Ember demo app of Ledger: a wallet, a checkout and an admin page on the rewards registry.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "e2e": "vite build && vitest run -c vitest.e2e.config.ts"
+  },
+  "dependencies": {
+    "@ember/test-waiters": "^4.1.2",
+    "@glimmer/component": "^2.2.1",
+    "@ledger-ts/ember": "workspace:*",
+    "@ledger-ts/server": "workspace:*",
+    "@scribe-ts/commands-client": "^1.1.0",
+    "@scribe-ts/server": "^1.1.0",
+    "buffer": "^6.0.3",
+    "ember-source": "~6.12.1",
+    "rewards-demo-node": "workspace:*"
+  },
+  "devDependencies": {
+    "@babel/core": "^7.28.0",
+    "@types/babel__core": "^7.20.5",
+    "@types/node": "^22.19.0",
+    "babel-plugin-ember-template-compilation": "^3.0.0",
+    "playwright": "1.63.0",
+    "typescript": "^7.0.2",
+    "vite": "^7.1.0",
+    "vitest": "^5.1.2"
+  }
+}

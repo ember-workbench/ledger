@@ -14,6 +14,9 @@ refunds, adjustments, transfers and expiry. It is an example. It is not part of 
 | `rails/`  | Ruby     | `ledger-rails`      |
 | `django/` | Python   | `ledger-core`       |
 | `node/`   | Node     | `@ledger-ts/server` |
+| `app/`    | Ember    | `@ledger-ts/ember`  |
+
+The Ember app ([app/README.md](app/README.md)) is the client of the demo. It can use each server.
 
 Each version has the same parts:
 
@@ -54,7 +57,7 @@ Each version has an HTTP server with the same routes. The Ember demo app can use
 | `GET /rewards/clock`                            | The time of the demo                                                  |
 | `POST /rewards/clock` with `{ "days": n }`      | Moves the time of the demo, then runs the clocks (admin)              |
 
-- The user is the `X-Demo-User` header: `admin`, or the ID of a member such as `m1`. The demo
+- The user is the `X-Demo-User` header: `admin`, or the ID of a member such as `ada`. The demo
   has no sign-in. Do not put a demo server on a public network.
 - Each answer has CORS headers, because the demo app runs on another origin.
 - The host runs in the process of the server, because the views keep their rows in memory.
@@ -87,4 +90,10 @@ uv run pytest
 # Node (from the root of the repository)
 pnpm install
 pnpm --filter rewards-demo-node test
+
+# The app in Chromium, with the server in the page and the Node server
+pnpm --filter rewards-demo-app e2e
 ```
+
+To run the end-to-end test of the app on the Rails and Django servers too, start them on ports
+3000 and 8000, then run `LEDGER_E2E_SERVERS=node,rails,django pnpm --filter rewards-demo-app e2e`.

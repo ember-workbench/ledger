@@ -2,6 +2,7 @@ packages:
   - packages/*
   - examples/*
   - examples/rewards/node
+  - examples/rewards/app
 onlyBuiltDependencies:
   - better-sqlite3
   - esbuild

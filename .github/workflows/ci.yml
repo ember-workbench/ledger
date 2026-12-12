@@ -129,7 +129,7 @@ jobs:
         run: uv run --with "django>=5.2,<6" pytest ledger-django/tests
 
   rewards:
-    name: Rewards demo (Ruby, Python)
+    name: Rewards demo (Ruby, Python, the app in Chromium)
     runs-on: ubuntu-latest
     env:
       LEDGER_PROPERTY_RUNS: "100"
@@ -149,3 +149,19 @@ jobs:
         working-directory: examples/rewards/django
       - run: uv run --locked ruff check && uv run --locked ruff format --check
         working-directory: examples/rewards/django
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter rewards-demo-app exec playwright install --with-deps chromium
+      - name: Start the Rails and Django demo servers
+        run: |
+          (cd examples/rewards/rails && bundle exec rackup -p 3000 > ../rails.log 2>&1 &)
+          (cd examples/rewards/django && uv run --locked python manage.py demo_server 8000 > ../django.log 2>&1 &)
+      - run: pnpm --filter rewards-demo-app e2e
+        env:
+          LEDGER_E2E_SERVERS: node,rails,django
+      - if: failure()
+        run: cat examples/rewards/rails.log examples/rewards/django.log

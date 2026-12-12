@@ -4,7 +4,8 @@ import { it } from 'vitest'
 import { MemoryStore, type MessageStore } from '@ledger-ts/server'
 import { RuntimeRunner } from '@ledger-ts/server/conformance'
 import { FixedClock } from '@ledger-ts/server/testing'
-import { accountProjection, readView, rewardsRuntime, scenarios } from '../src/index.js'
+import { accountProjection, readView, rewardsRuntime } from '../src/index.js'
+import { scenarios } from '../src/scenarios.js'
 
 for (const kase of scenarios()) {
   it(kase.name, async () => {

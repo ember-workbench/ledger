@@ -154,8 +154,10 @@ export class LedgerClient {
       outcome.status === 202 || raw == null
         ? this.#normalize({ commandId: clientId, status: 'pending' }, clientId)
         : this.#normalize(raw, clientId)
-    if (options.wait === false || !result.waiting) return result
-    return this.#wait(result, options)
+    // 200: Scribe had a run with this client ID, and gave its first answer. Nothing ran again.
+    const replayed = outcome.status === 200 || result.replayed
+    if (options.wait === false || !result.waiting) return { ...result, replayed }
+    return { ...(await this.#wait(result, options)), replayed }
   }
 
   /** Reads the result of a command now. Only the user who sent the command can read it. */

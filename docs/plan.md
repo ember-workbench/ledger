@@ -2,11 +2,41 @@
 
 Event sourcing on the server, in classes, for Ember apps.
 
-Status: Draft. Date: 2026-12-12. Revision 12: the domain of the rewards demo (see "Changes in
+Status: Draft. Date: 2026-12-12. Revision 13: the demo servers and the demo app (see "Changes in
+revision 13"). Revision 12: the domain of the rewards demo (see "Changes in
 revision 12"). Revision 11: the time of a command (see "Changes in revision 11"). Revision 10: the changes from the build of phase 10, the tooling. Revision 9: the changes from the build of phases 7 to 9, views,
 processes, clocks and testing kits. Revision 8: the changes from the
 build of phase 4, Python. Revision 7: the changes from the build of phase 3, Ember. Revision 6: the changes from the build of phase 5, Node. Revision 5: the changes from the build of phases 0 to 2. Revision 4: two command modes (201 and 202), and the rewards registry is
 the example of the demo site only.
+
+## Changes in revision 13
+
+These changes come from the build of the demo servers and the demo app in phase 11.
+
+- **Each version of the demo has an HTTP server** with the same routes: Scribe, the Ledger routes,
+  and `/rewards/...` for the views, the accounts and the clock of the demo. The user is the
+  `X-Demo-User` header, so the demo has no sign-in. The host runs in the process of the server,
+  because the views keep their rows in memory. The servers publish to no Dovetail: the client
+  polls the result of an async command.
+- **The demo has policies**: a member can send the commands of an account of their own, the admin
+  can send each command, and the internal commands of the expiry and the transfer have no HTTP
+  route. The Scribe catalog calls a policy with no context, so a policy allows a missing account.
+- **The runtime of Rails and Django takes a clock** (`config.clock`, `LEDGER["CLOCK"]`), so the
+  demo can move its time.
+- **The demo app is a Vite app with no ember-cli.** `renderComponent` renders one component, the
+  hash of the URL is the state, and a Babel plugin compiles the `precompileTemplate` calls at
+  build time. The forms and the tables are plain HTML; Lattice and Formwright come in phase 15.
+- **The app can run the Node demo server in the page.** So the demo site works with no server.
+  Shims give the browser the Node APIs of the server (SHA-1, MD5, `Buffer`, `AsyncLocalStorage`).
+  The server in the page takes one request at a time, because the shim of `AsyncLocalStorage`
+  keeps one store. In-memory topics give the results and the entity changes at once.
+- **A Scribe reply is a replay.** Scribe answers a client ID that it has with `200` and its first
+  answer. The Ember client now gives `replayed: true` for a `200`, as for a Ledger replay.
+- **The end-to-end tests use Playwright from Vitest**, on the built app. They run the member and
+  admin flows with the server in the page, then one flow over HTTP on the Node, Rails and Django
+  servers. The rewards CI job runs them on the three servers.
+- **Not done in phase 11:** the Jig stories of the demo components. They move to phase 15, with
+  Lattice and Formwright.
 
 ## Changes in revision 12
 
@@ -746,8 +776,9 @@ Positions and versions are strings in JSON. JSON numbers lose precision above 2^
 
 - Unit and component tests use `FakeLedger` of `@ledger-ts/ember/test-support`. A test gives
   the answer of each command, finishes async commands on the topic, and changes presenters.
-- A small end-to-end set runs against the Rails demo server in CI.
-- Jig stories show components with recorded presenter values and results.
+- A small end-to-end set runs the demo app in Chromium, with the server in the page and on the
+  Node, Rails and Django demo servers, in CI.
+- Jig stories show components with recorded presenter values and results (phase 15).
 
 ## The demo: a rewards points registry
 
@@ -864,11 +895,19 @@ negative adjustments, transfers out) and the balance. The balance is not less th
 
 ### The demo pages
 
-- A wallet: the balance, the points that expire soon, and the statement (Lattice).
-- A checkout: reserve, capture and release.
-- An admin page: adjust points (a Formwright form from the arguments schema), suspend and close.
-- An event panel: the streams of the page and the entity at each version (`<LedgerInspector>`).
-- A switch between the Rails, Django and Node servers.
+The app is in `examples/rewards/app` ([its README](../examples/rewards/app/README.md)).
+
+- A wallet: the balance, the lots in the order of use, a redeem form, and the statement view.
+- A checkout: a card payment earns points (async), and a payment with points holds them, then
+  captures or releases the hold.
+- An admin page: the accounts, adjust, reverse, refund, extend, suspend, reinstate and close, a
+  transfer, the clock of the demo, and the liability view.
+- The last command of each page, with two buttons: send it again with the same client ID (a
+  replay), or with a new one (the domain decides, for example `duplicate_reference`).
+- A list of the command requests and their HTTP codes, and `<LedgerInspector>` for the admin.
+- A switch between the server in the page and the Rails, Django and Node servers on localhost.
+- Plain tables and forms now. Lattice for the statement and Formwright for the admin forms come in
+  phase 15.
 
 ## Interview record
 
@@ -1034,8 +1073,9 @@ that runs an intake like this one for a new component. (Done, without the chart,
 ### Phase 11: The demo
 
 The rewards registry in `examples/` on Rails, Django and Node: the classes, the views, the expiry
-clock, the transfer process, the scenarios and the demo pages. The end-to-end set against the Rails demo, and the
-Jig stories of the Ember components.
+clock, the transfer process, the scenarios, the demo servers and the demo app. The end-to-end set
+on the app, with the server in the page and on the three demo servers. (Done. The Jig stories
+moved to phase 15.)
 
 ### Phase 12: Site and guide
 
@@ -1065,7 +1105,8 @@ Each is a branch in its own repo:
 - **Lattice:** the statement grid of the demo.
 - **Spline:** the Event Modeling chart from the contract. The contract first needs the events that
   each command writes, and the commands that each process sends.
-- **Formwright:** forms from the arguments schema of a command.
+- **Formwright:** forms from the arguments schema of a command, for the admin page of the demo.
+- **Jig:** the stories of the demo components, with recorded presenter values and results.
 - **Real Enums:** the reason codes.
 - The family footer and links in each repo.
 

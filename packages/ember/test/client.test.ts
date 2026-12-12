@@ -45,7 +45,18 @@ describe('LedgerClient.run', () => {
     const first = await client.run(Credit, { creditId: 'c1', points: 5 }, { points_account: 'a1' }, { clientId: 'f0f0f0f0-0000-4000-8000-000000000001' })
     const again = await client.run(Credit, { creditId: 'c1', points: 5 }, { points_account: 'a1' }, { clientId: first.commandId })
     expect(again.replayed).toBe(true)
+    expect(again.status).toBe('accepted')
     expect(ledger.runs).toHaveLength(1)
+  })
+
+  it('keeps replayed after the wait of an async command that ran before', async () => {
+    const { ledger, client } = setup()
+    ledger.command('points.credit', { status: 'pending' })
+    const first = await client.run(Credit, { creditId: 'c1', points: 5 }, { points_account: 'a1' }, { wait: false })
+    expect(first.replayed).toBe(false)
+    ledger.finish(first.commandId, { status: 'accepted' })
+    const again = await client.run(Credit, { creditId: 'c1', points: 5 }, { points_account: 'a1' }, { clientId: first.commandId })
+    expect(again).toMatchObject({ status: 'accepted', replayed: true })
   })
 
   it('throws the Scribe error of an error answer', async () => {

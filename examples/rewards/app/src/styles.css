@@ -1,0 +1,491 @@
+/* The demo app. Plain CSS, light and dark. */
+:root {
+  --accent: #d6a86f;
+  --accent-text: #8a5a1e;
+  --bar: #0b0b14;
+  --bg: #fbfaf7;
+  --surface: #ffffff;
+  --text: #1d1b16;
+  --muted: #6b665c;
+  --line: #e4dfd4;
+  --ok: #1f7a46;
+  --no: #b3261e;
+  --wait: #8a6d00;
+  --radius: 8px;
+  color-scheme: light dark;
+  font:
+    15px/1.5 system-ui,
+    -apple-system,
+    'Segoe UI',
+    sans-serif;
+  color: var(--text);
+  background: var(--bg);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --accent-text: #e8c08e;
+    --bg: #12121a;
+    --surface: #1a1a24;
+    --text: #ece9e2;
+    --muted: #a39e93;
+    --line: #2e2d38;
+    --ok: #5fd08f;
+    --no: #ff8a80;
+    --wait: #f2cf5b;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.86em;
+  overflow-wrap: anywhere;
+}
+
+h2 {
+  font-size: 1.35rem;
+  margin: 0 0 0.5rem;
+}
+
+h3 {
+  font-size: 1.05rem;
+  margin: 1.5rem 0 0.4rem;
+}
+
+h4 {
+  font-size: 0.95rem;
+  margin: 0 0 0.4rem;
+}
+
+.muted {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* The bar */
+.bar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1.25rem;
+  min-height: 56px;
+  padding: 0.5rem 1.25rem;
+  background: var(--bar);
+  color: #f4f1ea;
+}
+
+.bar a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.brand {
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+.brand span {
+  color: var(--accent);
+  font-weight: 500;
+}
+
+.bar nav {
+  display: flex;
+  gap: 0.25rem;
+}
+
+.bar nav a {
+  padding: 0.3rem 0.65rem;
+  border-radius: 999px;
+}
+
+.bar nav a:hover {
+  background: #ffffff1a;
+}
+
+.bar nav a[aria-current='page'] {
+  background: var(--accent);
+  color: #1d1b16;
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  margin-left: auto;
+  font-size: 0.85rem;
+}
+
+/* The bar is dark in both schemes, so its selects are too. */
+.controls select {
+  margin-left: 0.35rem;
+  background: #1d1d2a;
+  color: #f4f1ea;
+  border-color: #3a3a48;
+}
+
+.clock {
+  font-variant-numeric: tabular-nums;
+  color: #cfc9bd;
+}
+
+.note {
+  margin: 0;
+  padding: 0.6rem 1.25rem;
+  background: color-mix(in srgb, var(--accent) 18%, var(--bg));
+  border-bottom: 1px solid var(--line);
+  font-size: 0.9rem;
+}
+
+.note--error {
+  background: color-mix(in srgb, var(--no) 14%, var(--bg));
+}
+
+/* The layout */
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 26rem);
+  gap: 1.25rem;
+  max-width: 84rem;
+  margin: 0 auto;
+  padding: 1.25rem;
+}
+
+@media (max-width: 960px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.page,
+aside > section {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 1.1rem 1.25rem;
+}
+
+aside {
+  display: grid;
+  gap: 1.25rem;
+  align-content: start;
+}
+
+/* A grid item is as wide as its widest line by default: a long line of JSON must scroll in its box. */
+main,
+aside,
+aside > section,
+.ledger-inspector__body > * {
+  min-width: 0;
+}
+
+aside h2 {
+  font-size: 1.05rem;
+}
+
+/* Tables */
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+  margin: 0.25rem 0 0.75rem;
+}
+
+caption {
+  text-align: left;
+  font-weight: 600;
+  padding: 0.25rem 0;
+}
+
+th,
+td {
+  text-align: left;
+  padding: 0.35rem 0.5rem;
+  border-bottom: 1px solid var(--line);
+  vertical-align: middle;
+}
+
+th {
+  font-weight: 600;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.number {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+tr[aria-current='true'] td {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+/* The figures of an account */
+.figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr));
+  gap: 0.5rem;
+  margin: 0.75rem 0;
+}
+
+.figures div {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 0.5rem 0.75rem;
+}
+
+.figures dt {
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.figures dd {
+  margin: 0;
+  font-size: 1.35rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Forms and buttons */
+button {
+  font: inherit;
+  font-size: 0.88rem;
+  padding: 0.35rem 0.8rem;
+  border-radius: 6px;
+  border: 1px solid var(--accent-text);
+  background: var(--accent);
+  color: #1d1b16;
+  cursor: pointer;
+}
+
+button.secondary {
+  background: transparent;
+  color: var(--text);
+  border-color: var(--line);
+}
+
+button:hover:not(:disabled) {
+  filter: brightness(1.05);
+  border-color: var(--accent-text);
+}
+
+button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+button:focus-visible,
+a:focus-visible,
+select:focus-visible,
+input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+input,
+select {
+  font: inherit;
+  font-size: 0.9rem;
+  padding: 0.3rem 0.45rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+}
+
+input[type='number'] {
+  width: 7rem;
+}
+
+label {
+  font-size: 0.88rem;
+}
+
+form.inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.75rem;
+  margin: 0.5rem 0;
+}
+
+.forms {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: 0.75rem;
+  margin: 1rem 0;
+}
+
+.forms > * {
+  display: grid;
+  gap: 0.4rem;
+  align-content: start;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 0.75rem;
+  margin: 0;
+}
+
+.forms label {
+  display: grid;
+  gap: 0.2rem;
+}
+
+.forms button {
+  justify-self: start;
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+/* The result of a command */
+.result {
+  margin-top: 1.25rem;
+  padding-top: 0.25rem;
+  border-top: 1px dashed var(--line);
+}
+
+.status {
+  font-weight: 650;
+}
+
+.status--accepted {
+  color: var(--ok);
+}
+
+.status--rejected,
+.status--error {
+  color: var(--no);
+}
+
+.status--pending,
+.status--unfinished {
+  color: var(--wait);
+}
+
+.replayed {
+  border-left: 3px solid var(--accent);
+  padding-left: 0.6rem;
+}
+
+.event {
+  display: inline-block;
+  margin: 0.1rem 0;
+  padding: 0.05rem 0.4rem;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
+/* The inspector of @ledger-ts/ember */
+.ledger-inspector__streams {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin-bottom: 0.5rem;
+}
+
+.ledger-inspector__streams button {
+  background: transparent;
+  color: var(--text);
+  border-color: var(--line);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.78rem;
+}
+
+.ledger-inspector__streams button[aria-pressed='true'] {
+  background: var(--accent);
+  color: #1d1b16;
+}
+
+.ledger-inspector__body {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.ledger-inspector__messages {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 12rem;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.ledger-inspector__messages button {
+  width: 100%;
+  display: flex;
+  gap: 0.5rem;
+  background: transparent;
+  color: var(--text);
+  border: 0;
+  border-radius: 0;
+  text-align: left;
+  font-size: 0.8rem;
+}
+
+.ledger-inspector__messages li[aria-current='true'] button {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
+.ledger-inspector__position {
+  min-width: 1.5rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.ledger-inspector__detail dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.15rem 0.75rem;
+  font-size: 0.8rem;
+}
+
+.ledger-inspector__detail dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.ledger-inspector__detail h3 {
+  font-size: 0.85rem;
+  margin: 0.6rem 0 0.2rem;
+}
+
+.ledger-inspector pre {
+  margin: 0;
+  max-height: 14rem;
+  overflow: auto;
+  padding: 0.5rem;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+  font-size: 0.75rem;
+}
+
+.ledger-inspector__changes {
+  font-size: 0.8rem;
+  padding-left: 1.1rem;
+}

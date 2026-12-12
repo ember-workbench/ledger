@@ -88,6 +88,8 @@ export default class WalletCard extends Component<{ Args: { accountId: string } 
   waits for the topic. After `waitMs` (10 s), the result has the status `pending`: read it later
   with `ledger.result(commandId)`, or wait again with `ledger.wait(result)`.
 - An error answer (`422`, `403`, `409`) throws the `CommandError` of Scribe.
+- A retry with the same `clientId` runs nothing again. Scribe gives its first answer (`200`), or
+  the server gives the first result. Both give `result.replayed === true`.
 - `entity()` reads the presenter, joins the entity topic, and reads again after each change and
   after each reconnect. It stops when its parent is destroyed.
 - Each request and each wait is a test waiter, so `await settled()` waits for them.
