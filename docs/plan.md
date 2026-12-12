@@ -2,9 +2,32 @@
 
 Event sourcing on the server, in classes, for Ember apps.
 
-Status: Draft. Date: 2026-12-12. Revision 6: the changes from the build of phase 5, Node (see
-"Changes in revision 6"). Revision 5: the changes from the build of phases 0 to 2. Revision 4: two command modes (201 and 202), and the rewards registry is
+Status: Draft. Date: 2026-12-12. Revision 7: the changes from the build of phase 3, Ember (see
+"Changes in revision 7"). Revision 6: the changes from the build of phase 5, Node. Revision 5: the changes from the build of phases 0 to 2. Revision 4: two command modes (201 and 202), and the rewards registry is
 the example of the demo site only.
+
+## Changes in revision 7
+
+These changes come from the build of `@ledger-ts/ember`. The text below has them.
+
+- **The Ember types come from `ledger-ember-types`**, a generator in the package. Millwork
+  codegen reads only OpenAPI, JSON:API and GraphQL, so a Ledger source is a change to Millwork.
+  The Millwork normalizer stays in the list of changes to other tools.
+- **The contract has `entityFrom`** for each command that takes its entity ID from the Scribe
+  context. The generated argument type leaves that ID out.
+- **The result of `run()` has `reason`**, and `accepted`, `rejected` and `waiting`. The rejection
+  event is in `events`.
+- **The Ember layer has no decorators and no template.** `entity()` keeps its state in
+  `trackedObject` of `@ember/reactive`, so the package needs Ember 6.12 or later, and `tsc`
+  builds it.
+- **The topics use the Dovetail `Connection`** (`retain`, `onJoin`, `onFeed`), not the sync
+  client. A Ledger topic needs no offline queue and no store. The client reads the state again
+  after each join, so it does not lose a change from before the join or from a reconnect.
+- **The fake server is `FakeLedger`**, not MSW. A test gives the answer of each command, and
+  finishes async commands and changes presenters on the topics. It runs in the browser.
+- **The tests of the Ember layer run in Node on the modules of ember-source**, with real
+  tracking, destroyables and test waiters. The end-to-end tests use the Node server, Scribe and
+  an in-page Dovetail server. A test of a rendered component waits for the demo app (phase 11).
 
 ## Changes in revision 6
 
@@ -377,7 +400,7 @@ export default class WalletCard extends Component<{ Args: { accountId: string } 
   redeem = async (points: number) => {
     // 201: the result is in the response. 202: run() waits on the Dovetail topic.
     const result = await this.ledger.run(RedeemPoints, { points }, { points_account: this.args.accountId });
-    if (result.rejected) this.error = result.event.reason;
+    if (result.rejected) this.error = result.reason; // typed: 'insufficient_points' | ...
   };
 
   <template>
@@ -417,8 +440,9 @@ Each server exports `ledger-contract.json`: `rails ledger:contract`,
 - the names of the topics,
 - the version of the contract format.
 
-Millwork codegen gets a Ledger normalizer. It writes the command classes, the presenter shapes,
-and Real Enums for the reason codes.
+`ledger-ember-types` writes a ref for each command and presenter, with the types of the
+arguments, the context, the reason codes and the presenter data. Later, a Millwork normalizer
+can write the same refs with Real Enums for the reason codes.
 
 ### Topics
 
@@ -559,8 +583,8 @@ Positions and versions are strings in JSON. JSON numbers lose precision above 2^
 
 ### Tests of the Ember app
 
-- Unit and component tests use a fake Ledger server (MSW). It answers from the runtime suite
-  files, with `201` and `202` responses and topic messages. Harnessed runs them.
+- Unit and component tests use `FakeLedger` of `@ledger-ts/ember/test-support`. A test gives
+  the answer of each command, finishes async commands on the topic, and changes presenters.
 - A small end-to-end set runs against the Rails demo server in CI.
 - Jig stories show components with recorded presenter values and results.
 
@@ -791,9 +815,10 @@ Both suites are green.
 
 ### Phase 3: Ember
 
-`@ledger-ts/ember`: the service, `run()` for `201` and `202`, `entity()`, test waiters and Glint
-types. The Millwork normalizer. The Dovetail topics. The fake Ledger server. Publish 0.x after
-this phase: the first full path from the Ember app to the store and back.
+`@ledger-ts/ember`: the service, `run()` for `201` and `202`, `entity()`, test waiters and the
+generated types. The Dovetail topics. The fake Ledger server. Publish 0.x after this phase: the
+first full path from the Ember app to the store and back. (Done, except the publish. The path is
+tested from the client through Scribe, the Node runtime and an in-page Dovetail server.)
 
 ### Phase 4: Django and FastAPI
 

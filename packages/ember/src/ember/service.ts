@@ -1,0 +1,66 @@
+import Service from '@ember/service'
+import { waitForPromise } from '@ember/test-waiters'
+import { createCommandsClient } from '@scribe-ts/commands-client'
+import { type CommandsLike, LedgerClient, type LedgerClientOptions, type RunOptions } from '../client/client.js'
+import type { ArgsOf, CommandRef, ContextOf, DataOf, LedgerResult, PresenterRef, PresenterValue, ReasonOf } from '../client/types.js'
+
+export interface LedgerServiceConfig extends Omit<LedgerClientOptions, 'commands' | 'track'> {
+  /** The Scribe commands client. The default is a new one on `scribeUrl`. */
+  commands?: CommandsLike
+  /** The mount path of Scribe, when the service makes the commands client. */
+  scribeUrl?: string
+}
+
+/**
+ * The Ledger service. Configure it one time, for example in an instance initializer:
+ *
+ *   owner.lookup('service:ledger').configure({ baseUrl: '/ledger', scribeUrl: '/scribe', topics })
+ *
+ * Each request and each wait of the service is a test waiter, so `await settled()` waits for it.
+ */
+export default class LedgerService extends Service {
+  #client: LedgerClient | null = null
+
+  configure(config: LedgerServiceConfig): LedgerClient {
+    const { commands, scribeUrl, ...options } = config
+    this.#client = new LedgerClient({
+      ...options,
+      commands: commands ?? createCommandsClient({ baseUrl: scribeUrl ?? '/scribe', ...(options.fetch ? { fetch: options.fetch } : {}) }),
+      track: (promise) => waitForPromise(promise),
+    })
+    return this.#client
+  }
+
+  get client(): LedgerClient {
+    if (!this.#client) throw new Error('The ledger service has no configuration. Call configure() first.')
+    return this.#client
+  }
+
+  get isConfigured(): boolean {
+    return this.#client !== null
+  }
+
+  /** Runs a command. See `LedgerClient.run`. */
+  run<C extends CommandRef<any, any, any>>(
+    command: C,
+    args: ArgsOf<C>,
+    context?: ContextOf<C>,
+    options?: RunOptions,
+  ): Promise<LedgerResult<ReasonOf<C>>> {
+    return this.client.run(command, args, context, options)
+  }
+
+  result(commandId: string): Promise<LedgerResult> {
+    return this.client.result(commandId)
+  }
+
+  wait(result: LedgerResult, options?: { waitMs?: number; signal?: AbortSignal }): Promise<LedgerResult> {
+    return this.client.wait(result, options)
+  }
+
+  present<P extends PresenterRef<any>>(presenter: P, id: string): Promise<PresenterValue<DataOf<P>>> {
+    return this.client.present(presenter, id)
+  }
+}
+
+export { LedgerService }

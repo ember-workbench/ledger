@@ -1,0 +1,74 @@
+{
+  "name": "@ledger-ts/ember",
+  "version": "0.1.0",
+  "description": "The Ember client of Ledger: run commands through Scribe, wait on Dovetail topics, and show entities that stay current.",
+  "license": "MIT",
+  "author": "Joe Gaudet",
+  "homepage": "https://ember-workbench.dev/",
+  "keywords": [
+    "ember-addon",
+    "ember",
+    "event-sourcing",
+    "ledger"
+  ],
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./client": {
+      "types": "./dist/client/index.d.ts",
+      "default": "./dist/client/index.js"
+    },
+    "./test-support": {
+      "types": "./dist/test-support/index.d.ts",
+      "default": "./dist/test-support/index.js"
+    },
+    "./codegen": {
+      "types": "./dist/codegen/index.d.ts",
+      "default": "./dist/codegen/index.js"
+    },
+    "./addon-main.js": "./addon-main.cjs",
+    "./package.json": "./package.json"
+  },
+  "bin": {
+    "ledger-ember-types": "./bin/ledger-ember-types.js"
+  },
+  "files": [
+    "addon-main.cjs",
+    "bin",
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "sideEffects": false,
+  "ember-addon": {
+    "version": 2,
+    "type": "addon",
+    "main": "addon-main.cjs"
+  },
+  "scripts": {
+    "build": "rm -rf dist && tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@ember/test-waiters": "^4.1.2",
+    "@embroider/addon-shim": "^1.10.0",
+    "@scribe-ts/commands-client": "^1.1.0"
+  },
+  "peerDependencies": {
+    "ember-source": ">= 6.12.0"
+  },
+  "devDependencies": {
+    "@dovetail-ts/core": "^2.0.1",
+    "@dovetail-ts/server": "^2.0.1",
+    "@ledger-ts/server": "workspace:*",
+    "@scribe-ts/server": "^1.1.0",
+    "@types/node": "^22.19.0",
+    "ember-source": "~6.12.1",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

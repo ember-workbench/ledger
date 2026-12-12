@@ -49,7 +49,7 @@ LEDGER_MYSQL_URL=trilogy://ledger:ledger@127.0.0.1:3306/ledger_test \
 
 ```sh
 pnpm install
-pnpm test                   # memory and SQLite
+pnpm test                   # memory and SQLite, and the Ember client
 
 # Also PostgreSQL and MySQL:
 LEDGER_DATABASE_URL=postgres://postgres:postgres@localhost:5432/ledger_test \

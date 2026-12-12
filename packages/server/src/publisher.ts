@@ -23,8 +23,14 @@ export class MemoryPublisher implements Publisher {
 }
 
 /** A Dovetail server: `publish(room, document)`. */
+/** The JSON:API document of a Ledger topic. */
+export type TopicDocument = {
+  data: { type: 'ledger-command-results' | 'ledger-entity-changes'; id: string; attributes: Record<string, any> }
+}
+
+/** The part of a Dovetail server (`@dovetail-ts/server`) that the publisher uses. */
 export interface DovetailLike {
-  publish(room: string, document: Record<string, unknown>): unknown
+  publish(room: string, document: TopicDocument): unknown
 }
 
 /**
@@ -36,7 +42,7 @@ export function dovetailPublisher(server: DovetailLike | (() => DovetailLike)): 
     publish(topic, payload) {
       const target = typeof server === 'function' ? server() : server
       const command = commandTopic('')
-      const [type, id] = topic.startsWith(command)
+      const [type, id]: [TopicDocument['data']['type'], string] = topic.startsWith(command)
         ? ['ledger-command-results', topic.slice(command.length)]
         : ['ledger-entity-changes', topic.slice(entityTopic('').length)]
       target.publish(topic, { data: { type, id, attributes: payload } })
