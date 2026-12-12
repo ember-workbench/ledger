@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createServer, memoryStore } from '@scribe-ts/server'
+import Ajv2020 from 'ajv/dist/2020.js'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { conformanceRoot } from '../src/conformance/index.js'
 import {
@@ -167,10 +168,12 @@ describe('Scribe and the Ledger routes', () => {
   it('exports a contract with the fields of the schema', () => {
     const exported = contract(runtime) as any
     const schema = JSON.parse(readFileSync(join(conformanceRoot(), 'contract.schema.json'), 'utf8'))
-    expect(Object.keys(exported).sort()).toEqual(['commands', 'events', 'format', 'presenters', 'server', 'topics'])
-    expect(schema.required.every((key: string) => key in exported)).toBe(true)
+    const validate = new Ajv2020({ strict: false }).compile(schema)
+    expect(validate(exported) ? [] : validate.errors).toEqual([])
     const credit = exported.commands.find((command: any) => command.type === 'points.credit')
     expect(credit.reservation).toEqual({ category: 'creditReference', field: 'creditId' })
+    expect(credit.entityFrom).toBe('points_account')
+    expect(exported.commands.find((command: any) => command.type === 'points.open').entityFrom).toBeUndefined()
     expect(exported.commands.find((command: any) => command.type === 'points.debit').mode).toBe('async')
   })
 })

@@ -18,6 +18,7 @@ export function contract(runtime: Runtime, server = '@ledger-ts/server 0.1.0'): 
       category: commandType.category,
       idField: commandType.idField,
       mode: commandType.mode,
+      ...(commandType.entityFrom ? { entityFrom: commandType.entityFrom } : {}),
       fields: commandType.shape.contractFields(),
       schema: commandType.jsonSchema(),
       ...(commandType.reservation

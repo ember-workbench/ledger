@@ -270,6 +270,8 @@ class RailsTest < ActionDispatch::IntegrationTest
 
     credit = contract["commands"].find { |command| command["type"] == "points.credit" }
     assert_equal({ "category" => "creditReference", "field" => "creditId" }, credit["reservation"])
+    assert_equal "points_account", credit["entityFrom"]
+    assert_nil contract["commands"].find { |command| command["type"] == "points.open" }["entityFrom"]
     assert_equal "async", contract["commands"].find { |command| command["type"] == "points.debit" }["mode"]
   end
 end

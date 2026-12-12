@@ -21,6 +21,7 @@
           "category": { "type": "string", "description": "The category of the entity stream, for example account." },
           "idField": { "type": "string", "description": "The field that has the ID of the entity." },
           "mode": { "enum": ["direct", "async"] },
+          "entityFrom": { "type": "string", "description": "The Scribe context key that gives the entity ID. The client does not send idField as an argument." },
           "fields": { "type": "array", "items": { "$ref": "#/$defs/field" } },
           "schema": { "type": "object", "description": "The JSON Schema of the data of the command." },
           "reservation": {
