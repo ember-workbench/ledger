@@ -1,0 +1,142 @@
+suite: rewards
+cases:
+  - name: 13 a reversal of a spent earn makes a debt, and the next earn pays the debt first
+    steps:
+      - send: { id: $id.c1, type: points.open_account, data: { accountId: "$id.m+gold" } }
+      - send:
+          id: $id.c2
+          type: points.earn
+          mode: direct
+          data: { accountId: "$id.m+gold", reference: $id.o1, points: 100, source: purchase, expiryTime: "2026-12-01T00:00:00Z" }
+      - send: { id: $id.c3, type: points.redeem, data: { accountId: "$id.m+gold", redemptionId: $id.r1, points: 70 } }
+      - send: { id: $id.c4, type: points.reverse_earn, data: { accountId: "$id.m+gold", reference: $id.o1 } }
+        expect: { status: pending }
+      - run_host: {}
+      - result: { id: $id.c4 }
+        expect: { status: accepted, events: [EarnReversed] }
+      - entity: { id: "$id.m+gold", category: pointsAccount }
+        expect: { balance: 0, debt: 70, lots: [{ lotId: $id.o1, remaining: 0, reversed: true }] }
+      - send: { id: $id.c5, type: points.reverse_earn, mode: direct, data: { accountId: "$id.m+gold", reference: $id.o1 } }
+        expect: { status: rejected, events: [ReversalRejected], reason: no_earn }
+      - send:
+          id: $id.c6
+          type: points.earn
+          mode: direct
+          data: { accountId: "$id.m+gold", reference: $id.o2, points: 50, source: purchase, expiryTime: "2026-12-01T00:00:00Z" }
+      - entity: { id: "$id.m+gold", category: pointsAccount }
+        expect: { balance: 0, debt: 20, lots: [{ lotId: $id.o1 }, { lotId: $id.o2, points: 50, debtPaid: 50, remaining: 0 }] }
+      - send:
+          id: $id.c7
+          type: points.earn
+          mode: direct
+          data: { accountId: "$id.m+gold", reference: $id.o3, points: 40, source: purchase, expiryTime: "2026-12-01T00:00:00Z" }
+      - entity: { id: "$id.m+gold", category: pointsAccount }
+        expect: { balance: 20, debt: 0, lots: [{ lotId: $id.o1 }, { lotId: $id.o2 }, { lotId: $id.o3, debtPaid: 20, remaining: 20 }] }
+      - run_host: {}
+      - view: { name: rewards_statement, id: "$id.m+gold" }
+        expect:
+          rows:
+            - { kind: earned, points: 100, balance: 100 }
+            - { kind: redeemed, points: -70, balance: 30 }
+            - { kind: reversed, points: -30, reference: $id.o1, balance: 0 }
+            - { kind: earned, points: 0, reference: $id.o2, balance: 0 }
+            - { kind: earned, points: 20, reference: $id.o3, balance: 20 }
+      - view: { name: rewards_balances, id: "$id.m+gold" }
+        expect: { balance: 20, debt: 0 }
+
+  - name: a reversal takes the points of its lot from the holds
+    steps:
+      - send: { id: $id.c1, type: points.open_account, data: { accountId: "$id.m+gold" } }
+      - send:
+          id: $id.c2
+          type: points.earn
+          mode: direct
+          data: { accountId: "$id.m+gold", reference: $id.o1, points: 100, source: purchase, expiryTime: "2026-12-01T00:00:00Z" }
+      - send:
+          id: $id.c3
+          type: points.reserve
+          data: { accountId: "$id.m+gold", holdId: $id.h1, points: 60, endTime: "2026-01-01T00:15:00Z" }
+      - send: { id: $id.c4, type: points.reverse_earn, mode: direct, data: { accountId: "$id.m+gold", reference: $id.o1 } }
+        expect: { status: accepted, events: [EarnReversed] }
+      - entity: { id: "$id.m+gold", category: pointsAccount }
+        expect: { balance: 0, reserved: 0, debt: 0, holds: [{ holdId: $id.h1, points: 0, allocations: [] }] }
+      - send: { id: $id.c5, type: points.capture, data: { accountId: "$id.m+gold", holdId: $id.h1 } }
+        expect: { status: accepted, events: [PointsRedeemed] }
+      - entity: { id: "$id.m+gold", category: pointsAccount }
+        expect: { balance: 0, holds: [], redemptions: [{ redemptionId: $id.h1, points: 0 }] }
+
+  - name: 14 a refund gives the points back to their lots, and an expired lot comes back with the grace term
+    steps:
+      - send: { id: $id.c1, type: points.open_account, data: { accountId: "$id.m+gold" } }
+      - send:
+          id: $id.c2
+          type: points.earn
+          mode: direct
+          data: { accountId: "$id.m+gold", reference: $id.o1, points: 100, source: purchase, expiryTime: "2026-03-01T00:00:00Z" }
+      - send:
+          id: $id.c3
+          type: points.earn
+          mode: direct
+          data: { accountId: "$id.m+gold", reference: $id.o2, points: 100, source: purchase, expiryTime: "2026-12-01T00:00:00Z" }
+      - send: { id: $id.c4, type: points.redeem, data: { accountId: "$id.m+gold", redemptionId: $id.r1, points: 150 } }
+        expect: { status: accepted }
+      - time: "2026-04-01T00:00:00Z"
+      - send: { id: $id.c5, type: points.refund, data: { accountId: "$id.m+gold", redemptionId: $id.r1 } }
+        expect: { status: pending }
+      - run_host: {}
+      - result: { id: $id.c5 }
+        expect: { status: accepted, events: [RedemptionRefunded] }
+      - entity: { id: "$id.m+gold", category: pointsAccount }
+        expect:
+          balance: 200
+          lots:
+            - { lotId: $id.o1, remaining: 0 }
+            - { lotId: $id.o2, remaining: 100 }
+            - lotId: "$id.o1/refund/$id.r1"
+              points: 100
+              remaining: 100
+              source: refund
+              earnedTime: "2026-04-01T00:00:00.000Z"
+              expiryTime: "2026-05-01T00:00:00.000Z"
+          redemptions: [{ redemptionId: $id.r1, refunded: true }]
+      - send: { id: $id.c6, type: points.refund, mode: direct, data: { accountId: "$id.m+gold", redemptionId: $id.r1 } }
+        expect: { status: rejected, events: [RefundRejected], reason: already_refunded }
+      - send: { id: $id.c7, type: points.refund, mode: direct, data: { accountId: "$id.m+gold", redemptionId: $id.r9 } }
+        expect: { status: rejected, reason: no_redemption }
+      - view: { name: rewards_statement, id: "$id.m+gold" }
+        expect:
+          rows:
+            - { kind: earned, points: 100, balance: 100 }
+            - { kind: earned, points: 100, balance: 200 }
+            - { kind: redeemed, points: -150, balance: 50 }
+            - { kind: refunded, points: 150, reference: $id.r1, balance: 200, time: "2026-04-01T00:00:00.000Z" }
+
+  - name: a refund to a reversed lot pays the debt
+    steps:
+      - send: { id: $id.c1, type: points.open_account, data: { accountId: "$id.m+gold" } }
+      - send:
+          id: $id.c2
+          type: points.earn
+          mode: direct
+          data: { accountId: "$id.m+gold", reference: $id.o1, points: 100, source: purchase, expiryTime: "2026-12-01T00:00:00Z" }
+      - send: { id: $id.c3, type: points.redeem, data: { accountId: "$id.m+gold", redemptionId: $id.r1, points: 80 } }
+      - send: { id: $id.c4, type: points.reverse_earn, mode: direct, data: { accountId: "$id.m+gold", reference: $id.o1 } }
+      - entity: { id: "$id.m+gold", category: pointsAccount }
+        expect: { balance: 0, debt: 80 }
+      - send:
+          id: $id.c5
+          type: points.earn
+          mode: direct
+          data: { accountId: "$id.m+gold", reference: $id.o2, points: 30, source: purchase, expiryTime: "2026-12-01T00:00:00Z" }
+      - entity: { id: "$id.m+gold", category: pointsAccount }
+        expect: { balance: 0, debt: 50 }
+      - send: { id: $id.c6, type: points.refund, mode: direct, data: { accountId: "$id.m+gold", redemptionId: $id.r1 } }
+        expect: { status: accepted, events: [RedemptionRefunded] }
+      - entity: { id: "$id.m+gold", category: pointsAccount }
+        expect:
+          balance: 30
+          debt: 0
+          lots:
+            - { lotId: $id.o1, remaining: 0 }
+            - { lotId: $id.o2, remaining: 0 }
+            - { lotId: "$id.o1/refund/$id.r1", points: 30, remaining: 30 }

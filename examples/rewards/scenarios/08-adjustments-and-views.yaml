@@ -1,0 +1,113 @@
+suite: rewards
+cases:
+  - name: an adjustment adds a lot or takes points, and cannot make the balance less than zero
+    steps:
+      - send: { id: $id.c1, type: points.open_account, data: { accountId: "$id.m+gold" } }
+      - send:
+          id: $id.c2
+          type: points.earn
+          mode: direct
+          data:
+            accountId: "$id.m+gold"
+            reference: $id.o1
+            points: 100
+            source: purchase
+            availableTime: "2026-02-01T00:00:00Z"
+            expiryTime: "2026-06-01T00:00:00Z"
+      - send:
+          id: $id.c3
+          type: points.adjust
+          data: { accountId: "$id.m+gold", adjustmentId: $id.j1, points: 25, reasonCode: goodwill, expiryTime: "2026-12-01T00:00:00Z" }
+        expect: { status: accepted, events: [PointsAdjusted] }
+      - send:
+          id: $id.c4
+          type: points.adjust
+          data: { accountId: "$id.m+gold", adjustmentId: $id.j2, points: -200, reasonCode: correction }
+        expect: { status: rejected, events: [AdjustmentRejected], reason: insufficient_points }
+      - send:
+          id: $id.c5
+          type: points.adjust
+          data: { accountId: "$id.m+gold", adjustmentId: $id.j3, points: -110, reasonCode: correction }
+        expect: { status: accepted, events: [PointsAdjusted] }
+      - send:
+          id: $id.c6
+          type: points.adjust
+          data: { accountId: "$id.m+gold", adjustmentId: $id.j1, points: 5, reasonCode: goodwill, expiryTime: "2026-12-01T00:00:00Z" }
+        expect: { status: rejected, reason: duplicate_adjustment }
+      - send:
+          id: $id.c7
+          type: points.adjust
+          data: { accountId: "$id.m+gold", adjustmentId: $id.j4, points: 5, reasonCode: goodwill }
+        expect: { status: rejected, reason: invalid_points }
+      - entity: { id: "$id.m+gold", category: pointsAccount }
+        expect:
+          balance: 15
+          lots:
+            - { lotId: $id.o1, remaining: 0 }
+            - { lotId: $id.j1, points: 25, remaining: 15, source: adjustment, expiryTime: "2026-12-01T00:00:00.000Z" }
+
+  - name: points.extend_expiry moves the expiry time of each lot that has not expired
+    steps:
+      - send: { id: $id.c1, type: points.open_account, data: { accountId: "$id.m+gold" } }
+      - send:
+          id: $id.c2
+          type: points.earn
+          mode: direct
+          data: { accountId: "$id.m+gold", reference: $id.o1, points: 100, source: purchase, expiryTime: "2026-02-01T00:00:00Z" }
+      - send:
+          id: $id.c3
+          type: points.earn
+          mode: direct
+          data: { accountId: "$id.m+gold", reference: $id.o2, points: 50, source: purchase, expiryTime: "2026-03-01T00:00:00Z" }
+      - send:
+          id: $id.c4
+          type: points.earn
+          mode: direct
+          data: { accountId: "$id.m+gold", reference: $id.o3, points: 10, source: purchase, expiryTime: "2026-12-01T00:00:00Z" }
+      - time: "2026-02-15T00:00:00Z"
+      - send: { id: $id.c5, type: points.extend_expiry, data: { accountId: "$id.m+gold", expiryTime: "2026-06-01T00:00:00Z" } }
+        expect: { status: pending }
+      - run_host: {}
+      - result: { id: $id.c5 }
+        expect: { status: accepted, events: [ExpiryExtended] }
+      - entity: { id: "$id.m+gold", category: pointsAccount }
+        expect:
+          lots:
+            - { lotId: $id.o1, expiryTime: "2026-02-01T00:00:00.000Z" }
+            - { lotId: $id.o2, expiryTime: "2026-06-01T00:00:00.000Z" }
+            - { lotId: $id.o3, expiryTime: "2026-12-01T00:00:00.000Z" }
+      - view: { name: rewards_expiring_lots, id: "$id.m+gold" }
+        expect:
+          lots:
+            - { lotId: $id.o1, expiryTime: "2026-02-01T00:00:00.000Z" }
+            - { lotId: $id.o2, expiryTime: "2026-06-01T00:00:00.000Z" }
+            - { lotId: $id.o3, expiryTime: "2026-12-01T00:00:00.000Z" }
+
+  - name: the liability view has one row for each program and month
+    steps:
+      - send: { id: $id.c1, type: points.open_account, data: { accountId: "$id.m1+$cat.p" } }
+      - send: { id: $id.c2, type: points.open_account, data: { accountId: "$id.m2+$cat.p" } }
+      - send:
+          id: $id.c3
+          type: points.earn
+          data: { accountId: "$id.m1+$cat.p", reference: $id.o1, points: 100, source: purchase, expiryTime: "2026-02-01T00:00:00Z" }
+      - send:
+          id: $id.c4
+          type: points.earn
+          data: { accountId: "$id.m2+$cat.p", reference: $id.o2, points: 50, source: purchase, expiryTime: "2026-12-01T00:00:00Z" }
+      - run_host: {}
+      - time: "2026-01-20T00:00:00Z"
+      - send: { id: $id.c5, type: points.redeem, data: { accountId: "$id.m1+$cat.p", redemptionId: $id.r1, points: 30 } }
+      - time: "2026-02-10T00:00:00Z"
+      - send: { id: $id.c6, type: points.expire, data: { accountId: "$id.m1+$cat.p" } }
+      - send:
+          id: $id.c7
+          type: points.earn
+          data: { accountId: "$id.m1+$cat.p", reference: $id.o3, points: 20, source: purchase, expiryTime: "2026-12-01T00:00:00Z" }
+      - run_host: {}
+      - view: { name: rewards_liability, id: $cat.p }
+        expect:
+          exists: true
+          months:
+            - { month: "2026-01", earned: 150, redeemed: 30, expired: 0, outstanding: 120 }
+            - { month: "2026-02", earned: 20, redeemed: 0, expired: 70, outstanding: 70 }

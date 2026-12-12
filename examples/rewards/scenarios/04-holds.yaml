@@ -1,0 +1,117 @@
+suite: rewards
+cases:
+  - name: 09 a hold reduces the available points, and the balance stays the same
+    steps:
+      - send: { id: $id.c1, type: points.open_account, data: { accountId: "$id.m+gold" } }
+      - send:
+          id: $id.c2
+          type: points.earn
+          mode: direct
+          data: { accountId: "$id.m+gold", reference: $id.o1, points: 100, source: purchase, expiryTime: "2026-12-01T00:00:00Z" }
+      - send:
+          id: $id.c3
+          type: points.reserve
+          data: { accountId: "$id.m+gold", holdId: $id.h1, points: 60, endTime: "2026-01-01T00:15:00Z" }
+        expect: { status: accepted, events: [PointsReserved] }
+      - entity: { id: "$id.m+gold", category: pointsAccount }
+        expect:
+          balance: 100
+          reserved: 60
+          lots: [{ lotId: $id.o1, remaining: 40 }]
+          holds:
+            - holdId: $id.h1
+              points: 60
+              endTime: "2026-01-01T00:15:00.000Z"
+              allocations: [{ lotId: $id.o1, points: 60, expiryTime: "2026-12-01T00:00:00.000Z" }]
+      - send: { id: $id.c4, type: points.redeem, data: { accountId: "$id.m+gold", redemptionId: $id.r1, points: 50 } }
+        expect: { status: rejected, reason: insufficient_points }
+      - send:
+          id: $id.c5
+          type: points.reserve
+          data: { accountId: "$id.m+gold", holdId: $id.h1, points: 10, endTime: "2026-01-01T00:15:00Z" }
+        expect: { status: rejected, events: [ReservationRejected], reason: duplicate_hold }
+      - view: { name: rewards_balances, id: "$id.m+gold" }
+        expect: { balance: 100, reserved: 60 }
+      - view: { name: rewards_expiring_lots, id: "$id.m+gold" }
+        expect:
+          lots: [{ lotId: $id.o1, points: 40 }]
+          holds: [{ holdId: $id.h1, points: 60, endTime: "2026-01-01T00:15:00.000Z" }]
+
+  - name: 10 a capture writes PointsRedeemed with the held lots
+    steps:
+      - send: { id: $id.c1, type: points.open_account, data: { accountId: "$id.m+gold" } }
+      - send:
+          id: $id.c2
+          type: points.earn
+          mode: direct
+          data: { accountId: "$id.m+gold", reference: $id.o1, points: 30, source: purchase, expiryTime: "2026-06-01T00:00:00Z" }
+      - send:
+          id: $id.c3
+          type: points.earn
+          mode: direct
+          data: { accountId: "$id.m+gold", reference: $id.o2, points: 100, source: purchase, expiryTime: "2026-12-01T00:00:00Z" }
+      - send:
+          id: $id.c4
+          type: points.reserve
+          data: { accountId: "$id.m+gold", holdId: $id.h1, points: 50, endTime: "2026-01-01T00:15:00Z" }
+      - send: { id: $id.c5, type: points.capture, data: { accountId: "$id.m+gold", holdId: $id.h1 } }
+        expect: { status: accepted, events: [PointsRedeemed] }
+      - send: { id: $id.c6, type: points.capture, data: { accountId: "$id.m+gold", holdId: $id.h1 } }
+        expect: { status: rejected, events: [CaptureRejected], reason: no_hold }
+      - entity: { id: "$id.m+gold", category: pointsAccount }
+        expect:
+          balance: 80
+          reserved: 0
+          holds: []
+          lots: [{ lotId: $id.o1, remaining: 0 }, { lotId: $id.o2, remaining: 80 }]
+          redemptions:
+            - redemptionId: $id.h1
+              points: 50
+              allocations: [{ lotId: $id.o1, points: 30 }, { lotId: $id.o2, points: 20 }]
+      - run_host: {}
+      - view: { name: rewards_statement, id: "$id.m+gold" }
+        expect:
+          rows:
+            - { kind: earned, points: 30, balance: 30 }
+            - { kind: earned, points: 100, balance: 130 }
+            - { kind: reserved, points: 0, reference: $id.h1, balance: 130 }
+            - { kind: redeemed, points: -50, reference: $id.h1, balance: 80 }
+
+  - name: 11 a release, or the end of a hold, gives back the held points
+    steps:
+      - send: { id: $id.c1, type: points.open_account, data: { accountId: "$id.m+gold" } }
+      - send:
+          id: $id.c2
+          type: points.earn
+          mode: direct
+          data: { accountId: "$id.m+gold", reference: $id.o1, points: 100, source: purchase, expiryTime: "2026-12-01T00:00:00Z" }
+      - send:
+          id: $id.c3
+          type: points.reserve
+          data: { accountId: "$id.m+gold", holdId: $id.h1, points: 40, endTime: "2026-01-01T00:15:00Z" }
+      - send:
+          id: $id.c4
+          type: points.reserve
+          data: { accountId: "$id.m+gold", holdId: $id.h2, points: 30, endTime: "2026-01-01T00:10:00Z" }
+      - send: { id: $id.c5, type: points.release, data: { accountId: "$id.m+gold", holdId: $id.h1 } }
+        expect: { status: accepted, events: [ReservationReleased] }
+      - send: { id: $id.c6, type: points.release, data: { accountId: "$id.m+gold", holdId: $id.h1 } }
+        expect: { status: accepted, events: [] }
+      - entity: { id: "$id.m+gold", category: pointsAccount }
+        expect: { balance: 100, reserved: 30, lots: [{ remaining: 70 }], holds: [{ holdId: $id.h2 }] }
+      - time: "2026-01-01T00:20:00Z"
+      - send: { id: $id.c7, type: points.capture, data: { accountId: "$id.m+gold", holdId: $id.h2 } }
+        expect: { status: rejected, reason: hold_ended }
+      - clock: { name: rewards_expiry, at: "2026-01-01T00:20:00Z" }
+        expect: { sent: 1 }
+      - run_host: {}
+      - stream: { name: "pointsAccount-$id.m+gold" }
+        expect:
+          types:
+            [AccountOpened, ledger.handled, PointsEarned, ledger.handled, PointsReserved, ledger.handled,
+             PointsReserved, ledger.handled, ReservationReleased, ledger.handled, ledger.handled,
+             CaptureRejected, ledger.handled, HoldEnded, ledger.handled]
+      - entity: { id: "$id.m+gold", category: pointsAccount }
+        expect: { balance: 100, reserved: 0, lots: [{ remaining: 100 }], holds: [] }
+      - view: { name: rewards_balances, id: "$id.m+gold" }
+        expect: { balance: 100, reserved: 0 }

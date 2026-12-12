@@ -8,6 +8,25 @@ importers:
 
   .: {}
 
+  examples/rewards/node:
+    dependencies:
+      '@ledger-ts/server':
+        specifier: workspace:*
+        version: link:../../../packages/server
+      yaml:
+        specifier: ^2.9.1
+        version: 2.9.1
+    devDependencies:
+      '@types/node':
+        specifier: ^22.19.0
+        version: 22.20.8
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@types/node@22.20.8)(vite@8.4.2(@types/node@22.20.8)(esbuild@0.28.2)(yaml@2.9.1))
+
   packages/ember:
     dependencies:
       '@ember/test-waiters':

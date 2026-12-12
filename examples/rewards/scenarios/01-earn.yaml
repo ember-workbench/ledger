@@ -1,0 +1,80 @@
+# The rewards scenarios (../domain.md). Each language runs these files with its RuntimeRunner and
+# the rewards runtime. The format is the format of the runtime conformance suite
+# (conformance/runtime/runtime.yaml). Each case starts at 2026-01-01T00:00:00Z.
+suite: rewards
+cases:
+  - name: 01 an earn makes a lot with its expiry time
+    steps:
+      - send: { id: $id.c1, type: points.open_account, data: { accountId: "$id.m+gold" } }
+        expect: { status: accepted, events: [AccountOpened] }
+      - send:
+          id: $id.c2
+          type: points.earn
+          data: { accountId: "$id.m+gold", reference: $id.o1, points: 100, source: purchase, expiryTime: "2026-07-01T00:00:00Z" }
+        expect: { status: pending }
+      - run_host: {}
+      - result: { id: $id.c2 }
+        expect: { status: accepted, events: [PointsEarned] }
+      - entity: { id: "$id.m+gold", category: pointsAccount }
+        expect:
+          program: gold
+          status: open
+          balance: 100
+          reserved: 0
+          debt: 0
+          lots:
+            - lotId: $id.o1
+              points: 100
+              remaining: 100
+              earnedTime: "2026-01-01T00:00:00.000Z"
+              availableTime: "2026-01-01T00:00:00.000Z"
+              expiryTime: "2026-07-01T00:00:00.000Z"
+              source: purchase
+      - view: { name: rewards_balances, id: "$id.m+gold" }
+        expect: { exists: true, status: open, balance: 100, reserved: 0, debt: 0 }
+      - view: { name: rewards_statement, id: "$id.m+gold" }
+        expect:
+          rows: [{ time: "2026-01-01T00:00:00.000Z", kind: earned, points: 100, reference: $id.o1, balance: 100 }]
+      - view: { name: rewards_expiring_lots, id: "$id.m+gold" }
+        expect:
+          lots: [{ lotId: $id.o1, points: 100, expiryTime: "2026-07-01T00:00:00.000Z" }]
+          holds: []
+
+  - name: 02 a second earn with the same reference is rejected as a duplicate
+    steps:
+      - send: { id: $id.c1, type: points.open_account, data: { accountId: "$id.m+gold" } }
+      - send:
+          id: $id.c2
+          type: points.earn
+          data: { accountId: "$id.m+gold", reference: $id.o1, points: 100, source: purchase, expiryTime: "2026-07-01T00:00:00Z" }
+      - send:
+          id: $id.c3
+          type: points.earn
+          data: { accountId: "$id.m+gold", reference: $id.o1, points: 50, source: purchase, expiryTime: "2026-07-01T00:00:00Z" }
+      - run_host: {}
+      - result: { id: $id.c2 }
+        expect: { status: accepted, events: [PointsEarned] }
+      - result: { id: $id.c3 }
+        expect: { status: rejected, events: [EarnRejected], reason: duplicate_reference }
+      - stream: { name: "earnReference-$id.o1" }
+        expect: { types: [ledger.reserved] }
+      - entity: { id: "$id.m+gold", category: pointsAccount }
+        expect: { balance: 100, lots: [{ lotId: $id.o1, remaining: 100 }] }
+
+  - name: an earn on an account that is not open is rejected
+    steps:
+      - send:
+          id: $id.c1
+          type: points.earn
+          mode: direct
+          data: { accountId: "$id.m+gold", reference: $id.o1, points: 100, source: purchase, expiryTime: "2026-07-01T00:00:00Z" }
+        expect: { status: rejected, events: [EarnRejected], reason: not_open }
+      - send: { id: $id.c2, type: points.open_account, data: { accountId: "$id.m+gold" } }
+      - send:
+          id: $id.c3
+          type: points.earn
+          mode: direct
+          data: { accountId: "$id.m+gold", reference: $id.o2, points: 0, source: purchase, expiryTime: "2026-07-01T00:00:00Z" }
+        expect: { status: rejected, events: [EarnRejected], reason: invalid_points }
+      - send: { id: $id.c4, type: points.open_account, data: { accountId: "$id.m+gold" } }
+        expect: { status: accepted, events: [] }

@@ -1,0 +1,104 @@
+suite: rewards
+cases:
+  - name: 07 points.expire writes PointsExpired for each lot that has expired and has points left
+    steps:
+      - send: { id: $id.c1, type: points.open_account, data: { accountId: "$id.m+gold" } }
+      - send:
+          id: $id.c2
+          type: points.earn
+          data: { accountId: "$id.m+gold", reference: $id.o1, points: 100, source: purchase, expiryTime: "2026-02-01T00:00:00Z" }
+      - send:
+          id: $id.c3
+          type: points.earn
+          data: { accountId: "$id.m+gold", reference: $id.o2, points: 50, source: purchase, expiryTime: "2026-02-15T00:00:00Z" }
+      - send:
+          id: $id.c4
+          type: points.earn
+          data: { accountId: "$id.m+gold", reference: $id.o3, points: 30, source: purchase, expiryTime: "2026-12-01T00:00:00Z" }
+      - run_host: {}
+      - send: { id: $id.c5, type: points.redeem, data: { accountId: "$id.m+gold", redemptionId: $id.r1, points: 20 } }
+        expect: { status: accepted }
+      - clock: { name: rewards_expiry, at: "2026-01-31T23:55:00Z" }
+        expect: { sent: 0, replayed: 0 }
+      - time: "2026-03-01T00:00:00Z"
+      - clock: { name: rewards_expiry, at: "2026-03-01T00:00:00Z" }
+        expect: { sent: 1, replayed: 0 }
+      - run_host: {}
+      - entity: { id: "$id.m+gold", category: pointsAccount }
+        expect:
+          balance: 30
+          lots:
+            - { lotId: $id.o1, remaining: 0, expired: 80 }
+            - { lotId: $id.o2, remaining: 0, expired: 50 }
+            - { lotId: $id.o3, remaining: 30, expired: 0 }
+      - view: { name: rewards_statement, id: "$id.m+gold" }
+        expect:
+          rows:
+            - { kind: earned, points: 100, balance: 100 }
+            - { kind: earned, points: 50, balance: 150 }
+            - { kind: earned, points: 30, balance: 180 }
+            - { kind: redeemed, points: -20, balance: 160 }
+            - { kind: expired, points: -80, reference: $id.o1, balance: 80, time: "2026-03-01T00:00:00.000Z" }
+            - { kind: expired, points: -50, reference: $id.o2, balance: 30, time: "2026-03-01T00:00:00.000Z" }
+      - view: { name: rewards_expiring_lots, id: "$id.m+gold" }
+        expect: { lots: [{ lotId: $id.o3, points: 30 }], holds: [] }
+
+  - name: 08 a second points.expire at the same time writes nothing
+    steps:
+      - send: { id: $id.c1, type: points.open_account, data: { accountId: "$id.m+gold" } }
+      - send:
+          id: $id.c2
+          type: points.earn
+          mode: direct
+          data: { accountId: "$id.m+gold", reference: $id.o1, points: 100, source: purchase, expiryTime: "2026-02-01T00:00:00Z" }
+      - time: "2026-03-01T00:02:00Z"
+      - clock: { name: rewards_expiry, at: "2026-03-01T00:02:00Z" }
+        expect: { sent: 1, replayed: 0 }
+      - clock: { name: rewards_expiry, at: "2026-03-01T00:04:59Z" }
+        expect: { sent: 1, replayed: 1 }
+      - run_host: {}
+      - send: { id: $id.c3, type: points.expire, mode: direct, data: { accountId: "$id.m+gold" } }
+        expect: { status: accepted, events: [] }
+      - stream: { name: "pointsAccount-$id.m+gold" }
+        expect:
+          types: [AccountOpened, ledger.handled, PointsEarned, ledger.handled, PointsExpired, ledger.handled, ledger.handled]
+      - entity: { id: "$id.m+gold", category: pointsAccount }
+        expect: { balance: 0, lots: [{ remaining: 0, expired: 100 }] }
+
+  - name: 12 a lot that expires during a hold stays held, and expires at the next clock run after the release
+    steps:
+      - send: { id: $id.c1, type: points.open_account, data: { accountId: "$id.m+gold" } }
+      - send:
+          id: $id.c2
+          type: points.earn
+          mode: direct
+          data: { accountId: "$id.m+gold", reference: $id.o1, points: 100, source: purchase, expiryTime: "2026-01-01T01:00:00Z" }
+      - send:
+          id: $id.c3
+          type: points.reserve
+          data: { accountId: "$id.m+gold", holdId: $id.h1, points: 60, endTime: "2026-01-02T00:00:00Z" }
+        expect: { status: accepted, events: [PointsReserved] }
+      - time: "2026-01-01T02:00:00Z"
+      - send: { id: $id.c4, type: points.expire, mode: direct, data: { accountId: "$id.m+gold" } }
+        expect: { status: accepted, events: [PointsExpired] }
+      - entity: { id: "$id.m+gold", category: pointsAccount }
+        expect:
+          balance: 60
+          reserved: 60
+          lots: [{ remaining: 0, expired: 40 }]
+          holds: [{ holdId: $id.h1, points: 60 }]
+      - send: { id: $id.c5, type: points.release, data: { accountId: "$id.m+gold", holdId: $id.h1 } }
+        expect: { status: accepted, events: [ReservationReleased] }
+      - entity: { id: "$id.m+gold", category: pointsAccount }
+        expect: { balance: 60, reserved: 0, lots: [{ remaining: 60, expired: 40 }], holds: [] }
+      - send: { id: $id.c6, type: points.redeem, data: { accountId: "$id.m+gold", redemptionId: $id.r1, points: 10 } }
+        expect: { status: rejected, reason: insufficient_points }
+      - view: { name: rewards_expiring_lots, id: "$id.m+gold" }
+        expect: { lots: [{ lotId: $id.o1, points: 60, expiryTime: "2026-01-01T01:00:00.000Z" }], holds: [] }
+      - clock: { name: rewards_expiry, at: "2026-01-01T02:05:00Z" }
+        expect: { sent: 1 }
+      - run_host: {}
+      - entity: { id: "$id.m+gold", category: pointsAccount }
+        expect: { balance: 0, lots: [{ remaining: 0, expired: 100 }] }
+      - view: { name: rewards_expiring_lots, id: "$id.m+gold" }
+        expect: { lots: [], holds: [] }

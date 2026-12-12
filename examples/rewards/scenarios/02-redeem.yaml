@@ -1,0 +1,112 @@
+suite: rewards
+cases:
+  - name: 03 a redemption takes points from the lot that expires first
+    steps:
+      - send: { id: $id.c1, type: points.open_account, data: { accountId: "$id.m+gold" } }
+      - send:
+          id: $id.c2
+          type: points.earn
+          data: { accountId: "$id.m+gold", reference: $id.o1, points: 100, source: purchase, expiryTime: "2026-09-01T00:00:00Z" }
+      - send:
+          id: $id.c3
+          type: points.earn
+          data: { accountId: "$id.m+gold", reference: $id.o2, points: 50, source: purchase, expiryTime: "2026-06-01T00:00:00Z" }
+      - time: "2026-01-02T00:00:00Z"
+      - send:
+          id: $id.c4
+          type: points.earn
+          data: { accountId: "$id.m+gold", reference: $id.o3, points: 30, source: purchase, expiryTime: "2026-06-01T00:00:00Z" }
+      - run_host: {}
+      - send: { id: $id.c5, type: points.redeem, data: { accountId: "$id.m+gold", redemptionId: $id.r1, points: 70 } }
+        expect: { status: accepted, events: [PointsRedeemed] }
+      - entity: { id: "$id.m+gold", category: pointsAccount }
+        expect:
+          balance: 110
+          lots:
+            - { lotId: $id.o1, remaining: 100 }
+            - { lotId: $id.o2, remaining: 0 }
+            - { lotId: $id.o3, remaining: 10 }
+          redemptions:
+            - redemptionId: $id.r1
+              points: 70
+              refunded: false
+              allocations:
+                - { lotId: $id.o2, points: 50, expiryTime: "2026-06-01T00:00:00.000Z" }
+                - { lotId: $id.o3, points: 20, expiryTime: "2026-06-01T00:00:00.000Z" }
+      - run_host: {}
+      - view: { name: rewards_statement, id: "$id.m+gold" }
+        expect:
+          rows:
+            - { kind: earned, points: 100, balance: 100 }
+            - { kind: earned, points: 50, balance: 150 }
+            - { kind: earned, points: 30, balance: 180, time: "2026-01-02T00:00:00.000Z" }
+            - { kind: redeemed, points: -70, reference: $id.r1, balance: 110 }
+
+  - name: 04 a redemption above the available points is rejected
+    steps:
+      - send: { id: $id.c1, type: points.open_account, data: { accountId: "$id.m+gold" } }
+      - send:
+          id: $id.c2
+          type: points.earn
+          mode: direct
+          data: { accountId: "$id.m+gold", reference: $id.o1, points: 100, source: purchase, expiryTime: "2026-09-01T00:00:00Z" }
+      - send: { id: $id.c3, type: points.redeem, data: { accountId: "$id.m+gold", redemptionId: $id.r1, points: 150 } }
+        expect: { status: rejected, events: [RedemptionRejected], reason: insufficient_points }
+      - send: { id: $id.c4, type: points.redeem, data: { accountId: "$id.m+gold", redemptionId: $id.r2, points: 0 } }
+        expect: { status: rejected, reason: invalid_points }
+      - send: { id: $id.c5, type: points.redeem, data: { accountId: "$id.m+gold", redemptionId: $id.r3, points: 100 } }
+        expect: { status: accepted, events: [PointsRedeemed] }
+      - send: { id: $id.c6, type: points.redeem, data: { accountId: "$id.m+gold", redemptionId: $id.r3, points: 1 } }
+        expect: { status: rejected, reason: duplicate_redemption }
+      - entity: { id: "$id.m+gold", category: pointsAccount }
+        expect: { balance: 0, redemptions: [{ redemptionId: $id.r3, points: 100 }] }
+
+  - name: 05 a redemption does not use a lot that expired before the command time
+    steps:
+      - send: { id: $id.c1, type: points.open_account, data: { accountId: "$id.m+gold" } }
+      - send:
+          id: $id.c2
+          type: points.earn
+          mode: direct
+          data: { accountId: "$id.m+gold", reference: $id.o1, points: 100, source: purchase, expiryTime: "2026-02-01T00:00:00Z" }
+      - send:
+          id: $id.c3
+          type: points.earn
+          mode: direct
+          data: { accountId: "$id.m+gold", reference: $id.o2, points: 50, source: purchase, expiryTime: "2026-12-01T00:00:00Z" }
+      - time: "2026-02-01T00:00:00Z"
+      - send: { id: $id.c4, type: points.redeem, data: { accountId: "$id.m+gold", redemptionId: $id.r1, points: 80 } }
+        expect: { status: rejected, reason: insufficient_points }
+      - send: { id: $id.c5, type: points.redeem, data: { accountId: "$id.m+gold", redemptionId: $id.r2, points: 50 } }
+        expect: { status: accepted, events: [PointsRedeemed] }
+      - stream: { name: "pointsAccount-$id.m+gold" }
+        expect:
+          types:
+            [AccountOpened, ledger.handled, PointsEarned, ledger.handled, PointsEarned, ledger.handled,
+             RedemptionRejected, ledger.handled, PointsRedeemed, ledger.handled]
+      - entity: { id: "$id.m+gold", category: pointsAccount }
+        expect:
+          balance: 100
+          lots: [{ lotId: $id.o1, remaining: 100, expired: 0 }, { lotId: $id.o2, remaining: 0 }]
+
+  - name: 06 a redemption does not use points before their available time
+    steps:
+      - send: { id: $id.c1, type: points.open_account, data: { accountId: "$id.m+gold" } }
+      - send:
+          id: $id.c2
+          type: points.earn
+          mode: direct
+          data:
+            accountId: "$id.m+gold"
+            reference: $id.o1
+            points: 100
+            source: purchase
+            availableTime: "2026-01-10T00:00:00Z"
+            expiryTime: "2026-12-01T00:00:00Z"
+      - send: { id: $id.c3, type: points.redeem, data: { accountId: "$id.m+gold", redemptionId: $id.r1, points: 10 } }
+        expect: { status: rejected, reason: insufficient_points }
+      - time: "2026-01-10T00:00:00Z"
+      - send: { id: $id.c4, type: points.redeem, data: { accountId: "$id.m+gold", redemptionId: $id.r2, points: 10 } }
+        expect: { status: accepted, events: [PointsRedeemed] }
+      - entity: { id: "$id.m+gold", category: pointsAccount }
+        expect: { balance: 90, lots: [{ availableTime: "2026-01-10T00:00:00.000Z", remaining: 90 }] }

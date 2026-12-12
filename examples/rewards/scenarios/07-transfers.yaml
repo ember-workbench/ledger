@@ -1,0 +1,85 @@
+suite: rewards
+cases:
+  - name: 17 a transfer debits one account and credits the other, and each lot keeps its expiry time
+    steps:
+      - send: { id: $id.c1, type: points.open_account, data: { accountId: "$id.a+gold" } }
+      - send: { id: $id.c2, type: points.open_account, data: { accountId: "$id.b+gold" } }
+      - send:
+          id: $id.c3
+          type: points.earn
+          mode: direct
+          data: { accountId: "$id.a+gold", reference: $id.o1, points: 40, source: purchase, expiryTime: "2026-06-01T00:00:00Z" }
+      - send:
+          id: $id.c4
+          type: points.earn
+          mode: direct
+          data: { accountId: "$id.a+gold", reference: $id.o2, points: 100, source: purchase, expiryTime: "2026-09-01T00:00:00Z" }
+      - send:
+          id: $id.c5
+          type: points.transfer
+          data: { transferId: $id.t1, sourceId: "$id.a+gold", targetId: "$id.b+gold", points: 60 }
+        expect: { status: pending }
+      - run_host: {}
+      - result: { id: $id.c5 }
+        expect: { status: accepted, events: [TransferStarted] }
+      - entity: { id: $id.t1, category: pointsTransfer }
+        expect: { status: completed, points: 60 }
+      - entity: { id: "$id.a+gold", category: pointsAccount }
+        expect: { balance: 80, lots: [{ lotId: $id.o1, remaining: 0 }, { lotId: $id.o2, remaining: 80 }] }
+      - entity: { id: "$id.b+gold", category: pointsAccount }
+        expect:
+          balance: 60
+          lots:
+            - { lotId: "$id.t1/$id.o1", points: 40, remaining: 40, source: transfer, expiryTime: "2026-06-01T00:00:00.000Z" }
+            - { lotId: "$id.t1/$id.o2", points: 20, remaining: 20, source: transfer, expiryTime: "2026-09-01T00:00:00.000Z" }
+      - causation: { stream: "pointsAccount-$id.b+gold", position: 2 }
+        expect: { correlationStreamName: "pointsTransfer-$id.t1" }
+      - view: { name: rewards_statement, id: "$id.b+gold" }
+        expect: { rows: [{ kind: transfer_received, points: 60, reference: $id.t1, balance: 60 }] }
+
+  - name: 17 when the credit fails, the transfer process gives the points back to the first account
+    steps:
+      - send: { id: $id.c1, type: points.open_account, data: { accountId: "$id.a+gold" } }
+      - send:
+          id: $id.c2
+          type: points.earn
+          mode: direct
+          data: { accountId: "$id.a+gold", reference: $id.o1, points: 100, source: purchase, expiryTime: "2026-06-01T00:00:00Z" }
+      - send:
+          id: $id.c3
+          type: points.transfer
+          data: { transferId: $id.t1, sourceId: "$id.a+gold", targetId: "$id.c+gold", points: 30 }
+      - run_host: {}
+      - entity: { id: $id.t1, category: pointsTransfer }
+        expect: { status: failed, reason: not_open }
+      - entity: { id: "$id.a+gold", category: pointsAccount }
+        expect:
+          balance: 100
+          lots:
+            - { lotId: $id.o1, remaining: 70 }
+            - { lotId: "$id.t1/return/$id.o1", points: 30, remaining: 30, expiryTime: "2026-06-01T00:00:00.000Z" }
+      - stream: { name: "pointsAccount-$id.a+gold" }
+        expect:
+          types:
+            [AccountOpened, ledger.handled, PointsEarned, ledger.handled, TransferSent, ledger.handled,
+             TransferReturned, ledger.handled]
+
+  - name: a transfer without the points fails, and a transfer to the same account is rejected
+    steps:
+      - send: { id: $id.c1, type: points.open_account, data: { accountId: "$id.a+gold" } }
+      - send: { id: $id.c2, type: points.open_account, data: { accountId: "$id.b+gold" } }
+      - send:
+          id: $id.c3
+          type: points.transfer
+          data: { transferId: $id.t1, sourceId: "$id.a+gold", targetId: "$id.b+gold", points: 30 }
+      - send:
+          id: $id.c4
+          type: points.transfer
+          mode: direct
+          data: { transferId: $id.t2, sourceId: "$id.a+gold", targetId: "$id.a+gold", points: 30 }
+        expect: { status: rejected, events: [TransferFailed], reason: same_account }
+      - run_host: {}
+      - entity: { id: $id.t1, category: pointsTransfer }
+        expect: { status: failed, reason: insufficient_points }
+      - stream: { name: "pointsAccount-$id.a+gold" }
+        expect: { types: [AccountOpened, ledger.handled, TransferDeclined, ledger.handled] }

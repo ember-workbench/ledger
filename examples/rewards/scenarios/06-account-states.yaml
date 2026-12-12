@@ -1,0 +1,78 @@
+suite: rewards
+cases:
+  - name: 15 a suspended account accepts earns, and rejects redemptions and holds
+    steps:
+      - send: { id: $id.c1, type: points.open_account, data: { accountId: "$id.m+gold" } }
+      - send:
+          id: $id.c2
+          type: points.earn
+          mode: direct
+          data: { accountId: "$id.m+gold", reference: $id.o1, points: 100, source: purchase, expiryTime: "2026-12-01T00:00:00Z" }
+      - send: { id: $id.c3, type: points.suspend_account, data: { accountId: "$id.m+gold" } }
+        expect: { status: accepted, events: [AccountSuspended] }
+      - send: { id: $id.c4, type: points.suspend_account, data: { accountId: "$id.m+gold" } }
+        expect: { status: accepted, events: [] }
+      - send:
+          id: $id.c5
+          type: points.earn
+          data: { accountId: "$id.m+gold", reference: $id.o2, points: 50, source: purchase, expiryTime: "2026-12-01T00:00:00Z" }
+      - run_host: {}
+      - result: { id: $id.c5 }
+        expect: { status: accepted, events: [PointsEarned] }
+      - send: { id: $id.c6, type: points.redeem, data: { accountId: "$id.m+gold", redemptionId: $id.r1, points: 10 } }
+        expect: { status: rejected, events: [RedemptionRejected], reason: suspended }
+      - send:
+          id: $id.c7
+          type: points.reserve
+          data: { accountId: "$id.m+gold", holdId: $id.h1, points: 10, endTime: "2026-01-01T00:15:00Z" }
+        expect: { status: rejected, events: [ReservationRejected], reason: suspended }
+      - view: { name: rewards_balances, id: "$id.m+gold" }
+        expect: { status: suspended, balance: 150 }
+      - send: { id: $id.c8, type: points.reinstate_account, data: { accountId: "$id.m+gold" } }
+        expect: { status: accepted, events: [AccountReinstated] }
+      - send: { id: $id.c9, type: points.redeem, data: { accountId: "$id.m+gold", redemptionId: $id.r2, points: 10 } }
+        expect: { status: accepted, events: [PointsRedeemed] }
+      - entity: { id: "$id.m+gold", category: pointsAccount }
+        expect: { status: open, balance: 140 }
+
+  - name: 16 a closed account forfeits its points, and rejects later commands
+    steps:
+      - send: { id: $id.c1, type: points.open_account, data: { accountId: "$id.m+gold" } }
+      - send:
+          id: $id.c2
+          type: points.earn
+          mode: direct
+          data: { accountId: "$id.m+gold", reference: $id.o1, points: 100, source: purchase, expiryTime: "2026-12-01T00:00:00Z" }
+      - send:
+          id: $id.c3
+          type: points.reserve
+          data: { accountId: "$id.m+gold", holdId: $id.h1, points: 30, endTime: "2026-01-01T00:15:00Z" }
+      - send: { id: $id.c4, type: points.close_account, data: { accountId: "$id.m+gold" } }
+        expect: { status: accepted, events: [AccountClosed, PointsForfeited] }
+      - entity: { id: "$id.m+gold", category: pointsAccount }
+        expect: { status: closed, balance: 0, reserved: 0, holds: [], lots: [{ remaining: 0 }] }
+      - send: { id: $id.c5, type: points.redeem, data: { accountId: "$id.m+gold", redemptionId: $id.r1, points: 10 } }
+        expect: { status: rejected, reason: closed }
+      - send:
+          id: $id.c6
+          type: points.earn
+          mode: direct
+          data: { accountId: "$id.m+gold", reference: $id.o2, points: 50, source: purchase, expiryTime: "2026-12-01T00:00:00Z" }
+        expect: { status: rejected, events: [EarnRejected], reason: closed }
+      - send: { id: $id.c7, type: points.capture, data: { accountId: "$id.m+gold", holdId: $id.h1 } }
+        expect: { status: rejected, reason: closed }
+      - send: { id: $id.c8, type: points.close_account, data: { accountId: "$id.m+gold" } }
+        expect: { status: accepted, events: [] }
+      - send: { id: $id.c9, type: points.expire, mode: direct, data: { accountId: "$id.m+gold" } }
+        expect: { status: accepted, events: [] }
+      - run_host: {}
+      - view: { name: rewards_balances, id: "$id.m+gold" }
+        expect: { status: closed, balance: 0, reserved: 0 }
+      - view: { name: rewards_statement, id: "$id.m+gold" }
+        expect:
+          rows:
+            - { kind: earned, points: 100, balance: 100 }
+            - { kind: reserved, points: 0, balance: 100 }
+            - { kind: forfeited, points: -100, balance: 0 }
+      - view: { name: rewards_expiring_lots, id: "$id.m+gold" }
+        expect: { lots: [], holds: [] }

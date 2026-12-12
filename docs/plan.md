@@ -2,11 +2,42 @@
 
 Event sourcing on the server, in classes, for Ember apps.
 
-Status: Draft. Date: 2026-12-12. Revision 11: the time of a command (see "Changes in revision
-11"). Revision 10: the changes from the build of phase 10, the tooling. Revision 9: the changes from the build of phases 7 to 9, views,
+Status: Draft. Date: 2026-12-12. Revision 12: the domain of the rewards demo (see "Changes in
+revision 12"). Revision 11: the time of a command (see "Changes in revision 11"). Revision 10: the changes from the build of phase 10, the tooling. Revision 9: the changes from the build of phases 7 to 9, views,
 processes, clocks and testing kits. Revision 8: the changes from the
 build of phase 4, Python. Revision 7: the changes from the build of phase 3, Ember. Revision 6: the changes from the build of phase 5, Node. Revision 5: the changes from the build of phases 0 to 2. Revision 4: two command modes (201 and 202), and the rewards registry is
 the example of the demo site only.
+
+## Changes in revision 12
+
+These changes come from the build of the rewards domain in phase 11.
+[examples/rewards/domain.md](../examples/rewards/domain.md) is now the specification of the
+domain. The section "The demo: a rewards points registry" below has the changes.
+
+- **The account ID is `<member>+<program>`**, for example `m1+gold`. The cardinal ID is the member,
+  so a consumer group spreads the members, and the program is the part after `+`.
+- **The earn reservation is `earnReference-<reference>`.** A purchase reference is unique in the
+  app, so the program is not part of the key. The first command with a reference owns it, also
+  when the handler rejects that command.
+- **More rejections.** Each command that can fail has a rejection event with a reason:
+  `CaptureRejected`, `ReversalRejected`, `RefundRejected`, `TransferDeclined` and
+  `TransferRefused`, as well as the earlier ones. `TransferFailed` is also the rejection of
+  `points.transfer` (`invalid_points`, `same_account`).
+- **A transfer has internal commands.** The process sends `points.send_transfer`,
+  `points.receive_transfer` and `points.return_transfer` to the accounts, and
+  `points.complete_transfer` or `points.fail_transfer` to the transfer. The events are
+  `TransferStarted`, `TransferSent`, `TransferReceived`, `TransferReturned`, `TransferCompleted`
+  and `TransferFailed`. A closed account that gets points back forfeits them.
+- **The rule of the totals has each source of points**: earns, positive adjustments, refunds,
+  transfers in and returns, against redemptions, expiry, forfeits, reversals (with the held points
+  and the paid debt), negative adjustments, transfers out and the balance.
+- **The views keep their rows in memory** in the demo, and the demo rebuilds them at start. The
+  names have the prefix `rewards_`.
+- **Each version has a property test**: 60 random commands on one account, with random steps of
+  the clock. After each command it checks the rule of the totals, the lots and the holds, the
+  snapshot against the full stream, and the views.
+- **A CI job** runs the Ruby and Python versions. The Node version is in the pnpm workspace, so
+  the Node job runs it.
 
 ## Changes in revision 11
 
@@ -728,7 +759,7 @@ on the site. It is not part of the packages.
 
 These are the answers to questions 14 to 31.
 
-- One stream for each member in each program: `pointsAccount-<program>+<member>`. Points are
+- One stream for each member in each program: `pointsAccount-<member>+<program>`. Points are
   whole numbers.
 - Each earn makes a lot: points, points remaining, the time earned, the time available, the
   expiry time, the source and the reference.
@@ -753,27 +784,32 @@ These are the answers to questions 14 to 31.
 - A transfer is a process across two accounts, in async mode. Each credited lot keeps the expiry
   time of the lot that paid it.
 - One purchase reference earns one time, through the reservation stream
-  `earnReference-<program>+<reference>` (idempotence check 3).
+  `earnReference-<reference>` (idempotence check 3).
 
 ### Messages
 
-| Commands                   | Mode   | Events                                                             |
-| -------------------------- | ------ | ------------------------------------------------------------------ |
-| `points.open_account`      | direct | `AccountOpened`                                                    |
-| `points.earn`              | async  | `PointsEarned`, `EarnRejected`                                     |
-| `points.redeem`            | direct | `PointsRedeemed`, `RedemptionRejected`                             |
-| `points.reserve`           | direct | `PointsReserved`, `ReservationRejected`                            |
-| `points.capture`           | direct | `PointsRedeemed` (with the reservation ID)                         |
-| `points.release`           | direct | `ReservationReleased`                                              |
-| `points.reverse_earn`      | async  | `EarnReversed`                                                     |
-| `points.refund`            | async  | `RedemptionRefunded`                                               |
-| `points.adjust`            | direct | `PointsAdjusted`, `AdjustmentRejected`                             |
-| `points.expire`            | async  | `PointsExpired` (one for each lot), `HoldEnded`                    |
-| `points.extend_expiry`     | async  | `ExpiryExtended`                                                   |
-| `points.suspend_account`   | direct | `AccountSuspended`                                                 |
-| `points.reinstate_account` | direct | `AccountReinstated`                                                |
-| `points.close_account`     | direct | `AccountClosed`, `PointsForfeited`                                 |
-| `points.transfer`          | async  | `TransferStarted`, `TransferCompleted`, `TransferFailed` (process) |
+| Commands                   | Mode   | Events                                                        |
+| -------------------------- | ------ | ------------------------------------------------------------- |
+| `points.open_account`      | direct | `AccountOpened`                                               |
+| `points.earn`              | async  | `PointsEarned`, `EarnRejected`                                |
+| `points.redeem`            | direct | `PointsRedeemed`, `RedemptionRejected`                        |
+| `points.reserve`           | direct | `PointsReserved`, `ReservationRejected`                       |
+| `points.capture`           | direct | `PointsRedeemed` (with the hold ID), `CaptureRejected`        |
+| `points.release`           | direct | `ReservationReleased`                                         |
+| `points.reverse_earn`      | async  | `EarnReversed`, `ReversalRejected`                            |
+| `points.refund`            | async  | `RedemptionRefunded`, `RefundRejected`                        |
+| `points.adjust`            | direct | `PointsAdjusted`, `AdjustmentRejected`                        |
+| `points.expire`            | async  | `PointsExpired` (one for each lot), `HoldEnded`               |
+| `points.extend_expiry`     | async  | `ExpiryExtended`                                              |
+| `points.suspend_account`   | direct | `AccountSuspended`                                            |
+| `points.reinstate_account` | direct | `AccountReinstated`                                           |
+| `points.close_account`     | direct | `AccountClosed`, `PointsForfeited`                            |
+| `points.transfer`          | async  | `TransferStarted`, `TransferFailed`                           |
+| `points.send_transfer`     | direct | `TransferSent`, `TransferDeclined` (sent by the process)      |
+| `points.receive_transfer`  | direct | `TransferReceived`, `TransferRefused` (sent by the process)   |
+| `points.return_transfer`   | direct | `TransferReturned`, `PointsForfeited` (sent by the process)   |
+| `points.complete_transfer` | direct | `TransferCompleted` (sent by the process)                     |
+| `points.fail_transfer`     | direct | `TransferFailed` (sent by the process)                        |
 
 The demo has both modes. A member waits for a redemption, so it is direct. A purchase earns
 points after checkout, so the earn is async, and the wallet shows the new points when the result
@@ -781,16 +817,16 @@ comes on the topic.
 
 ### Views
 
-| View            | Rows                                                                   | Used by                           |
-| --------------- | ---------------------------------------------------------------------- | --------------------------------- |
-| `balances`      | One for each account: balance, available, reserved, debt               | Admin search, a Lattice grid      |
-| `statement`     | One for each event: time, points, kind, reference, balance after       | The member statement              |
-| `expiring_lots` | One for each lot with points left: account, expiry time                | The expiry clock, reminder emails |
-| `liability`     | One for each program and month: earned, redeemed, expired, outstanding | Finance                           |
+| View                    | Rows                                                                   | Used by                           |
+| ----------------------- | ---------------------------------------------------------------------- | --------------------------------- |
+| `rewards_balances`      | One for each account: status, balance, reserved, debt                  | Admin search, a Lattice grid      |
+| `rewards_statement`     | One for each event: time, kind, points, reference, balance after       | The member statement              |
+| `rewards_expiring_lots` | One for each lot with points left, and one for each hold               | The expiry clock, reminder emails |
+| `rewards_liability`     | One for each program and month: earned, redeemed, expired, outstanding | Finance                           |
 
 ### The expiry clock
 
-The expiry clock runs each 5 minutes. It reads `expiring_lots` and
+The expiry clock, `rewards_expiry`, runs each 5 minutes. It reads `rewards_expiring_lots` and
 the holds that end. It sends `points.expire` with the current time to each account that has an
 expired lot or an ended hold. The handler decides. So a late run or a double run of the clock
 changes nothing.
@@ -821,9 +857,10 @@ same files.
 17. A transfer debits one account and credits the other. If the credit fails, the process gives
     the points back to the first account.
 
-The demo also has a property test. After each event, the points earned equal the sum of the
-points redeemed, expired, forfeited and reversed, and the balance. The balance is not less than
-zero.
+The demo also has a property test. After each command, the rule of the totals in
+[domain.md](../examples/rewards/domain.md) holds: the points in (earns, positive adjustments,
+refunds, transfers in, returns) equal the points out (redemptions, expiry, forfeits, reversals,
+negative adjustments, transfers out) and the balance. The balance is not less than zero.
 
 ### The demo pages
 
