@@ -11,3 +11,6 @@ __pycache__/
 node_modules/
 dist/
 /packages/*/conformance/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/

@@ -1,0 +1,26 @@
+[project]
+name = "ledger-core"
+version = "0.1.0"
+description = "Event sourcing on the server, in classes, for Ember apps: the Python core of Ledger."
+readme = "README.md"
+license = "MIT"
+authors = [{ name = "Joe Gaudet" }]
+requires-python = ">=3.11"
+dependencies = []
+
+[project.optional-dependencies]
+conformance = ["pyyaml>=6.0"]
+
+[project.urls]
+Homepage = "https://ember-workbench.dev/"
+
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/ledger_core"]
+
+# The YAML suites and the contract schema ship in the package, in ledger_core/conformance/suites.
+# hatch_build.py copies them from the repository.
+[tool.hatch.build.hooks.custom]
