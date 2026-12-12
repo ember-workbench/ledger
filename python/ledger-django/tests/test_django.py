@@ -1,0 +1,277 @@
+"""Scribe commands, the result and presenter views, topics and the management commands."""
+
+from __future__ import annotations
+
+import json
+import uuid
+from pathlib import Path
+from typing import Any
+
+import jsonschema
+import pytest
+from django.core.management import call_command
+from django.db import transaction
+from django.test import Client
+from ledger_django_testapp.support import PUBLISHER
+from scribe_django.models import CommandChange, CommandLog, CommandRun
+
+import ledger_django
+from ledger_core import DovetailPublisher, Host
+from ledger_core.conformance import root
+from ledger_django.store import DjangoStore
+
+
+@pytest.fixture(autouse=True)
+def clean() -> None:
+    DjangoStore().clear()  # The runtime cache stays: the store finds stale entries.
+    for model in (CommandChange, CommandLog, CommandRun):
+        model.objects.all().delete()
+    PUBLISHER.publications.clear()
+
+
+@pytest.fixture
+def client() -> Client:
+    return Client()
+
+
+class Run:
+    def __init__(self, status: int, body: dict[str, Any]) -> None:
+        self.status = status
+        self.body = body
+
+    @property
+    def result(self) -> dict[str, Any]:
+        result: dict[str, Any] = self.body["data"]["attributes"]["result"]
+        return result
+
+
+def run_command(
+    client: Client,
+    command: str,
+    arguments: dict[str, Any] | None = None,
+    context: dict[str, Any] | None = None,
+    user: str | None = "alice",
+    client_id: str | None = None,
+) -> Run:
+    body = {
+        "data": {
+            "type": "command-runs",
+            "attributes": {"command": command, "arguments": arguments or {}, "context": context or {}},
+        }
+    }
+    headers = {"X-Command-Client-Id": client_id or str(uuid.uuid4())}
+    if user:
+        headers["X-User"] = user
+    response = client.post("/scribe/command-runs", json.dumps(body), content_type="application/vnd.api+json", headers=headers)
+    return Run(response.status_code, json.loads(response.content))
+
+
+def open_account(client: Client, id: str = "a1", user: str = "alice") -> Run:
+    return run_command(client, "points.open", {"accountId": id, "owner": user}, user=user)
+
+
+def get(client: Client, path: str, user: str) -> tuple[int, dict[str, Any]]:
+    response = client.get(path, headers={"X-User": user})
+    return response.status_code, json.loads(response.content)
+
+
+def test_a_direct_command_answers_201_with_the_result(client: Client) -> None:
+    client_id = str(uuid.uuid4())
+    run = run_command(client, "points.open", {"accountId": "a1", "owner": "alice"}, client_id=client_id)
+
+    assert run.status == 201
+    assert run.result["status"] == "accepted"
+    assert [event["type"] for event in run.result["events"]] == ["points.opened"]
+    assert run.result["topic"] == f"ledger.command.{client_id}"
+    assert run.result["location"] == f"/ledger/commands/{client_id}"
+
+    command = ledger_django.runtime().message_store.message_by_id(client_id)
+    assert command is not None
+    assert command.stream_name == "points:command-a1"
+    assert command.metadata["userId"] == "alice"
+
+
+def test_the_same_client_id_replays_the_first_answer(client: Client) -> None:
+    client_id = str(uuid.uuid4())
+    first = run_command(client, "points.open", {"accountId": "a1", "owner": "alice"}, client_id=client_id)
+    again = run_command(client, "points.open", {"accountId": "a1", "owner": "alice"}, client_id=client_id)
+    assert again.status == 200
+    assert again.body == first.body
+
+    # With no Scribe run (a crash after the write), Ledger's check 1 gives the first result.
+    CommandRun.objects.all().delete()
+    third = run_command(client, "points.open", {"accountId": "a1", "owner": "alice"}, client_id=client_id)
+    assert third.status == 201
+    assert third.result["replayed"] is True
+    assert third.result["status"] == "accepted"
+    assert len(ledger_django.runtime().message_store.read_stream("points-a1")) == 2
+
+
+def test_the_client_id_of_another_user_is_a_conflict(client: Client) -> None:
+    client_id = str(uuid.uuid4())
+    run_command(client, "points.open", {"accountId": "a1", "owner": "alice"}, client_id=client_id)
+    run = run_command(client, "points.open", {"accountId": "a1", "owner": "bob"}, user="bob", client_id=client_id)
+    assert run.status == 409
+    assert run.body["errors"][0]["code"] == "bad-header"
+    assert run.body["errors"][0]["source"] == {"header": "X-Command-Client-Id"}
+
+
+def test_the_entity_id_comes_from_the_context_and_a_rejection_is_a_result(client: Client) -> None:
+    open_account(client)
+    arguments = {"creditId": "r1", "points": 10}
+    first = run_command(client, "points.credit", arguments, {"points_account": "a1"})
+    assert first.result["status"] == "accepted"
+
+    second = run_command(client, "points.credit", arguments, {"points_account": "a1"})
+    assert second.status == 201
+    assert second.result["status"] == "rejected"
+    assert second.result["reason"] == "duplicate_reference"
+    assert [event["type"] for event in second.result["events"]] == ["points.credit_rejected"]
+
+
+def test_scribe_checks_the_arguments_the_needs_and_the_policy(client: Client) -> None:
+    assert run_command(client, "points.credit", {"creditId": "r1"}, {"points_account": "a1"}).status == 422
+    assert run_command(client, "points.credit", {"creditId": "r1", "points": 5}).status == 422
+    assert run_command(client, "points.open", {"accountId": "a1", "owner": "x"}, user=None).status == 403
+    assert ledger_django.runtime().message_store.read_category("points:command") == []
+
+
+def test_an_async_command_is_pending_until_the_host_handles_it(client: Client) -> None:
+    open_account(client)
+    run_command(client, "points.credit", {"creditId": "r1", "points": 10}, {"points_account": "a1"})
+    client_id = str(uuid.uuid4())
+    run = run_command(client, "points.debit", {"debitId": "d1", "points": 4}, {"points_account": "a1"}, client_id=client_id)
+    # Scribe answers 201 for each run. The status of the result is pending.
+    assert run.result["status"] == "pending"
+    assert get(client, f"/ledger/commands/{client_id}", "alice")[1]["status"] == "pending"
+
+    counts = Host(ledger_django.runtime()).run_once()
+    assert counts["handled"] == 1
+
+    status, body = get(client, f"/ledger/commands/{client_id}", "alice")
+    assert status == 200
+    assert body["status"] == "accepted"
+    assert [event["type"] for event in body["events"]] == ["points.debited"]
+    assert [payload["status"] for payload in PUBLISHER.on(f"ledger.command.{client_id}")] == ["accepted"]
+
+
+def test_the_result_of_a_command_is_only_for_its_user(client: Client) -> None:
+    client_id = str(uuid.uuid4())
+    run_command(client, "points.open", {"accountId": "a1", "owner": "alice"}, client_id=client_id)
+    assert get(client, f"/ledger/commands/{client_id}", "bob")[0] == 404
+    assert get(client, f"/ledger/commands/{uuid.uuid4()}", "alice")[0] == 404
+
+
+def test_a_presenter_has_a_policy(client: Client) -> None:
+    open_account(client)
+    status, body = get(client, "/ledger/presenters/points_account/a1", "alice")
+    assert status == 200
+    assert body["data"] == {"balance": 0, "status": "open"}
+    assert body["streamName"] == "points-a1"
+    assert body["version"] == "1"
+
+    assert get(client, "/ledger/presenters/points_account/a1", "bob")[0] == 403
+    assert get(client, "/ledger/presenters/nothing/a1", "alice")[0] == 404
+
+
+def test_the_topic_policy_for_dovetail(client: Client) -> None:
+    client_id = str(uuid.uuid4())
+    run_command(client, "points.open", {"accountId": "a1", "owner": "alice"}, client_id=client_id)
+
+    assert ledger_django.authorize_topic("alice", f"ledger.command.{client_id}") is True
+    assert ledger_django.authorize_topic("bob", f"ledger.command.{client_id}") is False
+    assert ledger_django.authorize_topic("alice", "ledger.entity.points-a1") is True
+    assert ledger_django.authorize_topic("bob", "ledger.entity.points-a1") is False
+    assert ledger_django.authorize_topic("alice", "ledger.entity.points-a1", "write") is False
+    assert ledger_django.authorize_topic("alice", "note:1") is None
+
+
+def test_a_rolled_back_request_leaves_no_state_in_the_cache() -> None:
+    runtime = ledger_django.runtime()
+
+    class Rollback(Exception):
+        pass
+
+    with pytest.raises(Rollback), transaction.atomic():
+        runtime.send_command("points.open", data={"accountId": "a3", "owner": "alice"})
+        runtime.send_command("points.credit", data={"accountId": "a3", "creditId": "r1", "points": 50})
+        raise Rollback
+
+    result = runtime.send_command("points.open", data={"accountId": "a3", "owner": "bob"})
+    assert result.status == "accepted"
+    entity, version, _info = runtime.store_for("points").fetch("a3")
+    assert (entity.owner, entity.balance, version) == ("bob", 0, 1)
+
+
+def test_topics_are_published_after_the_commit() -> None:
+    publications = PUBLISHER.publications
+    with transaction.atomic():
+        ledger_django.runtime().send_command("points.open", data={"accountId": "a2", "owner": "alice"})
+        assert publications == []
+    topics = ["ledger.command." if topic.startswith("ledger.command.") else topic for topic, _payload in publications]
+    assert topics == ["ledger.command.", "ledger.entity.points-a2"]
+
+
+def test_the_dovetail_publisher_sends_json_api_documents() -> None:
+    sent: list[tuple[str, dict[str, Any]]] = []
+    publisher = DovetailPublisher(lambda room, document: sent.append((room, document)))
+    publisher.publish("ledger.command.c1", {"status": "accepted"})
+    assert sent == [
+        ("ledger.command.c1", {"data": {"type": "ledger-command-results", "id": "c1", "attributes": {"status": "accepted"}}})
+    ]
+
+
+def test_the_scribe_catalog_has_the_ledger_commands(client: Client) -> None:
+    status, body = get(client, "/scribe/commands", "alice")
+    assert status == 200
+    commands = {command["id"]: command["attributes"] for command in body["data"]}
+
+    assert sorted(commands) == ["points.credit", "points.debit", "points.open"]
+    assert commands["points.credit"]["title"] == "Credit points"
+    assert commands["points.credit"]["needs"] == ["points_account"]
+    assert "accountId" not in commands["points.credit"]["arguments"]["properties"]
+    assert sorted(commands["points.credit"]["arguments"]["required"]) == ["creditId", "points"]
+
+
+def test_the_contract_command_writes_the_contract(tmp_path: Path) -> None:
+    path = tmp_path / "ledger-contract.json"
+    call_command("ledger_contract", output=str(path), stdout=open("/dev/null", "w"))  # noqa: SIM115
+    contract = json.loads(path.read_text("utf-8"))
+    assert len(contract["commands"]) == 3
+    assert contract["server"].startswith("ledger-django ")
+
+
+def test_the_contract_matches_its_schema(tmp_path: Path) -> None:
+    path = tmp_path / "ledger-contract.json"
+    call_command("ledger_contract", output=str(path), stdout=open("/dev/null", "w"))  # noqa: SIM115
+    contract = json.loads(path.read_text("utf-8"))
+    schema = json.loads((root() / "contract.schema.json").read_text("utf-8"))
+    jsonschema.Draft202012Validator(schema).validate(contract)
+
+    commands = {command["type"]: command for command in contract["commands"]}
+    assert commands["points.credit"]["reservation"] == {"category": "creditReference", "field": "creditId"}
+    assert commands["points.credit"]["entityFrom"] == "points_account"
+    assert "entityFrom" not in commands["points.open"]
+    assert commands["points.debit"]["mode"] == "async"
+
+
+def test_the_consume_command_reads_each_category_once(client: Client) -> None:
+    open_account(client)
+    run_command(client, "points.credit", {"creditId": "r1", "points": 10}, {"points_account": "a1"})
+    run_command(client, "points.debit", {"debitId": "d1", "points": 4}, {"points_account": "a1"})
+    out = _Output()
+    call_command("ledger_consume", once=True, name="test", stdout=out)
+    assert "handled: 1" in out.text
+    entity, _version, _info = ledger_django.runtime().store_for("points").fetch("a1")
+    assert entity.balance == 6
+
+
+class _Output:
+    def __init__(self) -> None:
+        self.text = ""
+
+    def write(self, text: str) -> None:
+        self.text += text
+
+    def flush(self) -> None:
+        pass

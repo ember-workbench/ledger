@@ -12,9 +12,10 @@ from .entity import Entity
 from .errors import ConfigurationError, DuplicateMessageIdError, ExpectedVersionError, LedgerError, UnknownMessageTypeError
 from .fields import Field, Model, field
 from .handler import Handler, handle
+from .host import Host
 from .message import Command, Event, Message, Rejection, Reservation, follow_metadata, registry
 from .message_data import MessageData
-from .message_store import MessageStore, capabilities
+from .message_store import MessageStore, capabilities, check_expected_version
 from .presenter import Presenter
 from .projection import Projection, apply
 from .publisher import DovetailPublisher, MemoryPublisher, NullPublisher, Publisher, command_topic, entity_topic, topic_document
@@ -44,6 +45,7 @@ __all__ = [
     "FetchInfo",
     "Field",
     "Handler",
+    "Host",
     "LedgerError",
     "MemoryPublisher",
     "MemoryStore",
@@ -63,6 +65,7 @@ __all__ = [
     "apply",
     "camelize",
     "capabilities",
+    "check_expected_version",
     "command_topic",
     "contract",
     "contract_json",

@@ -8,18 +8,11 @@ from contextlib import contextmanager
 from datetime import UTC, datetime
 
 from .. import stream_name as streams
-from ..errors import DuplicateMessageIdError, ExpectedVersionError
+from ..errors import DuplicateMessageIdError
 from ..message_data import MessageData, json_copy
+from ..message_store import check_expected_version
 
 Write = tuple[list[MessageData], str, int | None]
-
-
-def check_expected_version(expected_version: int | None, current: int | None, stream_name: str) -> None:
-    if expected_version is None:
-        return
-    expected = None if expected_version == -1 else expected_version
-    if expected != current:
-        raise ExpectedVersionError(f"The version of {stream_name} is {current}, not {expected_version}")
 
 
 def _copy(message: MessageData) -> MessageData:

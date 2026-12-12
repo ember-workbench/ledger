@@ -6,6 +6,7 @@ from collections.abc import Iterator, Sequence
 from contextlib import AbstractContextManager
 from typing import Protocol
 
+from .errors import ExpectedVersionError
 from .message_data import MessageData
 
 
@@ -59,3 +60,13 @@ def all_messages(store: MessageStore, stream_name: str, batch_size: int = 500) -
         if len(batch) < batch_size:
             return
         position = batch[-1].position + 1  # type: ignore[operator]
+
+
+def check_expected_version(expected_version: int | None, current: int | None, stream_name: str) -> None:
+    """Raises ExpectedVersionError when the version of a stream is not the expected version. An
+    expected version of -1 means that the stream has no messages. None skips the check."""
+    if expected_version is None:
+        return
+    expected = None if expected_version == -1 else expected_version
+    if expected != current:
+        raise ExpectedVersionError(f"The version of {stream_name} is {current}, not {expected_version}")

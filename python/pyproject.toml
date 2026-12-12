@@ -3,10 +3,11 @@
 #   uv sync --all-packages
 #   uv run pytest
 [tool.uv.workspace]
-members = ["ledger-core"]
+members = ["ledger-core", "ledger-django"]
 
 [tool.uv.sources]
 ledger-core = { workspace = true }
+ledger-django = { workspace = true }
 
 [dependency-groups]
 dev = [
@@ -16,10 +17,13 @@ dev = [
   "mypy>=1.13",
   "types-pyyaml>=6.0",
   "ruff>=0.8",
+  "psycopg[binary]>=3.2",
+  "mysqlclient>=2.2",
+  "django-stubs>=5.2",
 ]
 
 [tool.pytest.ini_options]
-testpaths = ["ledger-core/tests"]
+testpaths = ["ledger-core/tests", "ledger-django/tests"]
 addopts = "-q --import-mode=importlib"
 
 [tool.ruff]
@@ -35,4 +39,14 @@ known-first-party = ["ledger_core", "ledger_django", "ledger_fastapi"]
 [tool.mypy]
 python_version = "3.11"
 strict = true
-packages = ["ledger_core"]
+packages = ["ledger_core", "ledger_django"]
+mypy_path = ["ledger-core/src", "ledger-django/src"]
+
+# scribe-django has no type information.
+[[tool.mypy.overrides]]
+module = ["scribe_django", "scribe_django.*"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = ["ledger_django.scribe"]
+disallow_subclassing_any = false

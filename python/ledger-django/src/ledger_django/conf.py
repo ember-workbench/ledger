@@ -1,0 +1,92 @@
+"""The `LEDGER` setting of the host.
+
+```python
+LEDGER = {
+    "HANDLERS": ["points.ledger.AccountHandler"],   # the handler classes
+    "PRESENTERS": ["points.ledger.ACCOUNT"],         # the presenters
+    "DATABASE": "default",                          # the database alias of the SQL table
+    "STORE": None,             # a message store, or a function that makes it. Default: DjangoStore
+    "PUBLISHER": None,         # publishes the topics, after the commit. Default: none
+    "CURRENT_USER": None,      # current_user(request). Default: request.user, if authenticated
+    "USER_ID": None,           # user_id(user) -> str. Default: the ACTOR of Scribe
+    "MAX_ATTEMPTS": 3,         # the attempts of a handler after version conflicts
+    "POLL_INTERVAL": 0.1,      # the host waits this many seconds after a read with no messages
+}
+```
+
+A value can be the object, or the dotted path of the object.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any
+
+from django.conf import settings
+from django.http import HttpRequest
+from django.utils.module_loading import import_string
+
+from ledger_core import Handler, MessageStore, NullPublisher, Presenter, Publisher
+
+
+def _load(value: Any) -> Any:
+    return import_string(value) if isinstance(value, str) else value
+
+
+def default_current_user(request: HttpRequest) -> Any:
+    user = getattr(request, "user", None)
+    if user is None or getattr(user, "is_authenticated", True) is False:
+        return None
+    return user
+
+
+def default_user_id(user: Any) -> str | None:
+    if user is None or getattr(user, "is_authenticated", True) is False:
+        return None
+    from scribe_django.conf import config
+
+    return str(config().actor(user))
+
+
+@dataclass
+class Settings:
+    handlers: list[type[Handler]]
+    presenters: list[Presenter]
+    database: str
+    store: Callable[[], MessageStore]
+    publisher: Publisher
+    current_user: Callable[[HttpRequest], Any]
+    user_id: Callable[[Any], str | None]
+    max_attempts: int
+    poll_interval: float
+
+
+def ledger_settings() -> Settings:
+    options: dict[str, Any] = getattr(settings, "LEDGER", {})
+    database = options.get("DATABASE", "default")
+    store = _load(options.get("STORE"))
+    if store is None:
+
+        def store() -> MessageStore:
+            from .store import DjangoStore
+
+            return DjangoStore(using=database)
+
+    elif not callable(store):
+        made = store
+
+        def store() -> MessageStore:
+            return made  # type: ignore[no-any-return]
+
+    return Settings(
+        handlers=[_load(handler) for handler in options.get("HANDLERS", [])],
+        presenters=[_load(presenter) for presenter in options.get("PRESENTERS", [])],
+        database=database,
+        store=store,
+        publisher=_load(options.get("PUBLISHER")) or NullPublisher(),
+        current_user=_load(options.get("CURRENT_USER")) or default_current_user,
+        user_id=_load(options.get("USER_ID")) or default_user_id,
+        max_attempts=int(options.get("MAX_ATTEMPTS", 3)),
+        poll_interval=float(options.get("POLL_INTERVAL", 0.1)),
+    )
