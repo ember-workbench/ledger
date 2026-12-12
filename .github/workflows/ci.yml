@@ -7,7 +7,7 @@ on:
 
 jobs:
   ruby:
-    name: Ruby (memory, SQLite, Postgres)
+    name: Ruby (memory, SQLite, Postgres, MySQL)
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -18,11 +18,22 @@ jobs:
         ports: ["5432:5432"]
         options: >-
           --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: ledger_test
+          MYSQL_USER: ledger
+          MYSQL_PASSWORD: ledger
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd "mysqladmin ping -h 127.0.0.1 -uroot -proot" --health-interval 5s --health-timeout 5s --health-retries 20
     defaults:
       run:
         working-directory: ruby/ledger-rails
     env:
       LEDGER_DATABASE_URL: postgres://postgres:postgres@localhost:5432/ledger_test
+      LEDGER_MYSQL_URL: trilogy://ledger:ledger@127.0.0.1:3306/ledger_test
     steps:
       - uses: actions/checkout@v4
       - uses: ruby/setup-ruby@v1
