@@ -24,7 +24,12 @@ if (postgres) {
 }
 const mysql = process.env['LEDGER_MYSQL_URL']
 if (mysql) {
-  databases.push(['mysql', 'mysql', () => new Kysely({ dialect: new MysqlDialect({ pool: createPool({ uri: mysql, connectionLimit: 25 }) }) })])
+  // A local test server with no TLS: MySQL 8.4 (caching_sha2_password) sends its key, and mysql2 3.26 refuses that by default.
+  databases.push([
+    'mysql',
+    'mysql',
+    () => new Kysely({ dialect: new MysqlDialect({ pool: createPool({ uri: mysql, connectionLimit: 25, allowPublicKeyRetrieval: true }) }) }),
+  ])
 }
 
 for (const [name, dialect, connect] of databases) {

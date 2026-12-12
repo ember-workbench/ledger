@@ -95,56 +95,11 @@ jobs:
       - run: pnpm test
       - run: pnpm build
 
-  python:
-    name: Python ${{ matrix.python }} (memory, SQLite, Postgres, MySQL)
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        python: ["3.11", "3.13"]
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: ledger_test
-        ports: ["5432:5432"]
-        options: >-
-          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
-      mysql:
-        image: mysql:8.4
-        env:
-          MYSQL_ROOT_PASSWORD: root
-          MYSQL_DATABASE: ledger_test
-          MYSQL_USER: ledger
-          MYSQL_PASSWORD: ledger
-        ports: ["3306:3306"]
-        options: >-
-          --health-cmd "mysqladmin ping -h 127.0.0.1 -uroot -proot" --health-interval 5s --health-timeout 5s --health-retries 20
-    defaults:
-      run:
-        working-directory: python
-    env:
-      LEDGER_DATABASE_URL: postgres://postgres:postgres@localhost:5432/ledger_test
-      LEDGER_MYSQL_URL: mysql://ledger:ledger@127.0.0.1:3306/ledger_test
-      UV_PYTHON: ${{ matrix.python }}
-    steps:
-      - uses: actions/checkout@v4
-      # mysqlclient builds from source.
-      - run: sudo apt-get update && sudo apt-get install -y libmysqlclient-dev pkg-config
-      - uses: astral-sh/setup-uv@v6
-        with:
-          enable-cache: true
-      - run: uv sync --all-packages --locked
-      - run: uv run ruff check
-      - run: uv run ruff format --check
-      - run: uv run mypy
-      - run: uv run pytest
-      - name: Django 5.2
-        run: uv run --with "django>=5.2,<6" pytest ledger-django/tests
+  # Python (python/ and examples/rewards/django) is out of CI for now: its packages are not
+  # released yet. Run it locally: cd python && uv sync --all-packages && uv run pytest
 
   rewards:
-    name: Rewards demo (Ruby, Python, the app in Chromium)
+    name: Rewards demo (Ruby, the app in Chromium)
     runs-on: ubuntu-latest
     env:
       LEDGER_PROPERTY_RUNS: "100"
@@ -157,13 +112,6 @@ jobs:
           working-directory: examples/rewards/rails
       - run: bundle exec rake test
         working-directory: examples/rewards/rails
-      - uses: astral-sh/setup-uv@v6
-        with:
-          enable-cache: true
-      - run: uv run --locked pytest
-        working-directory: examples/rewards/django
-      - run: uv run --locked ruff check && uv run --locked ruff format --check
-        working-directory: examples/rewards/django
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
@@ -171,12 +119,10 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter rewards-demo-app exec playwright install --with-deps chromium
-      - name: Start the Rails and Django demo servers
-        run: |
-          (cd examples/rewards/rails && bundle exec rackup -p 3000 > ../rails.log 2>&1 &)
-          (cd examples/rewards/django && uv run --locked python manage.py demo_server 8000 > ../django.log 2>&1 &)
+      - name: Start the Rails demo server
+        run: (cd examples/rewards/rails && bundle exec rackup -p 3000 > ../rails.log 2>&1 &)
       - run: pnpm --filter rewards-demo-app e2e
         env:
-          LEDGER_E2E_SERVERS: node,rails,django
+          LEDGER_E2E_SERVERS: node,rails
       - if: failure()
-        run: cat examples/rewards/rails.log examples/rewards/django.log
+        run: cat examples/rewards/rails.log
