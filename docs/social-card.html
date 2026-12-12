@@ -1,0 +1,90 @@
+<!doctype html>
+<!--
+  The source of site/social-card.png, the image that link previews show (og:image). It is not
+  deployed. Link previews expect 1200x630. After an edit, render it again: pnpm site:card
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@500;700;800&family=JetBrains+Mono:wght@500&display=swap"
+    />
+    <style>
+      * {
+        box-sizing: border-box;
+        margin: 0;
+      }
+      body {
+        position: relative;
+        width: 1200px;
+        height: 630px;
+        overflow: hidden;
+        padding: 72px 80px;
+        background: radial-gradient(38rem 26rem at 82% 40%, rgb(79 174 116 / 0.4), transparent 70%), #0b0b14;
+        color: #f8fafc;
+        font-family: Inter, system-ui, sans-serif;
+        display: flex;
+        flex-direction: column;
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 18px;
+        font-size: 34px;
+        font-weight: 700;
+      }
+      h1 {
+        margin-top: 56px;
+        max-width: 900px;
+        font-size: 74px;
+        font-weight: 800;
+        line-height: 1.05;
+        letter-spacing: -0.03em;
+      }
+      .gradient {
+        background: linear-gradient(90deg, #8fd6a6, #fbbf24);
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+      }
+      .chips {
+        margin-top: auto;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+      }
+      .chips span {
+        padding: 8px 18px;
+        border: 1px solid rgb(255 255 255 / 0.18);
+        border-radius: 999px;
+        background: rgb(255 255 255 / 0.04);
+        color: #cbd5e1;
+        font-size: 22px;
+        font-weight: 500;
+      }
+      .stream {
+        position: absolute;
+        top: 78px;
+        right: 80px;
+        font-family: 'JetBrains Mono', ui-monospace, Menlo, monospace;
+        font-size: 22px;
+        line-height: 1.7;
+        color: #a8b3c4;
+        text-align: right;
+      }
+      .stream b {
+        color: #8fd6a6;
+        font-weight: 500;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="brand"><img src="../site/logo.svg" width="56" height="56" alt="" />Ledger</div>
+    <div class="stream">pointsAccount-ada+cafe · <b>PointsEarned +240</b></div>
+    <h1>Event sourcing on the server, <span class="gradient">with an Ember client</span>.</h1>
+    <div class="chips">
+      <span>Rails</span><span>Django</span><span>FastAPI</span><span>Node</span><span>Ember</span><span>Direct and async commands</span>
+    </div>
+  </body>
+</html>

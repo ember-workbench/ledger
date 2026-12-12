@@ -2,12 +2,36 @@
 
 Event sourcing on the server, in classes, for Ember apps.
 
-Status: Draft. Date: 2026-12-12. Revision 13: the demo servers and the demo app (see "Changes in
+Status: Draft. Date: 2026-12-12. Revision 14: the site and the guide (see "Changes in revision
+14"). Revision 13: the demo servers and the demo app (see "Changes in
 revision 13"). Revision 12: the domain of the rewards demo (see "Changes in
 revision 12"). Revision 11: the time of a command (see "Changes in revision 11"). Revision 10: the changes from the build of phase 10, the tooling. Revision 9: the changes from the build of phases 7 to 9, views,
 processes, clocks and testing kits. Revision 8: the changes from the
 build of phase 4, Python. Revision 7: the changes from the build of phase 3, Ember. Revision 6: the changes from the build of phase 5, Node. Revision 5: the changes from the build of phases 0 to 2. Revision 4: two command modes (201 and 202), and the rewards registry is
 the example of the demo site only.
+
+## Changes in revision 14
+
+These changes come from the build of the site and the guide in phase 12.
+
+- **The colour of Ledger is `#8fd6a6`**, the green of ledger paper. The proposal `#e879f9` is
+  the gem colour of Lattice. The light theme uses `#23704a` for text and `#1f6b44` for buttons.
+  The gem is a page with three rules and an amber double rule under a total.
+- **The site has no CSS framework**, as the skillsaw site (the reference of BRAND.md). It has the
+  bar, the hero band, the grain, the section links and the footer kit of BRAND.md.
+- **`scripts/build-site.mjs` writes the site.** The landing page comes from
+  `site/_src/index.html`. The guide pages come from `docs/` and the README of each package, with
+  `marked`; a link to a guide source becomes a link to its page, and a different repo path a link
+  to GitHub. Prism highlights the code at build time, so the pages load no script for it. Its
+  tests check that the pages in git are current and that each local link and anchor resolves.
+- **The hero picture is a drawing of the inspector**, with the messages and the account of a real
+  run of the Node demo server.
+- **The live demo is the Node server in the page.** The Pages workflow builds the demo app into
+  `site/demo/`. The landing page shows it in a frame, lower on the page.
+- **Ledger is not in the family of the footer kit yet**, so the footer says "More from Ember
+  Workbench". The Workbench repo needs Ledger in `footer/family.json` (kind `library`), its gem
+  in `images/logos/ledger.svg`, a card on the page and an entry in `_tests/tools.mjs`. Then
+  `workbench-footer.json` gets `"slug": "ledger"`.
 
 ## Changes in revision 13
 
@@ -291,7 +315,8 @@ Deliverables:
   joists of a deck. A ledger is also a record of debits and credits.
 - **Kind:** `library` (BRAND.md section 7). `@ledger-ts/ember` goes in the Ember app. The server
   packages go beside it, as in Scribe and Benchdog.
-- **Colour:** a colour that is not in the table of BRAND.md section 3. Proposal: `#e879f9`.
+- **Colour:** `#8fd6a6`, the green of ledger paper (revision 14). It is not in the table of
+  BRAND.md section 3, and no gem of the family uses it.
 - **Open items:** check the names on npm, RubyGems and PyPI. `django-ledger` is an accounting
   app on PyPI, so the Django package is `ledger-django`. The command-line tool `ledger` exists
   (plain-text accounting), so the CLI is `ledger-ts` in Node and a Rake or management command in
@@ -1081,7 +1106,8 @@ moved to phase 15.)
 
 The landing page by BRAND.md, and the guide. A landing page section on the four idempotence
 checks (question 10). A section on the two modes and their HTTP codes. The demo with its server
-switch. A page that maps the terms to Eventide, Axon, Marten and DDD.
+switch. A page that maps the terms to Eventide, Axon, Marten and DDD. (Done. Ledger in the
+family of the Workbench repo is a change in that repo: see revision 14.)
 
 ### Phase 13: 1.0
 

@@ -1,0 +1,1528 @@
+<!doctype html>
+<!-- Written by scripts/build-site.mjs from docs/plan.md. Do not edit: change the source, then run pnpm site. -->
+<html lang="en">
+<head>
+<script>if (location.hostname === 'joegaudet.com') location.replace('https://ember-workbench.dev/ledger' + location.pathname.slice(7) + location.search + location.hash)</script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The plan: the Ledger guide</title>
+<meta name="description" content="Event sourcing on the server, in classes, for Ember apps.">
+<link rel="canonical" href="https://ember-workbench.dev/ledger/guide/plan.html">
+<meta name="theme-color" content="#0b0b14">
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@400;600&amp;display=swap">
+<link rel="stylesheet" href="../site.css">
+<link rel="stylesheet" href="../workbench-footer.css">
+<script src="../site.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+<nav class="site-nav" aria-label="Site">
+<div class="container">
+<a href="../index.html" class="brand-link"><img src="../logo.svg" alt="" width="28" height="28">Ledger</a>
+<ul>
+<li><a href="../guide/index.html">Guide</a></li>
+<li><a href="../index.html#demo">Demo</a></li>
+<li class="wide-only"><a href="https://github.com/joegaudet/ledger">GitHub</a></li>
+<li><button type="button" class="theme-toggle" data-theme-toggle aria-label="Change to the dark theme">Dark</button></li>
+</ul>
+</div>
+</nav>
+<div class="container guide">
+<nav class="guide-nav" aria-label="Guide">
+<details open>
+<summary>The pages of the guide</summary>
+<div>
+<h2>Start</h2>
+<ul>
+<li><a href="index.html">Start here</a></li>
+<li><a href="terms.html">The terms</a></li>
+</ul>
+<h2>Servers</h2>
+<ul>
+<li><a href="rails.html">Rails</a></li>
+<li><a href="django.html">Django</a></li>
+<li><a href="fastapi.html">FastAPI</a></li>
+<li><a href="python-core.html">The Python core</a></li>
+<li><a href="node.html">Node</a></li>
+</ul>
+<h2>Client</h2>
+<ul>
+<li><a href="ember.html">The Ember client</a></li>
+</ul>
+<h2>Reference</h2>
+<ul>
+<li><a href="http.html">HTTP and topics</a></li>
+<li><a href="views-and-processes.html">Views, processes and clocks</a></li>
+<li><a href="sql-table.html">The SQL table</a></li>
+<li><a href="testing.html">Testing</a></li>
+<li><a href="cli.html">The command line</a></li>
+<li><a href="conformance.html">The conformance suites</a></li>
+<li><a href="scribe-changes.html">The Scribe changes</a></li>
+</ul>
+<h2>Project</h2>
+<ul>
+<li><a href="demo.html">The demo</a></li>
+<li><a href="demo-app.html">The demo app</a></li>
+<li><a href="plan.html" aria-current="page">The plan</a></li>
+<li><a href="repository.html">The repository</a></li>
+</ul>
+</div>
+</details>
+<script>if (!matchMedia('(min-width: 992px)').matches) document.currentScript.previousElementSibling.open = false</script>
+</nav>
+<main id="main" class="doc">
+<h1>Ledger: plan</h1>
+<p>Event sourcing on the server, in classes, for Ember apps.</p>
+<p>Status: Draft. Date: 2026-12-12. Revision 14: the site and the guide (see &quot;Changes in revision
+14&quot;). Revision 13: the demo servers and the demo app (see &quot;Changes in
+revision 13&quot;). Revision 12: the domain of the rewards demo (see &quot;Changes in
+revision 12&quot;). Revision 11: the time of a command (see &quot;Changes in revision 11&quot;). Revision 10: the changes from the build of phase 10, the tooling. Revision 9: the changes from the build of phases 7 to 9, views,
+processes, clocks and testing kits. Revision 8: the changes from the
+build of phase 4, Python. Revision 7: the changes from the build of phase 3, Ember. Revision 6: the changes from the build of phase 5, Node. Revision 5: the changes from the build of phases 0 to 2. Revision 4: two command modes (201 and 202), and the rewards registry is
+the example of the demo site only.</p>
+<h2 id="changes-in-revision-14">Changes in revision 14<a class="section-link" href="#changes-in-revision-14" aria-label="Link to “Changes in revision 14”">#</a></h2>
+<p>These changes come from the build of the site and the guide in phase 12.</p>
+<ul>
+<li><strong>The colour of Ledger is <code>#8fd6a6</code></strong>, the green of ledger paper. The proposal <code>#e879f9</code> is
+the gem colour of Lattice. The light theme uses <code>#23704a</code> for text and <code>#1f6b44</code> for buttons.
+The gem is a page with three rules and an amber double rule under a total.</li>
+<li><strong>The site has no CSS framework</strong>, as the skillsaw site (the reference of BRAND.md). It has the
+bar, the hero band, the grain, the section links and the footer kit of BRAND.md.</li>
+<li><strong><code>scripts/build-site.mjs</code> writes the site.</strong> The landing page comes from
+<code>site/_src/index.html</code>. The guide pages come from <code>docs/</code> and the README of each package, with
+<code>marked</code>; a link to a guide source becomes a link to its page, and a different repo path a link
+to GitHub. Prism highlights the code at build time, so the pages load no script for it. Its
+tests check that the pages in git are current and that each local link and anchor resolves.</li>
+<li><strong>The hero picture is a drawing of the inspector</strong>, with the messages and the account of a real
+run of the Node demo server.</li>
+<li><strong>The live demo is the Node server in the page.</strong> The Pages workflow builds the demo app into
+<code>site/demo/</code>. The landing page shows it in a frame, lower on the page.</li>
+<li><strong>Ledger is not in the family of the footer kit yet</strong>, so the footer says &quot;More from Ember
+Workbench&quot;. The Workbench repo needs Ledger in <code>footer/family.json</code> (kind <code>library</code>), its gem
+in <code>images/logos/ledger.svg</code>, a card on the page and an entry in <code>_tests/tools.mjs</code>. Then
+<code>workbench-footer.json</code> gets <code>&quot;slug&quot;: &quot;ledger&quot;</code>.</li>
+</ul>
+<h2 id="changes-in-revision-13">Changes in revision 13<a class="section-link" href="#changes-in-revision-13" aria-label="Link to “Changes in revision 13”">#</a></h2>
+<p>These changes come from the build of the demo servers and the demo app in phase 11.</p>
+<ul>
+<li><strong>Each version of the demo has an HTTP server</strong> with the same routes: Scribe, the Ledger routes,
+and <code>/rewards/...</code> for the views, the accounts and the clock of the demo. The user is the
+<code>X-Demo-User</code> header, so the demo has no sign-in. The host runs in the process of the server,
+because the views keep their rows in memory. The servers publish to no Dovetail: the client
+polls the result of an async command.</li>
+<li><strong>The demo has policies</strong>: a member can send the commands of an account of their own, the admin
+can send each command, and the internal commands of the expiry and the transfer have no HTTP
+route. The Scribe catalog calls a policy with no context, so a policy allows a missing account.</li>
+<li><strong>The runtime of Rails and Django takes a clock</strong> (<code>config.clock</code>, <code>LEDGER[&quot;CLOCK&quot;]</code>), so the
+demo can move its time.</li>
+<li><strong>The demo app is a Vite app with no ember-cli.</strong> <code>renderComponent</code> renders one component, the
+hash of the URL is the state, and a Babel plugin compiles the <code>precompileTemplate</code> calls at
+build time. The forms and the tables are plain HTML; Lattice and Formwright come in phase 15.</li>
+<li><strong>The app can run the Node demo server in the page.</strong> So the demo site works with no server.
+Shims give the browser the Node APIs of the server (SHA-1, MD5, <code>Buffer</code>, <code>AsyncLocalStorage</code>).
+The server in the page takes one request at a time, because the shim of <code>AsyncLocalStorage</code>
+keeps one store. In-memory topics give the results and the entity changes at once.</li>
+<li><strong>A Scribe reply is a replay.</strong> Scribe answers a client ID that it has with <code>200</code> and its first
+answer. The Ember client now gives <code>replayed: true</code> for a <code>200</code>, as for a Ledger replay.</li>
+<li><strong>The end-to-end tests use Playwright from Vitest</strong>, on the built app. They run the member and
+admin flows with the server in the page, then one flow over HTTP on the Node, Rails and Django
+servers. The rewards CI job runs them on the three servers.</li>
+<li><strong>Not done in phase 11:</strong> the Jig stories of the demo components. They move to phase 15, with
+Lattice and Formwright.</li>
+</ul>
+<h2 id="changes-in-revision-12">Changes in revision 12<a class="section-link" href="#changes-in-revision-12" aria-label="Link to “Changes in revision 12”">#</a></h2>
+<p>These changes come from the build of the rewards domain in phase 11.
+<a href="https://github.com/joegaudet/ledger/blob/main/examples/rewards/domain.md">examples/rewards/domain.md</a> is now the specification of the
+domain. The section &quot;The demo: a rewards points registry&quot; below has the changes.</p>
+<ul>
+<li><strong>The account ID is <code>&lt;member&gt;+&lt;program&gt;</code></strong>, for example <code>m1+gold</code>. The cardinal ID is the member,
+so a consumer group spreads the members, and the program is the part after <code>+</code>.</li>
+<li><strong>The earn reservation is <code>earnReference-&lt;reference&gt;</code>.</strong> A purchase reference is unique in the
+app, so the program is not part of the key. The first command with a reference owns it, also
+when the handler rejects that command.</li>
+<li><strong>More rejections.</strong> Each command that can fail has a rejection event with a reason:
+<code>CaptureRejected</code>, <code>ReversalRejected</code>, <code>RefundRejected</code>, <code>TransferDeclined</code> and
+<code>TransferRefused</code>, as well as the earlier ones. <code>TransferFailed</code> is also the rejection of
+<code>points.transfer</code> (<code>invalid_points</code>, <code>same_account</code>).</li>
+<li><strong>A transfer has internal commands.</strong> The process sends <code>points.send_transfer</code>,
+<code>points.receive_transfer</code> and <code>points.return_transfer</code> to the accounts, and
+<code>points.complete_transfer</code> or <code>points.fail_transfer</code> to the transfer. The events are
+<code>TransferStarted</code>, <code>TransferSent</code>, <code>TransferReceived</code>, <code>TransferReturned</code>, <code>TransferCompleted</code>
+and <code>TransferFailed</code>. A closed account that gets points back forfeits them.</li>
+<li><strong>The rule of the totals has each source of points</strong>: earns, positive adjustments, refunds,
+transfers in and returns, against redemptions, expiry, forfeits, reversals (with the held points
+and the paid debt), negative adjustments, transfers out and the balance.</li>
+<li><strong>The views keep their rows in memory</strong> in the demo, and the demo rebuilds them at start. The
+names have the prefix <code>rewards_</code>.</li>
+<li><strong>Each version has a property test</strong>: 60 random commands on one account, with random steps of
+the clock. After each command it checks the rule of the totals, the lots and the holds, the
+snapshot against the full stream, and the views.</li>
+<li><strong>A CI job</strong> runs the Ruby and Python versions. The Node version is in the pnpm workspace, so
+the Node job runs it.</li>
+</ul>
+<h2 id="changes-in-revision-11">Changes in revision 11<a class="section-link" href="#changes-in-revision-11" aria-label="Link to “Changes in revision 11”">#</a></h2>
+<p>This change comes from the start of phase 11. The rewards handlers decide with time: a lot
+expires, a refund has a grace term. The store sets the time of a stored message from its own
+clock, so a test cannot set it. So:</p>
+<ul>
+<li><strong>Each command has a <code>commandTime</code></strong> in its metadata: ISO 8601, UTC, with milliseconds. The
+runtime writes it from its clock when the sender did not give it. A clock gives the start of its
+interval.</li>
+<li><strong>The messages that follow a command copy it</strong>: the events, the <code>ledger.handled</code> marker and the
+commands of a process. So a process decides with the time of the first command.</li>
+<li><strong>A handler reads it as <code>time</code></strong> (<code>h.time</code> in Node): <code>commandTime</code>, else the stored time, else
+now. The testing <code>handle</code> takes <code>time</code>.</li>
+<li><strong>The runtime suite has a <code>time</code> step</strong>, and <code>send</code> takes <code>time</code>. The runner gets the clock of
+the runtime. Each case starts at 2026-01-01T00:00:00Z.</li>
+</ul>
+<h2 id="changes-in-revision-10">Changes in revision 10<a class="section-link" href="#changes-in-revision-10" aria-label="Link to “Changes in revision 10”">#</a></h2>
+<p>These changes come from the build of the tooling. The text below has them.</p>
+<ul>
+<li><strong>Each server package has the same commands</strong>: host, streams, read, replay, rebuild, rewind,
+snapshot drop, contract and conformance. Rails has rake tasks, Django has management commands,
+FastAPI has <code>ledger-fastapi</code>, and Node has <code>npx ledger-ts</code>. See <a href="cli.html">cli.md</a>.</li>
+<li><strong>An inspector class in each language</strong> gives the streams of a category, the messages of a
+stream, and the entity after each message (a replay with no cache and no snapshot). The CLI and
+the inspect routes use it. <code>conformance/runtime/inspector.yaml</code> checks it.</li>
+<li><strong>A snapshot drop does not delete a message.</strong> It writes <code>ledger.snapshot_dropped</code> to the
+snapshot stream, so the message store stays append only. The store reads the full stream, then
+writes a new snapshot.</li>
+<li><strong><code>conformance</code> asks for a confirmation</strong>, because it writes test streams to the database of the
+app.</li>
+<li><strong>The inspect routes have their own policy</strong>, <code>inspect_allowed</code>. The default allows no user.</li>
+<li><strong><code>&lt;LedgerInspector&gt;</code> has its own entry point</strong>, <code>@ledger-ts/ember/components/ledger-inspector</code>,
+because its template compiles in the build of the app. <code>InspectorModel</code> has its state and has
+the tests. The service gives <code>streamsOnPage</code>: the streams of the entities that the page watches.</li>
+<li><strong>The Event Modeling chart moves to phase 15</strong>, with the Spline change. The contract does not
+say which events a command writes, so a chart from the contract would not be complete.</li>
+<li><strong>The intake skill is <code>skills/ledger-intake/SKILL.md</code>.</strong></li>
+<li><strong>A fix:</strong> the Rails engine loaded <code>ledger.rake</code> two times, so each task ran two times.</li>
+</ul>
+<h2 id="changes-in-revision-9">Changes in revision 9<a class="section-link" href="#changes-in-revision-9" aria-label="Link to “Changes in revision 9”">#</a></h2>
+<p>These changes come from the build of the views, the processes, the clocks and the testing kits.
+The text below has them.</p>
+<ul>
+<li><strong>A view is a class with a name, the categories that it reads, and a mode.</strong> Inline views write
+in the transaction of the events. If an inline view raises, the command writes no events. A
+runtime with an inline view needs a store with transactions. Async views run in a consumer of
+the host, named after the view.</li>
+<li><strong>Each row of a view keeps the position of its last event.</strong> A view ignores an event at or
+before that position. So a rewind or a restart of its consumer does not change a row two times.</li>
+<li><strong>A rebuild does not wait for the consumer.</strong> The rebuild command clears the view, applies each
+event of its categories again, and moves the consumer of the view to the last global position.
+On a store with transactions, it does all of this in one transaction.</li>
+<li><strong>A process sends commands with deterministic IDs.</strong> The ID of each command is a UUIDv5 of
+<code>process/&lt;name&gt;/&lt;event id&gt;/&lt;key&gt;</code>. The key is the index of the command by default. When a
+process gets an event again, it sends the same IDs, and the runtime replays the first results.
+The state of a process is an entity with its own stream, for example <code>transfer-&lt;id&gt;</code>, that its
+own commands change.</li>
+<li><strong>A process reads the events of other components through the correlation filter.</strong> Its commands
+carry the correlation stream (by default, the stream of the event). The events that follow
+them carry it too. A consumer of the process reads only the events with that correlation
+category.</li>
+<li><strong>A clock is its own class, not a process.</strong> The intervals start at the Unix epoch. The ID of
+each command is a UUIDv5 of <code>clock/&lt;name&gt;/&lt;interval start&gt;/&lt;key&gt;</code>. A late run or a second run
+in the same interval sends the same IDs.</li>
+<li><strong>The host runs the clocks and has <code>rewind(name)</code>.</strong> The Rails host is a subclass of the core
+<code>Ledger::Host</code>.</li>
+<li><strong><code>notify</code> on PostgreSQL moves to phase 14.</strong> The hosts read at an interval (0.1 seconds by
+default).</li>
+<li><strong>The CloudEvents form has five extensions:</strong> <code>ledgerposition</code>, <code>ledgerglobalposition</code>,
+<code>ledgerschemaversion</code> (when it is not 1), <code>ledgercausationid</code> and <code>ledgercorrelation</code>. See
+<a href="views-and-processes.html">views-and-processes.md</a>.</li>
+<li><strong>The testing kits have five parts:</strong> <code>handle</code>, <code>project</code>, controls, a fixed clock and a
+harness. The harness uses the memory store and the memory publisher. See
+<a href="testing.html">testing.md</a>.</li>
+<li><strong>The property tests compare the runtime with a model of the rules</strong>, in each language. 25
+sequences run by default.</li>
+<li><strong>The end-to-end set against the Rails demo and the Jig stories move to phase 11</strong>, with the
+demo.</li>
+<li><strong>The runtime suite has a second file</strong>, <code>conformance/runtime/processes.yaml</code>, with 11 cases:
+views, rebuilds, the transfer process and the clock. The fixture has a transfer component, two
+views, a process and a clock.</li>
+<li><strong>Node: the writer of a transaction has <code>db</code></strong>, the transaction of the adapter. An inline view
+writes its rows through it. FastAPI: an inline view writes through <code>store.bound_session</code>.</li>
+</ul>
+<h2 id="changes-in-revision-8">Changes in revision 8<a class="section-link" href="#changes-in-revision-8" aria-label="Link to “Changes in revision 8”">#</a></h2>
+<p>These changes come from the build of the Python packages. The text below has them.</p>
+<ul>
+<li><strong>There are three Python packages.</strong> <code>ledger-core</code> (import <code>ledger_core</code>) is the core, with no
+dependencies. <code>ledger-django</code> and <code>ledger-fastapi</code> use it. The names <code>ledger</code> and <code>ledger-py</code>
+are taken on PyPI. <code>ledger-core</code>, <code>ledger-django</code> and <code>ledger-fastapi</code> were free on
+2026-12-12.</li>
+<li><strong>The suites ship in <code>ledger-core</code>.</strong> <code>ledger_core.conformance</code> has the store runner, the
+runtime runner, the account fixture and the points domain of the framework tests. A build hook
+copies the YAML into the wheel. A <code>conformance</code> command comes with the CLI in phase 10.</li>
+<li><strong>The Python classes use class attributes and decorators.</strong> A field is <code>field.integer()</code>, a
+handler method has <code>@handle(Command)</code>, and a projection method has <code>@apply(Event)</code>. The policy
+of a command is the method <code>allowed(user, context)</code>. There is no <code>@ledger.command</code> decorator.</li>
+<li><strong>FastAPI has its own store: the SQL table through SQLAlchemy.</strong> It is the same table. A Scribe
+command writes its events in the session of the Scribe run, so the events and the run commit
+together.</li>
+<li><strong>Topics go out after the commit.</strong> Django uses <code>transaction.on_commit</code>. FastAPI publishes after
+the root transaction of the session commits; a savepoint does not publish. There is no Python
+Dovetail package: <code>DovetailPublisher</code> gives each document to a function of the app.</li>
+<li><strong>The hosts are <code>ledger_consume</code>.</strong> <code>python manage.py ledger_consume</code> and
+<code>ledger-fastapi consume</code>, as <code>bin/rails ledger:consume</code>.</li>
+<li><strong>Django 5.2 or later.</strong> On SQLite, the database needs <code>&quot;transaction_mode&quot;: &quot;IMMEDIATE&quot;</code>. Django
+6.1 needs MySQL 8.4 or later. The tests run MySQL 8.0 with Django 5.2.</li>
+<li><strong>The routes of FastAPI are async, and the core is sync.</strong> The routes run the core in the
+thread pool, as Scribe does.</li>
+</ul>
+<h2 id="changes-in-revision-7">Changes in revision 7<a class="section-link" href="#changes-in-revision-7" aria-label="Link to “Changes in revision 7”">#</a></h2>
+<p>These changes come from the build of <code>@ledger-ts/ember</code>. The text below has them.</p>
+<ul>
+<li><strong>The Ember types come from <code>ledger-ember-types</code></strong>, a generator in the package. Millwork
+codegen reads only OpenAPI, JSON:API and GraphQL, so a Ledger source is a change to Millwork.
+The Millwork normalizer stays in the list of changes to other tools.</li>
+<li><strong>The contract has <code>entityFrom</code></strong> for each command that takes its entity ID from the Scribe
+context. The generated argument type leaves that ID out.</li>
+<li><strong>The result of <code>run()</code> has <code>reason</code></strong>, and <code>accepted</code>, <code>rejected</code> and <code>waiting</code>. The rejection
+event is in <code>events</code>.</li>
+<li><strong>The Ember layer has no decorators and no template.</strong> <code>entity()</code> keeps its state in
+<code>trackedObject</code> of <code>@ember/reactive</code>, so the package needs Ember 6.12 or later, and <code>tsc</code>
+builds it.</li>
+<li><strong>The topics use the Dovetail <code>Connection</code></strong> (<code>retain</code>, <code>onJoin</code>, <code>onFeed</code>), not the sync
+client. A Ledger topic needs no offline queue and no store. The client reads the state again
+after each join, so it does not lose a change from before the join or from a reconnect.</li>
+<li><strong>The fake server is <code>FakeLedger</code></strong>, not MSW. A test gives the answer of each command, and
+finishes async commands and changes presenters on the topics. It runs in the browser.</li>
+<li><strong>The tests of the Ember layer run in Node on the modules of ember-source</strong>, with real
+tracking, destroyables and test waiters. The end-to-end tests use the Node server, Scribe and
+an in-page Dovetail server. A test of a rendered component waits for the demo app (phase 11).</li>
+</ul>
+<h2 id="changes-in-revision-6">Changes in revision 6<a class="section-link" href="#changes-in-revision-6" aria-label="Link to “Changes in revision 6”">#</a></h2>
+<p>These changes come from the build of <code>@ledger-ts/server</code>. The text below has them.</p>
+<ul>
+<li><strong>The Node classes are builder functions</strong>, not decorators: <code>event()</code>, <code>command()</code>,
+<code>entity()</code>, <code>projection(Entity).apply()</code>, <code>handler().handle()</code>, <code>presenter()</code>. The types of the
+data come from the fields. Decorators need a compile step and give weaker types.</li>
+<li><strong>A Ledger command makes its Scribe command in Node too.</strong> <code>scribeCommands({ runtime })</code> gives
+the <code>defineCommand()</code> entries. <code>ledgerFetch()</code> serves the Scribe routes and the Ledger routes in
+one fetch handler, so each framework with fetch handlers can mount it. There are no adapters
+per framework.</li>
+<li><strong>The answer to the client ID of another user is <code>409</code> with the code <code>bad-header</code></strong> and the
+source <code>X-Command-Client-Id</code>, in Ruby and Node. Scribe has a fixed list of error codes.</li>
+<li><strong>Integers in data and metadata are in the range of ±(2^53 − 1).</strong> JavaScript cannot keep
+larger integers in JSON. Positions are strings, so this rule does not apply to them.</li>
+<li><strong>The MySQL category lock is a row in a lock table</strong> (<code>&lt;table&gt;_locks</code>), not <code>GET_LOCK</code>. A
+<code>GET_LOCK</code> lock does not end with the transaction, and a pool cannot release it on the same
+connection.</li>
+<li><strong>SQLite in Node has no transaction capability.</strong> Kysely keeps one SQLite connection, so a
+transaction blocks each other read. The late-commit case is skipped on SQLite.</li>
+<li><strong>The Node build is <code>tsc</code>.</strong> tsup cannot write declarations with TypeScript 7. The package
+has a copy of the conformance suites, so <code>@ledger-ts/server/conformance</code> runs them.</li>
+</ul>
+<h2 id="changes-in-revision-5">Changes in revision 5<a class="section-link" href="#changes-in-revision-5" aria-label="Link to “Changes in revision 5”">#</a></h2>
+<p>These changes come from the specs and the Rails reference. The text below has them.</p>
+<ul>
+<li><strong>Check 2 uses the command position.</strong> The sequence check of Eventide (the global position of
+the command) fails when two direct requests write their commands out of order. The entity now
+keeps the position of its last handled command in its command stream. A direct command first
+handles the earlier commands of its entity, in order.</li>
+<li><strong>The <code>ledger.handled</code> marker is in the entity stream</strong>, with the events, in one write. Thus
+the marker and the events commit together, and the expected version covers both.</li>
+<li><strong>The client ID is Scribe&#39;s <code>X-Command-Client-Id</code></strong>, not an <code>Idempotency-Key</code> header.</li>
+<li><strong>Late commits: a category lock</strong>, as Message DB does, not a high water mark. The store suite
+case fails on PostgreSQL and MySQL without the lock. See <a href="sql-table.html">sql-table.md</a>.</li>
+<li><strong>A Ledger command declares its Scribe entry</strong> (<code>title</code>, <code>needs</code>, <code>entity_from</code>, <code>policy</code>). The
+engine makes the Scribe command class. Thus the core has no Rails dependency.</li>
+<li><strong>A cached entity is checked</strong> against the last message of its stream. A rolled back
+transaction does not leave its events in the cache.</li>
+<li><strong>Two store operations:</strong> <code>message_by_id</code> and <code>read_by_causation</code>, for results and replays.</li>
+<li><strong>MySQL is in the Ruby tests now</strong>, through the Trilogy adapter.</li>
+<li><strong>Scribe 1.0 answers <code>201</code> for each run.</strong> The <code>202</code> answers need Scribe change 1. See
+<a href="scribe-changes.html">scribe-changes.md</a>.</li>
+</ul>
+<h2 id="summary">Summary<a class="section-link" href="#summary" aria-label="Link to “Summary”">#</a></h2>
+<p>Ledger is the event sourcing module of the Ember Workbench. The event sourcing runs on the
+server. The Ember app is a client.</p>
+<ul>
+<li><strong>The server</strong> has the classes: commands, events, entities, projections, handlers, stores and
+consumers. The concepts come from the Eventide Project. Each language has its own code and its
+own idioms: Ruby for Rails, Python for Django and FastAPI, and TypeScript for Node.</li>
+<li><strong>Commands are Scribe commands.</strong> A Ledger command is a Scribe command class. It gets the
+Scribe command servers, the JSON Schema of its arguments, its policy and a place in the
+command palette.</li>
+<li><strong>Commands have two modes.</strong> Direct mode handles the command in the request and returns
+<code>201 Created</code> with the result. Async mode returns <code>202 Accepted</code> with a Dovetail topic. The
+client waits on the topic for the result.</li>
+<li><strong>Idempotence is built in.</strong> Four checks run on each command. A handler cannot skip them.</li>
+<li><strong>The Ember app</strong> runs commands, reads entities through presenters, reads views through the API
+of the app, and gets changes from Dovetail topics. It has no event sourcing logic.</li>
+<li><strong>A contract</strong> connects the server and the client. Each server exports a JSON file from its
+classes. Millwork codegen reads the file and writes TypeScript classes for the Ember app.</li>
+<li><strong>Stores</strong> are adapters. A store adapter is supported when it passes the store conformance
+suite. The suite is YAML, with a runner for Ruby, Python and TypeScript.</li>
+</ul>
+<p>The demo site uses one example: a rewards points registry with credits, debits and expiry. The
+example runs on Rails, Django and Node. It is not part of the library.</p>
+<p>Deliverables:</p>
+<ul>
+<li>The repo <code>joegaudet/ledger</code> (public, MIT).</li>
+<li>The <code>ledger-rails</code> gem, the <code>ledger-core</code>, <code>ledger-django</code> and <code>ledger-fastapi</code> Python
+packages, and the <code>@ledger-ts/server</code> and <code>@ledger-ts/ember</code> npm packages.</li>
+<li>The store conformance suite and the runtime conformance suite.</li>
+<li>A site and a guide at <code>ember-workbench.dev/ledger</code>, with the rewards demo on three servers.</li>
+<li>Changes in Scribe, Millwork, Dovetail, Benchdog, Lattice, Formwright, Real Enums, Harnessed,
+Jig, Spline and Skillsaw.</li>
+</ul>
+<h2 id="name-and-kind">Name and kind<a class="section-link" href="#name-and-kind" aria-label="Link to “Name and kind”">#</a></h2>
+<ul>
+<li><strong>Name:</strong> Ledger. A ledger board is the board that a carpenter bolts to a wall to carry the
+joists of a deck. A ledger is also a record of debits and credits.</li>
+<li><strong>Kind:</strong> <code>library</code> (BRAND.md section 7). <code>@ledger-ts/ember</code> goes in the Ember app. The server
+packages go beside it, as in Scribe and Benchdog.</li>
+<li><strong>Colour:</strong> <code>#8fd6a6</code>, the green of ledger paper (revision 14). It is not in the table of
+BRAND.md section 3, and no gem of the family uses it.</li>
+<li><strong>Open items:</strong> check the names on npm, RubyGems and PyPI. <code>django-ledger</code> is an accounting
+app on PyPI, so the Django package is <code>ledger-django</code>. The command-line tool <code>ledger</code> exists
+(plain-text accounting), so the CLI is <code>ledger-ts</code> in Node and a Rake or management command in
+Rails and Django.</li>
+</ul>
+<h2 id="sources">Sources<a class="section-link" href="#sources" aria-label="Link to “Sources”">#</a></h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Source</th>
+<th>What Ledger takes</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Eventide Project</td>
+<td>The concepts: messages, <code>follow</code>, entities, projections, stores with snapshots, handlers, consumers, controls, substitutes. No code</td>
+</tr>
+<tr>
+<td>Eventide workshop (Message DB and Eventide)</td>
+<td>Idempotence by sequence, expected version, reservation streams, the account component (the runtime suite fixture)</td>
+</tr>
+<tr>
+<td>Message DB</td>
+<td>Stream names, categories, consumer groups and the store operations. A Message DB adapter comes after 1.0</td>
+</tr>
+<tr>
+<td>Scribe</td>
+<td>Command classes, command servers, arguments as JSON Schema, policies, the palette</td>
+</tr>
+<tr>
+<td>IETF Idempotency-Key draft, and Stripe</td>
+<td>The <code>Idempotency-Key</code> header, and the replay of the first response</td>
+</tr>
+<tr>
+<td>Marten</td>
+<td>View lifecycles (inline and async), view rebuilds, the high water mark for SQL stores</td>
+</tr>
+<tr>
+<td>Axon, and Greg Young on event versioning</td>
+<td>Upcasters, explicit type names, weak schema</td>
+</tr>
+<tr>
+<td>Event Modeling</td>
+<td>The chart of commands, events and views, and given/when/then scenarios</td>
+</tr>
+<tr>
+<td>CloudEvents</td>
+<td>The export form for events that leave the system</td>
+</tr>
+</tbody></table></div>
+<h2 id="terms">Terms<a class="section-link" href="#terms" aria-label="Link to “Terms”">#</a></h2>
+<p>Use one word for one meaning. The API, the guide and the site use these words only. The words
+are the same in each language. The code that uses them is idiomatic to each language.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Term</th>
+<th>Meaning</th>
+<th>Do not use</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Message</td>
+<td>A command or an event.</td>
+<td></td>
+</tr>
+<tr>
+<td>Command</td>
+<td>A request for a change. It is a Scribe command. A handler can reject it. The name is a verb.</td>
+<td>action, intent</td>
+</tr>
+<tr>
+<td>Event</td>
+<td>A change that occurred. The name is in the past tense: <code>PointsRedeemed</code>.</td>
+<td>fact, delta</td>
+</tr>
+<tr>
+<td>Stream</td>
+<td>The ordered messages of one entity: <code>pointsAccount-gold+42</code>.</td>
+<td>log</td>
+</tr>
+<tr>
+<td>Category</td>
+<td>The first part of a stream name: <code>pointsAccount</code>.</td>
+<td>collection</td>
+</tr>
+<tr>
+<td>Entity</td>
+<td>The state of one stream. A projection builds it. The store saves it as a snapshot. The DDD &quot;aggregate&quot;.</td>
+<td>aggregate, model</td>
+</tr>
+<tr>
+<td>Projection</td>
+<td>A class with one <code>apply</code> for each event type. It applies events to an entity.</td>
+<td>reducer, evolver</td>
+</tr>
+<tr>
+<td>Snapshot</td>
+<td>An entity, serialized, with the version of the stream at that point.</td>
+<td>cache, checkpoint</td>
+</tr>
+<tr>
+<td>Store</td>
+<td>Reads entities. It uses its cache and the last snapshot, then applies the events after them.</td>
+<td>repository</td>
+</tr>
+<tr>
+<td>Message store</td>
+<td>The database of streams.</td>
+<td>event store</td>
+</tr>
+<tr>
+<td>Store adapter</td>
+<td>A class that connects Ledger to one database. It implements the message store interface.</td>
+<td>driver, backend</td>
+</tr>
+<tr>
+<td>Handler</td>
+<td>A class with one <code>handle</code> for each command type. It reads an entity and writes events.</td>
+<td>command bus</td>
+</tr>
+<tr>
+<td>Result</td>
+<td>The outcome of one command: its status (<code>accepted</code>, <code>rejected</code>) and the events that it caused.</td>
+<td>response, outcome</td>
+</tr>
+<tr>
+<td>Consumer</td>
+<td>Reads one category in order, keeps its position and sends each message to its handlers.</td>
+<td>subscriber, listener</td>
+</tr>
+<tr>
+<td>View</td>
+<td>A table that a handler of a consumer writes from many streams.</td>
+<td>read model, query model</td>
+</tr>
+<tr>
+<td>Presenter</td>
+<td>A server function that gives the client fields of an entity.</td>
+<td>serializer, DTO</td>
+</tr>
+<tr>
+<td>Process</td>
+<td>A handler that reacts to events and sends commands to other streams.</td>
+<td>saga, process manager</td>
+</tr>
+<tr>
+<td>Topic</td>
+<td>A Dovetail channel. The client waits on it for a result, or for the changes of an entity.</td>
+<td>Dovetail stream</td>
+</tr>
+<tr>
+<td>Position</td>
+<td>The place of a message in its stream (<code>position</code>) or in the message store (<code>global_position</code>).</td>
+<td>offset</td>
+</tr>
+<tr>
+<td>Version</td>
+<td>The position of the last message in a stream. A write gives the version that it expects.</td>
+<td>revision</td>
+</tr>
+<tr>
+<td>Sequence</td>
+<td>The global position of the command that caused an event.</td>
+<td></td>
+</tr>
+</tbody></table></div>
+<p>Question 7 of the intake said &quot;Dovetail streams&quot;. The plan says &quot;Dovetail topic&quot;, so &quot;stream&quot; has
+one meaning: a stream of messages in the message store.</p>
+<h2 id="proposed-design">Proposed design<a class="section-link" href="#proposed-design" aria-label="Link to “Proposed design”">#</a></h2>
+<h3 id="the-parts">The parts</h3>
+<pre><code class="language-text">              Ember app (a client)
+  @scribe-ts/commands-client: run a command      @ledger-ts/ember: entity(), results
+  classes generated from ledger-contract.json
+       |  POST a command                        ^  Dovetail topics: results, entity changes
+       |  GET /ledger/presenters/...            |
+       v                                        |
+  Server: Rails, Django or Node
+  Scribe command server -> Ledger runtime -> command stream
+       |  201 Created (direct)                    |
+       |  202 Accepted + topic (async)            v
+                                handler -> store -> entity (cache, snapshot, events)
+                                  |
+                          events -> event stream -> consumers -> views, processes
+                                  |
+                          store adapter -> SQL table (Postgres, MySQL, SQLite) or memory</code></pre>
+<h3 id="command-modes-and-http-codes">Command modes and HTTP codes</h3>
+<p>Each command class declares its mode: <code>direct</code> or <code>async</code>. The default is <code>direct</code>.</p>
+<ul>
+<li><strong>Direct mode.</strong> The request writes the command, handles it and returns <code>201 Created</code>. The body
+is the result. The <code>Location</code> header is the URL of the command.</li>
+<li><strong>Async mode.</strong> The request writes the command and returns <code>202 Accepted</code>. The body has the
+command ID and a Dovetail topic. A consumer handles the command. The runtime then publishes the
+result on the topic.</li>
+</ul>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Case</th>
+<th>Direct mode</th>
+<th>Async mode</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>The command is written</td>
+<td><code>201 Created</code>, the result, <code>Location</code></td>
+<td><code>202 Accepted</code>, <code>{ id, topic }</code>, <code>Location</code></td>
+</tr>
+<tr>
+<td>The same <code>X-Command-Client-Id</code> again</td>
+<td>The first response again, <code>Idempotent-Replayed: true</code></td>
+<td>The same</td>
+</tr>
+<tr>
+<td>The arguments do not match their schema</td>
+<td><code>422 Unprocessable Content</code>, no write</td>
+<td>The same</td>
+</tr>
+<tr>
+<td>The policy refuses the user</td>
+<td><code>403 Forbidden</code>, no write</td>
+<td>The same</td>
+</tr>
+<tr>
+<td>The handling does not finish in the request</td>
+<td><code>202 Accepted</code>, <code>{ id, topic }</code></td>
+<td></td>
+</tr>
+</tbody></table></div>
+<ul>
+<li>A rejection is a result, not an error. A command that a handler rejects gets <code>201 Created</code>
+with the status <code>rejected</code> and the rejection event.</li>
+<li><code>GET</code> on the <code>Location</code> gives the status of the command: <code>pending</code>, <code>accepted</code> or <code>rejected</code>,
+with the events.</li>
+<li>The topic of a command is <code>ledger.command.&lt;id&gt;</code>. After it subscribes, the client reads the
+<code>Location</code> one time. So it does not lose a result that came before the subscription.</li>
+<li>The host runs a consumer on the command streams of each category. In async mode, it handles
+the commands. In direct mode, it finishes a command that a request wrote but did not finish,
+for example after a crash or after 3 version conflicts. Idempotence check 2 stops a second run.</li>
+<li>After it handles a command, the runtime writes a <code>ledger.handled</code> message to the entity stream,
+in the same write as the events. It has the command ID, the status and the reason. The
+<code>Location</code>, the replay of a duplicate and the topic all read it.</li>
+</ul>
+<h3 id="idempotence">Idempotence</h3>
+<p>Idempotence is a rule of Ledger. The runtime does these four checks. A handler cannot turn them
+off.</p>
+<ol>
+<li><strong>Message ID.</strong> The client sends an <code>X-Command-Client-Id</code> header with each command. It becomes
+the message ID. The store refuses a second message with that ID. The server then returns the
+first result.</li>
+<li><strong>Command position.</strong> The entity keeps the position of its last handled command in its
+command stream. A command at or before that position does not run again. This covers a
+consumer that gets a message two times, and a direct command that the consumer sees after the
+request handled it. A direct command first handles the earlier commands of its entity, in the
+order of the command stream.</li>
+<li><strong>Reservation streams.</strong> A command can declare a business key, for example the reference of a
+purchase. The runtime writes <code>&lt;name&gt;-&lt;key&gt;</code> with expected version <code>-1</code>. A second command with
+the same key fails that write and gets a rejection.</li>
+<li><strong>Expected version.</strong> Each event write gives the version that it expects. Two writers cannot
+append at the same position. On a conflict, the runtime reads again and runs the handler
+again, up to 3 times.</li>
+</ol>
+<p>The runtime suite sends each command three times through each path: the same request again, a
+consumer that gets it again, and a new request with the same business key.</p>
+<h3 id="the-steps-of-a-command">The steps of a command</h3>
+<ol>
+<li>The Ember app runs a Scribe command, from code or from the palette. The client adds the
+<code>X-Command-Client-Id</code>.</li>
+<li>The Scribe command server checks the arguments with their JSON Schema and runs the policy.</li>
+<li>Ledger writes the command to its command stream. For a known message ID, it returns the first
+response (check 1).</li>
+<li>In async mode, the request returns <code>202 Accepted</code>, and the consumer does steps 5 to 10.</li>
+<li>The runtime writes the reservation stream, if the command declares a business key (check 3).</li>
+<li>The store reads the entity. It uses the cache, then the last snapshot, then the events after
+the snapshot.</li>
+<li>The runtime skips the command if the entity has its command position (check 2). If not, it
+handles the earlier commands of the entity, then this one. It runs the
+handler.</li>
+<li>The runtime writes the events with the expected version (check 4), and the <code>handled</code> message.
+With the <code>transaction</code> capability, the reservation, the events and the <code>handled</code> message
+commit in one transaction.</li>
+<li>The store writes a snapshot after each 100 events.</li>
+<li>The server publishes the result on the command topic, and the change on the entity topic.</li>
+<li>In direct mode, the request returns <code>201 Created</code> with the result.</li>
+</ol>
+<h3 id="server-classes">Server classes</h3>
+<p>Ledger has its own code in each language. It does not use the Eventide gems. These examples come
+from the demo.</p>
+<pre><code class="language-ruby"><span class="token keyword">class</span> <span class="token class-name">RedeemPoints</span> <span class="token operator">&lt;</span> Ledger<span class="token double-colon punctuation">::</span>Command <span class="token comment"># the engine makes its Scribe command class</span>
+  type <span class="token string-literal"><span class="token string">"points.redeem"</span></span> <span class="token comment"># the message type is also the Scribe ID</span>
+  title <span class="token string-literal"><span class="token string">"Redeem points"</span></span>
+  mode <span class="token symbol">:direct</span> <span class="token comment"># or :async</span>
+  id_field <span class="token symbol">:account_id</span>
+  entity_from <span class="token symbol">:points_account</span> <span class="token comment"># the ID comes from the Scribe context, and is a need</span>
+  policy PointsAccountPolicy<span class="token punctuation">,</span> <span class="token symbol">:redeem?</span>
+  attribute <span class="token symbol">:account_id</span><span class="token punctuation">,</span> <span class="token symbol">:string</span><span class="token punctuation">,</span> <span class="token symbol">required</span><span class="token operator">:</span> <span class="token boolean">true</span>
+  attribute <span class="token symbol">:points</span><span class="token punctuation">,</span> <span class="token symbol">:integer</span><span class="token punctuation">,</span> <span class="token symbol">required</span><span class="token operator">:</span> <span class="token boolean">true</span> <span class="token comment"># the arguments schema comes from the attributes</span>
+<span class="token keyword">end</span>
+
+<span class="token keyword">class</span> <span class="token class-name">PointsRedeemed</span> <span class="token operator">&lt;</span> Ledger<span class="token double-colon punctuation">::</span>Event
+  type <span class="token string-literal"><span class="token string">"points.redeemed"</span></span>
+  attribute <span class="token symbol">:account_id</span><span class="token punctuation">,</span> <span class="token symbol">:string</span>
+  attribute <span class="token symbol">:points</span><span class="token punctuation">,</span> <span class="token symbol">:integer</span>
+  attribute <span class="token symbol">:allocations</span><span class="token punctuation">,</span> Allocation<span class="token punctuation">,</span> <span class="token symbol">array</span><span class="token operator">:</span> <span class="token boolean">true</span>
+  attribute <span class="token symbol">:time</span><span class="token punctuation">,</span> <span class="token symbol">:time</span>
+<span class="token keyword">end</span>
+
+<span class="token keyword">class</span> <span class="token class-name">PointsAccount</span> <span class="token operator">&lt;</span> Ledger<span class="token double-colon punctuation">::</span>Entity
+  schema_version <span class="token number">1</span>
+  snapshot every<span class="token operator">:</span> <span class="token number">100</span>
+
+  attribute <span class="token symbol">:status</span><span class="token punctuation">,</span> AccountStatus<span class="token punctuation">,</span> <span class="token symbol">default</span><span class="token operator">:</span> AccountStatus<span class="token double-colon punctuation">::</span><span class="token constant">OPEN</span>
+  attribute <span class="token symbol">:lots</span><span class="token punctuation">,</span> Lot<span class="token punctuation">,</span> <span class="token symbol">array</span><span class="token operator">:</span> <span class="token boolean">true</span><span class="token punctuation">,</span> <span class="token symbol">default</span><span class="token operator">:</span> <span class="token punctuation">[</span><span class="token punctuation">]</span>
+
+  <span class="token keyword">def</span> <span class="token method-definition"><span class="token function">available</span></span><span class="token punctuation">(</span>at<span class="token punctuation">)</span> <span class="token operator">=</span> lots<span class="token punctuation">.</span>select <span class="token punctuation">{</span> _1<span class="token punctuation">.</span>usable<span class="token operator">?</span><span class="token punctuation">(</span>at<span class="token punctuation">)</span> <span class="token punctuation">}</span><span class="token punctuation">.</span>sum<span class="token punctuation">(</span><span class="token operator">&amp;</span><span class="token symbol">:remaining</span><span class="token punctuation">)</span>
+
+  <span class="token comment"># The lot that expires first pays first. Nil when the points are not sufficient.</span>
+  <span class="token keyword">def</span> <span class="token method-definition"><span class="token function">allocate</span></span><span class="token punctuation">(</span>points<span class="token punctuation">,</span> at<span class="token punctuation">)</span> <span class="token operator">=</span> Allocation<span class="token punctuation">.</span>earliest_expiry_first<span class="token punctuation">(</span>lots<span class="token punctuation">,</span> points<span class="token punctuation">,</span> at<span class="token punctuation">)</span>
+<span class="token keyword">end</span>
+
+<span class="token keyword">class</span> <span class="token class-name">PointsAccountProjection</span> <span class="token operator">&lt;</span> Ledger<span class="token double-colon punctuation">::</span>Projection
+  entity PointsAccount
+
+  apply PointsRedeemed <span class="token keyword">do</span> <span class="token operator">|</span>redeemed<span class="token operator">|</span>
+    redeemed<span class="token punctuation">.</span>allocations<span class="token punctuation">.</span><span class="token keyword">each</span> <span class="token punctuation">{</span> entity<span class="token punctuation">.</span>take<span class="token punctuation">(</span>_1<span class="token punctuation">.</span>lot_id<span class="token punctuation">,</span> _1<span class="token punctuation">.</span>points<span class="token punctuation">)</span> <span class="token punctuation">}</span>
+  <span class="token keyword">end</span>
+<span class="token keyword">end</span>
+
+<span class="token keyword">class</span> <span class="token class-name">PointsAccountHandler</span> <span class="token operator">&lt;</span> Ledger<span class="token double-colon punctuation">::</span>Handler
+  category <span class="token symbol">:points_account</span>
+  projection PointsAccountProjection
+
+  handle RedeemPoints <span class="token keyword">do</span> <span class="token operator">|</span>command<span class="token punctuation">,</span> account<span class="token operator">|</span>
+    <span class="token keyword">next</span> reject<span class="token punctuation">(</span>RedemptionRejected<span class="token punctuation">,</span> command<span class="token punctuation">,</span> <span class="token symbol">reason</span><span class="token operator">:</span> <span class="token symbol">:account_not_open</span><span class="token punctuation">)</span> <span class="token keyword">unless</span> account<span class="token punctuation">.</span>open<span class="token operator">?</span>
+
+    allocations <span class="token operator">=</span> account<span class="token punctuation">.</span>allocate<span class="token punctuation">(</span>command<span class="token punctuation">.</span>points<span class="token punctuation">,</span> command<span class="token punctuation">.</span>time<span class="token punctuation">)</span>
+    <span class="token keyword">next</span> reject<span class="token punctuation">(</span>RedemptionRejected<span class="token punctuation">,</span> command<span class="token punctuation">,</span> <span class="token symbol">reason</span><span class="token operator">:</span> <span class="token symbol">:insufficient_points</span><span class="token punctuation">)</span> <span class="token keyword">if</span> allocations<span class="token punctuation">.</span><span class="token keyword">nil</span><span class="token operator">?</span>
+
+    write PointsRedeemed<span class="token punctuation">.</span>follow<span class="token punctuation">(</span>command<span class="token punctuation">,</span> <span class="token symbol">allocations</span><span class="token operator">:</span><span class="token punctuation">)</span>
+  <span class="token keyword">end</span>
+<span class="token keyword">end</span>
+
+Ledger<span class="token punctuation">.</span>present PointsAccount<span class="token punctuation">,</span> <span class="token symbol">as</span><span class="token operator">:</span> <span class="token symbol">:wallet</span> <span class="token keyword">do</span> <span class="token operator">|</span>account<span class="token punctuation">,</span> at<span class="token operator">|</span>
+  <span class="token punctuation">{</span> <span class="token symbol">available</span><span class="token operator">:</span> account<span class="token punctuation">.</span>available<span class="token punctuation">(</span>at<span class="token punctuation">)</span><span class="token punctuation">,</span> <span class="token symbol">expiring</span><span class="token operator">:</span> account<span class="token punctuation">.</span>expiring<span class="token punctuation">(</span>at<span class="token punctuation">,</span> <span class="token symbol">within</span><span class="token operator">:</span> <span class="token number">30.</span>days<span class="token punctuation">)</span> <span class="token punctuation">}</span>
+<span class="token keyword">end</span></code></pre>
+<p><code>follow</code> copies the fields that have the same name and sets the causation metadata. <code>write</code> and
+<code>reject</code> add events to the result. The runtime writes them after the block (step 8).</p>
+<p>The same classes in Django and Node use the idioms of each language:</p>
+<pre><code class="language-python"><span class="token comment"># Django and FastAPI. Sync handlers first.</span>
+<span class="token keyword">class</span> <span class="token class-name">RedeemPoints</span><span class="token punctuation">(</span>Command<span class="token punctuation">)</span><span class="token punctuation">:</span>
+    <span class="token builtin">type</span> <span class="token operator">=</span> <span class="token string">"points.redeem"</span>
+    title <span class="token operator">=</span> <span class="token string">"Redeem points"</span>
+    id_field <span class="token operator">=</span> <span class="token string">"account_id"</span>
+    entity_from <span class="token operator">=</span> <span class="token string">"points_account"</span>
+    account_id <span class="token operator">=</span> field<span class="token punctuation">.</span>string<span class="token punctuation">(</span>required<span class="token operator">=</span><span class="token boolean">True</span><span class="token punctuation">)</span>
+    points <span class="token operator">=</span> field<span class="token punctuation">.</span>integer<span class="token punctuation">(</span>required<span class="token operator">=</span><span class="token boolean">True</span><span class="token punctuation">)</span>
+
+    <span class="token decorator annotation punctuation">@staticmethod</span>
+    <span class="token keyword">def</span> <span class="token function">allowed</span><span class="token punctuation">(</span>user<span class="token punctuation">:</span> User<span class="token punctuation">,</span> context<span class="token punctuation">:</span> <span class="token builtin">dict</span><span class="token punctuation">[</span><span class="token builtin">str</span><span class="token punctuation">,</span> <span class="token builtin">str</span><span class="token punctuation">]</span><span class="token punctuation">)</span> <span class="token operator">-</span><span class="token operator">></span> <span class="token builtin">bool</span><span class="token punctuation">:</span>
+        <span class="token keyword">return</span> rewards<span class="token punctuation">.</span>can_redeem<span class="token punctuation">(</span>user<span class="token punctuation">,</span> context<span class="token punctuation">[</span><span class="token string">"points_account"</span><span class="token punctuation">]</span><span class="token punctuation">)</span>
+
+
+<span class="token keyword">class</span> <span class="token class-name">PointsAccountHandler</span><span class="token punctuation">(</span>Handler<span class="token punctuation">)</span><span class="token punctuation">:</span>
+    category <span class="token operator">=</span> <span class="token string">"pointsAccount"</span>
+    projection <span class="token operator">=</span> PointsAccountProjection
+
+    <span class="token decorator annotation punctuation">@handle</span><span class="token punctuation">(</span>RedeemPoints<span class="token punctuation">)</span>
+    <span class="token keyword">def</span> <span class="token function">redeem</span><span class="token punctuation">(</span>self<span class="token punctuation">,</span> command<span class="token punctuation">:</span> RedeemPoints<span class="token punctuation">,</span> account<span class="token punctuation">:</span> PointsAccount<span class="token punctuation">)</span> <span class="token operator">-</span><span class="token operator">></span> <span class="token boolean">None</span><span class="token punctuation">:</span>
+        allocations <span class="token operator">=</span> account<span class="token punctuation">.</span>allocate<span class="token punctuation">(</span>command<span class="token punctuation">.</span>points<span class="token punctuation">,</span> command<span class="token punctuation">.</span>time<span class="token punctuation">)</span>
+        <span class="token keyword">if</span> allocations <span class="token keyword">is</span> <span class="token boolean">None</span><span class="token punctuation">:</span>
+            self<span class="token punctuation">.</span>reject<span class="token punctuation">(</span>RedemptionRejected<span class="token punctuation">,</span> command<span class="token punctuation">,</span> reason<span class="token operator">=</span><span class="token string">"insufficient_points"</span><span class="token punctuation">)</span>
+            <span class="token keyword">return</span>
+        self<span class="token punctuation">.</span>write<span class="token punctuation">(</span>PointsRedeemed<span class="token punctuation">.</span>follow<span class="token punctuation">(</span>command<span class="token punctuation">,</span> allocations<span class="token operator">=</span>allocations<span class="token punctuation">)</span><span class="token punctuation">)</span></code></pre>
+<pre><code class="language-typescript"><span class="token comment">// Node. Builder functions. scribeCommands() makes the Scribe command of each Ledger command.</span>
+<span class="token keyword">export</span> <span class="token keyword">const</span> RedeemPoints <span class="token operator">=</span> <span class="token function">command</span><span class="token punctuation">(</span>
+  <span class="token string">"points.redeem"</span><span class="token punctuation">,</span>
+  <span class="token punctuation">{</span>
+    accountId<span class="token operator">:</span> field<span class="token punctuation">.</span><span class="token function">string</span><span class="token punctuation">(</span><span class="token punctuation">{</span> required<span class="token operator">:</span> <span class="token boolean">true</span> <span class="token punctuation">}</span><span class="token punctuation">)</span><span class="token punctuation">,</span>
+    points<span class="token operator">:</span> field<span class="token punctuation">.</span><span class="token function">integer</span><span class="token punctuation">(</span><span class="token punctuation">{</span> required<span class="token operator">:</span> <span class="token boolean">true</span> <span class="token punctuation">}</span><span class="token punctuation">)</span><span class="token punctuation">,</span>
+  <span class="token punctuation">}</span><span class="token punctuation">,</span>
+  <span class="token punctuation">{</span>
+    title<span class="token operator">:</span> <span class="token string">"Redeem points"</span><span class="token punctuation">,</span>
+    mode<span class="token operator">:</span> <span class="token string">"direct"</span><span class="token punctuation">,</span>
+    idField<span class="token operator">:</span> <span class="token string">"accountId"</span><span class="token punctuation">,</span>
+    entityFrom<span class="token operator">:</span> <span class="token string">"points_account"</span><span class="token punctuation">,</span>
+    allowed<span class="token operator">:</span> canRedeem<span class="token punctuation">,</span>
+  <span class="token punctuation">}</span><span class="token punctuation">,</span>
+<span class="token punctuation">)</span><span class="token punctuation">;</span>
+
+<span class="token keyword">export</span> <span class="token keyword">const</span> pointsAccountProjection <span class="token operator">=</span> <span class="token function">projection</span><span class="token punctuation">(</span>PointsAccount<span class="token punctuation">)</span><span class="token punctuation">.</span><span class="token function">apply</span><span class="token punctuation">(</span>
+  PointsRedeemed<span class="token punctuation">,</span>
+  <span class="token punctuation">(</span>account<span class="token punctuation">,</span> redeemed<span class="token punctuation">)</span> <span class="token operator">=></span> <span class="token punctuation">{</span>
+    <span class="token keyword">for</span> <span class="token punctuation">(</span><span class="token keyword">const</span> allocation <span class="token keyword">of</span> redeemed<span class="token punctuation">.</span>data<span class="token punctuation">.</span>allocations<span class="token punctuation">)</span>
+      <span class="token function">take</span><span class="token punctuation">(</span>account<span class="token punctuation">,</span> allocation<span class="token punctuation">.</span>lotId<span class="token punctuation">,</span> allocation<span class="token punctuation">.</span>points<span class="token punctuation">)</span><span class="token punctuation">;</span>
+  <span class="token punctuation">}</span><span class="token punctuation">,</span>
+<span class="token punctuation">)</span><span class="token punctuation">;</span></code></pre>
+<h3 id="the-ember-app">The Ember app</h3>
+<p>The Ember app is a client. The server does the work. <code>@ledger-ts/ember</code> adds three things to the
+Scribe commands client: the <code>entity()</code> resource, the wait on a command topic, and the typed
+result.</p>
+<pre><code class="language-typescript"><span class="token keyword">import</span> Component <span class="token keyword">from</span> <span class="token string">'@glimmer/component'</span><span class="token punctuation">;</span>
+<span class="token keyword">import</span> <span class="token punctuation">{</span> service <span class="token punctuation">}</span> <span class="token keyword">from</span> <span class="token string">'@ember/service'</span><span class="token punctuation">;</span>
+<span class="token keyword">import</span> <span class="token punctuation">{</span> entity<span class="token punctuation">,</span> <span class="token keyword">type</span> <span class="token class-name">LedgerService</span> <span class="token punctuation">}</span> <span class="token keyword">from</span> <span class="token string">'@ledger-ts/ember'</span><span class="token punctuation">;</span>
+<span class="token keyword">import</span> <span class="token punctuation">{</span> RedeemPoints<span class="token punctuation">,</span> Wallet <span class="token punctuation">}</span> <span class="token keyword">from</span> <span class="token string">'my-app/ledger/rewards'</span><span class="token punctuation">;</span> <span class="token comment">// generated from the contract</span>
+
+<span class="token keyword">export</span> <span class="token keyword">default</span> <span class="token keyword">class</span> <span class="token class-name">WalletCard</span> <span class="token keyword">extends</span> <span class="token class-name">Component<span class="token operator">&lt;</span><span class="token punctuation">{</span> Args<span class="token operator">:</span> <span class="token punctuation">{</span> accountId<span class="token operator">:</span> <span class="token builtin">string</span> <span class="token punctuation">}</span> <span class="token punctuation">}</span><span class="token operator">></span></span> <span class="token punctuation">{</span>
+  <span class="token decorator"><span class="token at operator">@</span><span class="token function">service</span></span> <span class="token keyword">declare</span> ledger<span class="token operator">:</span> LedgerService<span class="token punctuation">;</span>
+
+  wallet <span class="token operator">=</span> <span class="token function">entity</span><span class="token punctuation">(</span><span class="token keyword">this</span><span class="token punctuation">,</span> Wallet<span class="token punctuation">,</span> <span class="token punctuation">(</span><span class="token punctuation">)</span> <span class="token operator">=></span> <span class="token keyword">this</span><span class="token punctuation">.</span>args<span class="token punctuation">.</span>accountId<span class="token punctuation">)</span><span class="token punctuation">;</span>
+
+  <span class="token function-variable function">redeem</span> <span class="token operator">=</span> <span class="token keyword">async</span> <span class="token punctuation">(</span>points<span class="token operator">:</span> <span class="token builtin">number</span><span class="token punctuation">)</span> <span class="token operator">=></span> <span class="token punctuation">{</span>
+    <span class="token comment">// 201: the result is in the response. 202: run() waits on the Dovetail topic.</span>
+    <span class="token keyword">const</span> result <span class="token operator">=</span> <span class="token keyword">await</span> <span class="token keyword">this</span><span class="token punctuation">.</span>ledger<span class="token punctuation">.</span><span class="token function">run</span><span class="token punctuation">(</span>RedeemPoints<span class="token punctuation">,</span> <span class="token punctuation">{</span> points <span class="token punctuation">}</span><span class="token punctuation">,</span> <span class="token punctuation">{</span> points_account<span class="token operator">:</span> <span class="token keyword">this</span><span class="token punctuation">.</span>args<span class="token punctuation">.</span>accountId <span class="token punctuation">}</span><span class="token punctuation">)</span><span class="token punctuation">;</span>
+    <span class="token keyword">if</span> <span class="token punctuation">(</span>result<span class="token punctuation">.</span>rejected<span class="token punctuation">)</span> <span class="token keyword">this</span><span class="token punctuation">.</span>error <span class="token operator">=</span> result<span class="token punctuation">.</span>reason<span class="token punctuation">;</span> <span class="token comment">// typed: 'insufficient_points' | ...</span>
+  <span class="token punctuation">}</span><span class="token punctuation">;</span>
+
+  <span class="token operator">&lt;</span>template<span class="token operator">></span>
+    <span class="token operator">&lt;</span>p<span class="token operator">></span><span class="token punctuation">{</span><span class="token punctuation">{</span><span class="token keyword">this</span><span class="token punctuation">.</span>wallet<span class="token punctuation">.</span>value<span class="token punctuation">.</span>available<span class="token punctuation">}</span><span class="token punctuation">}</span> points<span class="token operator">&lt;</span><span class="token operator">/</span>p<span class="token operator">></span>
+  <span class="token operator">&lt;</span><span class="token operator">/</span>template<span class="token operator">></span>
+<span class="token punctuation">}</span></code></pre>
+<ul>
+<li><code>run()</code> gives the same result for both modes. For <code>202</code>, it waits on the command topic. After a
+time limit, the result has the status <code>pending</code>, and the app can read the <code>Location</code> later.</li>
+<li><code>entity()</code> reads the presenter. It subscribes to the entity topic and shows each change.</li>
+<li>The Ledger commands are also in the Scribe palette. The palette waits on the topic of an async
+command.</li>
+<li>There is no offline queue and no client copy of a handler.</li>
+</ul>
+<h3 id="stream-names">Stream names</h3>
+<p>The names follow Message DB, so a Message DB adapter after 1.0 can use the same streams.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Stream</th>
+<th>Has</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>&lt;category&gt;-&lt;id&gt;</code></td>
+<td>The events of one entity</td>
+</tr>
+<tr>
+<td><code>&lt;category&gt;:command-&lt;id&gt;</code></td>
+<td>The commands for one entity, and their <code>handled</code> messages</td>
+</tr>
+<tr>
+<td><code>&lt;category&gt;:snapshot-&lt;id&gt;</code></td>
+<td>The snapshots of one entity</td>
+</tr>
+<tr>
+<td><code>&lt;category&gt;:position-&lt;name&gt;</code></td>
+<td>The position of a consumer</td>
+</tr>
+<tr>
+<td><code>&lt;reservation&gt;-&lt;key&gt;</code></td>
+<td>A reservation stream for a business key</td>
+</tr>
+</tbody></table></div>
+<h3 id="the-contract">The contract</h3>
+<p>Each server exports <code>ledger-contract.json</code>: <code>rails ledger:contract</code>,
+<code>python manage.py ledger_contract</code> or <code>npx ledger-ts contract</code>. The file has:</p>
+<ul>
+<li>each command: its Scribe ID, arguments schema, needs, stream and mode,</li>
+<li>each event: its type, fields, JSON Schema and schema version,</li>
+<li>each presenter and its fields,</li>
+<li>the rejection events of each command, and their reason codes,</li>
+<li>the names of the topics,</li>
+<li>the version of the contract format.</li>
+</ul>
+<p><code>ledger-ember-types</code> writes a ref for each command and presenter, with the types of the
+arguments, the context, the reason codes and the presenter data. Later, a Millwork normalizer
+can write the same refs with Real Enums for the reason codes.</p>
+<h3 id="topics">Topics</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Topic</th>
+<th>Has</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>ledger.command.&lt;id&gt;</code></td>
+<td>The result of one command</td>
+</tr>
+<tr>
+<td><code>ledger.entity.&lt;stream name&gt;</code></td>
+<td>The version of an entity after each write</td>
+</tr>
+</tbody></table></div>
+<p>Views use the Dovetail live store updates in WarpDrive. Open item: the payload and the
+authorization of a topic follow the Dovetail API. A command topic has the command ID in its name,
+and the client makes that ID.</p>
+<h3 id="store-adapters">Store adapters</h3>
+<p>A store adapter implements the message store interface. The operations have the shape of the
+Eventide message store, with the names of each language:</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Operation</th>
+<th>Does</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>write</td>
+<td>Appends messages to a stream with an expected version. Refuses a duplicate message ID.</td>
+</tr>
+<tr>
+<td>read stream</td>
+<td>Reads a stream from a position, in batches.</td>
+</tr>
+<tr>
+<td>read category</td>
+<td>Reads a category from a global position, with a correlation and a consumer group.</td>
+</tr>
+<tr>
+<td>last message</td>
+<td>Reads the last message of a stream (snapshots, positions, <code>handled</code>).</td>
+</tr>
+</tbody></table></div>
+<p>Snapshots and consumer positions go in the message store, in their own streams. A separate
+snapshot store, for example Redis, is an adapter with its own tests.</p>
+<p>An adapter declares its capabilities: <code>notify</code> (it can wake a consumer), <code>transaction</code> (the
+reservation, the events, the <code>handled</code> message and an inline view commit together) and
+<code>consumer_groups</code>. Without <code>notify</code>, a consumer polls.</p>
+<p>The adapters in 1.0:</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Adapter</th>
+<th>Ruby</th>
+<th>Python</th>
+<th>Node</th>
+<th>Databases</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Memory</td>
+<td>yes</td>
+<td>yes</td>
+<td>yes</td>
+<td></td>
+</tr>
+<tr>
+<td>SQL table</td>
+<td>ActiveRecord</td>
+<td>Django ORM, SQLAlchemy</td>
+<td>Kysely</td>
+<td>Postgres, MySQL, SQLite</td>
+</tr>
+</tbody></table></div>
+<p>The SQL table adapter is the reference store. It has one table:</p>
+<pre><code class="language-text">ledger_messages
+  global_position  bigint, primary key, identity
+  id               uuid, unique                       (check 1)
+  stream_name      text, category text, stream_id text
+  position         bigint, unique with stream_name    (expected version, check 4)
+  type             text
+  data, metadata   json
+  time             timestamp with microseconds
+  group_hash       bigint                             (consumer groups)</code></pre>
+<p>The adapter calculates <code>group_hash</code> at write time with one fixed hash function. So Ruby, Python
+and Node put a stream in the same consumer group. The suite has fixed test vectors.</p>
+<p>After 1.0: Message DB, KurrentDB and DynamoDB.</p>
+<h3 id="the-store-conformance-suite">The store conformance suite</h3>
+<p>The suite is YAML in <code>conformance/store/</code>. Each language has a runner:</p>
+<pre><code class="language-text">rails ledger:conformance STORE=MyApp::DynamoStore
+python manage.py ledger_conformance --store=myapp.stores.DynamoStore
+npx ledger-ts conformance ./src/dynamo-store.ts</code></pre>
+<p>The suite tests:</p>
+<ul>
+<li>write and read of one message, and of a batch,</li>
+<li>expected version: a match, a mismatch, and <code>-1</code> for a stream that must not exist,</li>
+<li>one write wins when 20 writers give the same expected version at the same time,</li>
+<li>a duplicate message ID is refused,</li>
+<li>category reads in global position order, with batch sizes,</li>
+<li>a consumer does not skip a message that commits late (the category lock test),</li>
+<li>consumer groups: the fixed hash vectors, and each stream goes to one member,</li>
+<li>correlation filters,</li>
+<li>positions above 2^53, Unicode data, metadata and time with microseconds,</li>
+<li>snapshots and positions in their streams.</li>
+</ul>
+<p>The runner skips the tests of a capability that the adapter does not declare. CI runs the suite
+on each adapter and database of the repo. A store adapter that passes is supported.</p>
+<h3 id="the-runtime-conformance-suite">The runtime conformance suite</h3>
+<p>The runtime suite checks the server packages, not the stores. It is YAML in
+<code>conformance/runtime/</code>. Its fixture is the account component of the Eventide workshop: open,
+deposit, withdraw and close. Each server package has the fixture in its tests.</p>
+<p>The suite tests:</p>
+<ul>
+<li>the HTTP codes of the two modes, the <code>Location</code> and the replay of a duplicate,</li>
+<li>the four idempotence checks, through each path,</li>
+<li>the result on the command topic, and a result that comes before the subscription,</li>
+<li>a direct command that the request did not finish, and that the consumer finishes,</li>
+<li>the retry on a version conflict,</li>
+<li>the entity from a snapshot and the entity from the full stream are equal,</li>
+<li>a snapshot with an old <code>schema_version</code> is not used,</li>
+<li>upcasters and the weak schema reader,</li>
+<li>consumer positions after a restart,</li>
+<li>inline and async views, the rebuild, a process and a clock (<code>processes.yaml</code>),</li>
+<li>the contract export.</li>
+</ul>
+<p>A property test runs random command sequences on the fixture in each language. After each
+sequence, the entity from a snapshot equals the entity from the full stream, and a second run of
+each command writes nothing.</p>
+<h3 id="consumers-views-and-processes">Consumers, views and processes</h3>
+<ul>
+<li>A consumer reads one category from its last position. It writes its position each 100
+messages. It can be one member of a consumer group.</li>
+<li>Each server has a host that runs its consumers: <code>bin/rails ledger:consume</code>,
+<code>python manage.py ledger_consume</code>, <code>ledger-fastapi consume</code> and the <code>Host</code> class of
+<code>@ledger-ts/server</code> (<code>npx ledger-ts host</code> comes with the CLI in phase 10). The Python hosts are
+sync.</li>
+<li>A view is a table of the app: ActiveRecord, Django ORM, SQLAlchemy or Kysely. A view writes
+inline (in the transaction of the events) or async (in a consumer). Each row keeps the position
+of its last event.</li>
+<li>To rebuild a view, the rebuild command clears the table, applies each event again and moves
+the consumer of the view to the end.</li>
+<li>A process is a handler of events that sends commands. Its state is an entity with its own
+stream. Its commands have deterministic IDs.</li>
+<li>A clock sends commands one time in each interval. Its commands have deterministic IDs.</li>
+</ul>
+<p>See <a href="views-and-processes.html">views-and-processes.md</a>.</p>
+<h3 id="snapshots">Snapshots</h3>
+<ul>
+<li>The store writes a snapshot after 100 events. Each entity class can change the interval.</li>
+<li>A snapshot has the entity, the stream version and the <code>schema_version</code> of the entity class.</li>
+<li>The store does not use a snapshot with a different <code>schema_version</code>. It applies the stream from
+the start.</li>
+</ul>
+<h3 id="schema-change">Schema change</h3>
+<ul>
+<li>Events in the message store do not change. A correction is a new event.</li>
+<li>Each event type has a <code>schema_version</code> in its metadata. An upcaster changes data of one schema
+version to the next when the store reads it.</li>
+<li>A reader ignores fields that it does not know.</li>
+<li>A CloudEvents export gives the form of an event for other systems.</li>
+</ul>
+<h3 id="positions-on-the-wire">Positions on the wire</h3>
+<p>Positions and versions are strings in JSON. JSON numbers lose precision above 2^53.</p>
+<h3 id="tests-of-the-ember-app">Tests of the Ember app</h3>
+<ul>
+<li>Unit and component tests use <code>FakeLedger</code> of <code>@ledger-ts/ember/test-support</code>. A test gives
+the answer of each command, finishes async commands on the topic, and changes presenters.</li>
+<li>A small end-to-end set runs the demo app in Chromium, with the server in the page and on the
+Node, Rails and Django demo servers, in CI.</li>
+<li>Jig stories show components with recorded presenter values and results (phase 15).</li>
+</ul>
+<h2 id="the-demo-a-rewards-points-registry">The demo: a rewards points registry<a class="section-link" href="#the-demo-a-rewards-points-registry" aria-label="Link to “The demo: a rewards points registry”">#</a></h2>
+<p>The demo site uses a rewards points registry as its example. It shows Ledger on a real domain:
+credits, debits, holds, reversals, refunds, transfers and expiry. The demo is in <code>examples/</code> and
+on the site. It is not part of the packages.</p>
+<h3 id="the-rules">The rules</h3>
+<p>These are the answers to questions 14 to 31.</p>
+<ul>
+<li>One stream for each member in each program: <code>pointsAccount-&lt;member&gt;+&lt;program&gt;</code>. Points are
+whole numbers.</li>
+<li>Each earn makes a lot: points, points remaining, the time earned, the time available, the
+expiry time, the source and the reference.</li>
+<li>The app calculates the points and the expiry time from its program rules. The event keeps the
+expiry time, so a later rule change does not move old lots.</li>
+<li>Each lot has a fixed expiry time. Rolling expiry is an option: activity writes <code>ExpiryExtended</code>
+for each lot.</li>
+<li>A lot can have an <code>available_time</code> in the future (pending points).</li>
+<li>A debit takes the lot that expires first. For equal expiry times, the lot earned first pays
+first.</li>
+<li>A lot that has passed its expiry time is not spendable, even before <code>PointsExpired</code> is written.
+The handler uses the time of the command.</li>
+<li>Holds: reserve, capture and release. A hold keeps its points even when their lot expires. After
+a release, those points expire at the next run of the expiry clock.</li>
+<li>A reversal of a purchase takes the remaining points of its lot. If the member spent them, the
+rest becomes a debt. The next earns pay the debt first.</li>
+<li>A refund of a redemption gives the points back to their lots. An expired lot comes back as a
+new lot with the grace term of the program.</li>
+<li>Admins can adjust points with a reason code. An adjustment cannot make the balance less than
+zero.</li>
+<li>States: open, suspended (earns only) and closed (points forfeited, later commands rejected).</li>
+<li>A transfer is a process across two accounts, in async mode. Each credited lot keeps the expiry
+time of the lot that paid it.</li>
+<li>One purchase reference earns one time, through the reservation stream
+<code>earnReference-&lt;reference&gt;</code> (idempotence check 3).</li>
+</ul>
+<h3 id="messages">Messages</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Commands</th>
+<th>Mode</th>
+<th>Events</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>points.open_account</code></td>
+<td>direct</td>
+<td><code>AccountOpened</code></td>
+</tr>
+<tr>
+<td><code>points.earn</code></td>
+<td>async</td>
+<td><code>PointsEarned</code>, <code>EarnRejected</code></td>
+</tr>
+<tr>
+<td><code>points.redeem</code></td>
+<td>direct</td>
+<td><code>PointsRedeemed</code>, <code>RedemptionRejected</code></td>
+</tr>
+<tr>
+<td><code>points.reserve</code></td>
+<td>direct</td>
+<td><code>PointsReserved</code>, <code>ReservationRejected</code></td>
+</tr>
+<tr>
+<td><code>points.capture</code></td>
+<td>direct</td>
+<td><code>PointsRedeemed</code> (with the hold ID), <code>CaptureRejected</code></td>
+</tr>
+<tr>
+<td><code>points.release</code></td>
+<td>direct</td>
+<td><code>ReservationReleased</code></td>
+</tr>
+<tr>
+<td><code>points.reverse_earn</code></td>
+<td>async</td>
+<td><code>EarnReversed</code>, <code>ReversalRejected</code></td>
+</tr>
+<tr>
+<td><code>points.refund</code></td>
+<td>async</td>
+<td><code>RedemptionRefunded</code>, <code>RefundRejected</code></td>
+</tr>
+<tr>
+<td><code>points.adjust</code></td>
+<td>direct</td>
+<td><code>PointsAdjusted</code>, <code>AdjustmentRejected</code></td>
+</tr>
+<tr>
+<td><code>points.expire</code></td>
+<td>async</td>
+<td><code>PointsExpired</code> (one for each lot), <code>HoldEnded</code></td>
+</tr>
+<tr>
+<td><code>points.extend_expiry</code></td>
+<td>async</td>
+<td><code>ExpiryExtended</code></td>
+</tr>
+<tr>
+<td><code>points.suspend_account</code></td>
+<td>direct</td>
+<td><code>AccountSuspended</code></td>
+</tr>
+<tr>
+<td><code>points.reinstate_account</code></td>
+<td>direct</td>
+<td><code>AccountReinstated</code></td>
+</tr>
+<tr>
+<td><code>points.close_account</code></td>
+<td>direct</td>
+<td><code>AccountClosed</code>, <code>PointsForfeited</code></td>
+</tr>
+<tr>
+<td><code>points.transfer</code></td>
+<td>async</td>
+<td><code>TransferStarted</code>, <code>TransferFailed</code></td>
+</tr>
+<tr>
+<td><code>points.send_transfer</code></td>
+<td>direct</td>
+<td><code>TransferSent</code>, <code>TransferDeclined</code> (sent by the process)</td>
+</tr>
+<tr>
+<td><code>points.receive_transfer</code></td>
+<td>direct</td>
+<td><code>TransferReceived</code>, <code>TransferRefused</code> (sent by the process)</td>
+</tr>
+<tr>
+<td><code>points.return_transfer</code></td>
+<td>direct</td>
+<td><code>TransferReturned</code>, <code>PointsForfeited</code> (sent by the process)</td>
+</tr>
+<tr>
+<td><code>points.complete_transfer</code></td>
+<td>direct</td>
+<td><code>TransferCompleted</code> (sent by the process)</td>
+</tr>
+<tr>
+<td><code>points.fail_transfer</code></td>
+<td>direct</td>
+<td><code>TransferFailed</code> (sent by the process)</td>
+</tr>
+</tbody></table></div>
+<p>The demo has both modes. A member waits for a redemption, so it is direct. A purchase earns
+points after checkout, so the earn is async, and the wallet shows the new points when the result
+comes on the topic.</p>
+<h3 id="views">Views</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>View</th>
+<th>Rows</th>
+<th>Used by</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>rewards_balances</code></td>
+<td>One for each account: status, balance, reserved, debt</td>
+<td>Admin search, a Lattice grid</td>
+</tr>
+<tr>
+<td><code>rewards_statement</code></td>
+<td>One for each event: time, kind, points, reference, balance after</td>
+<td>The member statement</td>
+</tr>
+<tr>
+<td><code>rewards_expiring_lots</code></td>
+<td>One for each lot with points left, and one for each hold</td>
+<td>The expiry clock, reminder emails</td>
+</tr>
+<tr>
+<td><code>rewards_liability</code></td>
+<td>One for each program and month: earned, redeemed, expired, outstanding</td>
+<td>Finance</td>
+</tr>
+</tbody></table></div>
+<h3 id="the-expiry-clock">The expiry clock</h3>
+<p>The expiry clock, <code>rewards_expiry</code>, runs each 5 minutes. It reads <code>rewards_expiring_lots</code> and
+the holds that end. It sends <code>points.expire</code> with the current time to each account that has an
+expired lot or an ended hold. The handler decides. So a late run or a double run of the clock
+changes nothing.</p>
+<h3 id="the-demo-scenarios">The demo scenarios</h3>
+<p>The scenarios are YAML in <code>examples/rewards/scenarios/</code>. The Rails, Django and Node demos run the
+same files.</p>
+<ol>
+<li>An earn makes a lot with its expiry time.</li>
+<li>A second earn with the same reference is rejected as a duplicate.</li>
+<li>A redemption takes points from the lot that expires first.</li>
+<li>A redemption above the available points is rejected.</li>
+<li>A redemption does not use a lot that expired before the command time, with no <code>PointsExpired</code>
+event yet.</li>
+<li>A redemption does not use points before their <code>available_time</code>.</li>
+<li><code>points.expire</code> writes <code>PointsExpired</code> for each lot that has expired and has points left.</li>
+<li>A second <code>points.expire</code> at the same time writes nothing.</li>
+<li>A hold reduces the available points. The balance stays the same.</li>
+<li>A capture writes <code>PointsRedeemed</code> with the held lots.</li>
+<li>A release, or the end of a hold, gives back the held points.</li>
+<li>A lot that expires during a hold stays held. After the release, it expires at the next clock
+run.</li>
+<li>A reversal of a spent earn makes a debt. The next earn pays the debt first.</li>
+<li>A refund gives the points back to their lots. An expired lot comes back with the grace term.</li>
+<li>A suspended account accepts earns. It rejects redemptions and holds.</li>
+<li>A closed account forfeits its points. It rejects later commands.</li>
+<li>A transfer debits one account and credits the other. If the credit fails, the process gives
+the points back to the first account.</li>
+</ol>
+<p>The demo also has a property test. After each command, the rule of the totals in
+<a href="https://github.com/joegaudet/ledger/blob/main/examples/rewards/domain.md">domain.md</a> holds: the points in (earns, positive adjustments,
+refunds, transfers in, returns) equal the points out (redemptions, expiry, forfeits, reversals,
+negative adjustments, transfers out) and the balance. The balance is not less than zero.</p>
+<h3 id="the-demo-pages">The demo pages</h3>
+<p>The app is in <code>examples/rewards/app</code> (<a href="demo-app.html">its README</a>).</p>
+<ul>
+<li>A wallet: the balance, the lots in the order of use, a redeem form, and the statement view.</li>
+<li>A checkout: a card payment earns points (async), and a payment with points holds them, then
+captures or releases the hold.</li>
+<li>An admin page: the accounts, adjust, reverse, refund, extend, suspend, reinstate and close, a
+transfer, the clock of the demo, and the liability view.</li>
+<li>The last command of each page, with two buttons: send it again with the same client ID (a
+replay), or with a new one (the domain decides, for example <code>duplicate_reference</code>).</li>
+<li>A list of the command requests and their HTTP codes, and <code>&lt;LedgerInspector&gt;</code> for the admin.</li>
+<li>A switch between the server in the page and the Rails, Django and Node servers on localhost.</li>
+<li>Plain tables and forms now. Lattice for the statement and Formwright for the admin forms come in
+phase 15.</li>
+</ul>
+<h2 id="interview-record">Interview record<a class="section-link" href="#interview-record" aria-label="Link to “Interview record”">#</a></h2>
+<p>Each question of the intake, with its answer. &quot;Recommended&quot; means that the answer was the
+proposal of the plan. Questions 1 to 40 were asked on 2026-12-12. The request of 2026-12-11 gave
+the first facts: Eventide, server-side classes, Rails and Django, the rewards registry, and
+stores of any kind with tests.</p>
+<h3 id="scope-and-connection">Scope and connection</h3>
+<ol>
+<li><strong>Which servers are in 1.0?</strong> Rails, Django and Node. FastAPI uses the Python core. Laravel
+comes after 1.0. (Recommended.)</li>
+<li><strong>Which server comes first?</strong> Rails, as the reference. (Recommended.)</li>
+<li><strong>Does the Rails package use the Eventide gems?</strong> No. Ledger has its own Ruby core with the
+Eventide concepts. (Changed from the proposal.)</li>
+<li><strong>How do the Django and Node packages work?</strong> Idiomatic to each language. The concepts and
+message names are the same. (Changed from the proposal.)</li>
+<li><strong>How does the Ember app get the types?</strong> From <code>ledger-contract.json</code>, through Millwork
+codegen. (Recommended.)</li>
+<li><strong>What can the Ember app read?</strong> Presenters and views. (Recommended.)</li>
+<li><strong>How do live updates work?</strong> Through Dovetail. (Your answer: &quot;Dovetail streams&quot;. The plan
+calls them topics.)</li>
+<li><strong>Can commands wait offline?</strong> The Ember app is a client. The servers do the work. Ledger has no
+offline logic in the client. (Your answer.)</li>
+</ol>
+<h3 id="commands">Commands</h3>
+<ol start="9">
+<li><strong>Direct mode or async mode?</strong> Both. Direct is the default. Direct returns <code>201 Created</code>.
+Async returns <code>202 Accepted</code> with a Dovetail topic to wait on. (Recommended, then your note
+on the HTTP codes and the topic.)</li>
+<li><strong>How do we stop a double write?</strong> The message ID and the sequence check. Idempotence is
+enforced, and the site says so in a section of its own. (Your answer: the first option, with
+strict enforcement.)</li>
+<li><strong>What happens on a version conflict?</strong> The handler runs again, up to 3 times. (Recommended.)</li>
+<li><strong>Who can send a command?</strong> A policy for each command. (Recommended.)</li>
+<li><strong>Where is validation?</strong> The schema at the endpoint and the rules in the handler. Ledger
+commands are Scribe commands. (Your answer: the first option, with the existing commands.)</li>
+</ol>
+<h3 id="the-demo-rewards-registry">The demo: rewards registry</h3>
+<p>These answers apply to the demo only.</p>
+<ol start="14">
+<li><strong>What is one stream?</strong> One account for each member in each program. (Recommended.)</li>
+<li><strong>What is the unit?</strong> Whole points. (Recommended.)</li>
+<li><strong>How are credits tracked?</strong> Lots, each with its expiry time. (Recommended.)</li>
+<li><strong>Where does the expiry time come from?</strong> The app calculates it. The event keeps it.
+(Recommended.)</li>
+<li><strong>Which expiry policies?</strong> Fixed for each lot, and rolling as an option. (Recommended.)</li>
+<li><strong>Which lot pays a debit?</strong> The lot that expires first. (Recommended.)</li>
+<li><strong>Are there pending points?</strong> Yes, by <code>available_time</code>. (Recommended.)</li>
+<li><strong>What makes points expire?</strong> The expiry clock process. (Recommended.)</li>
+<li><strong>Can a member spend a lot after its expiry time, before the event?</strong> No. The command time
+decides. (Recommended.)</li>
+<li><strong>Are there holds for checkout?</strong> Yes: reserve, capture and release. (Recommended.)</li>
+<li><strong>What if a lot expires during a hold?</strong> The hold protects it. (Recommended.)</li>
+<li><strong>What does a reversal of spent points do?</strong> It makes a debt that the next earns pay.
+(Recommended.)</li>
+<li><strong>What does a refund of a redemption do?</strong> The points go back to their lots, with a grace
+term for an expired lot. (Recommended.)</li>
+<li><strong>Are there manual adjustments?</strong> Yes, never below zero. (Recommended.)</li>
+<li><strong>What are the account states?</strong> Open, suspended and closed. (Recommended.)</li>
+<li><strong>Can members transfer points?</strong> Yes, as a process. (Recommended.)</li>
+<li><strong>How does one purchase earn one time?</strong> A reservation stream. (Recommended.)</li>
+<li><strong>Which views?</strong> <code>balances</code>, <code>statement</code>, <code>expiring_lots</code> and <code>liability</code>. (All four.)</li>
+</ol>
+<h3 id="stores-and-tests">Stores and tests</h3>
+<ol start="32">
+<li><strong>What interface does a Ruby store adapter implement?</strong> Ledger&#39;s own interface, with the
+shape of the Eventide message store. (Recommended.)</li>
+<li><strong>What is the name?</strong> Ledger. It must be a woodworking name. (Your note, then the
+recommended option.)</li>
+<li><strong>Which adapters are in 1.0?</strong> Memory and the SQL table adapter. Message DB comes after 1.0.
+(Your answer.)</li>
+<li><strong>Where do snapshots and positions go?</strong> In the message store, in their own streams.
+(Recommended.)</li>
+<li><strong>How do we test the domain?</strong> Shared YAML and native tests. (Recommended.) The library has
+the runtime suite. The demo has its own scenarios.</li>
+<li><strong>Are there property tests?</strong> Yes, on each server. (Recommended.)</li>
+<li><strong>How do we test the Ember app?</strong> A fake server for unit and component tests, and a small
+end-to-end set against the Rails demo server. (Your answer: both.)</li>
+<li><strong>When is 1.0?</strong> When Rails, Django and Node pass the store suite and the runtime suite, and
+the demo runs on each. (Recommended.)</li>
+<li><strong>Django: sync or async?</strong> Sync first. The FastAPI router is async. (Recommended.)</li>
+</ol>
+<h3 id="notes-after-the-intake">Notes after the intake</h3>
+<ul>
+<li>The rewards registry is the example of the demo site. It is not the product. (2026-12-12)</li>
+<li>Two command modes: <code>201 Created</code> and <code>202 Accepted</code> with a Dovetail topic to wait on.
+(2026-12-12)</li>
+</ul>
+<h2 id="work-items">Work items<a class="section-link" href="#work-items" aria-label="Link to “Work items”">#</a></h2>
+<h3 id="phase-0-scaffold">Phase 0: Scaffold</h3>
+<p>The repo with <code>packages/</code> (npm), <code>ruby/</code>, <code>python/</code>, <code>conformance/</code> and <code>examples/</code>. CI for three
+languages and three databases. The Ember Workbench release kit for npm, and release jobs for
+RubyGems and PyPI.</p>
+<h3 id="phase-1-specs">Phase 1: Specs</h3>
+<p>The store suite and the runtime suite in YAML, with the account fixture. The contract format. The
+HTTP codes of the two modes and the topic names. The changes that Ledger needs in Scribe (see
+Phase 15). Each later phase lands on these files.</p>
+<h3 id="phase-2-rails-the-reference">Phase 2: Rails, the reference</h3>
+<p><code>ledger-rails</code>: commands on Scribe, the two modes, events, entities, projections, handlers, the
+store with the cache and snapshots, the four idempotence checks, the <code>handled</code> message,
+presenters and the contract export. The memory adapter and the ActiveRecord adapter on Postgres.
+Both suites are green.</p>
+<h3 id="phase-3-ember">Phase 3: Ember</h3>
+<p><code>@ledger-ts/ember</code>: the service, <code>run()</code> for <code>201</code> and <code>202</code>, <code>entity()</code>, test waiters and the
+generated types. The Dovetail topics. The fake Ledger server. Publish 0.x after this phase: the
+first full path from the Ember app to the store and back. (Done, except the publish. The path is
+tested from the client through Scribe, the Node runtime and an in-page Dovetail server.)</p>
+<h3 id="phase-4-django-and-fastapi">Phase 4: Django and FastAPI</h3>
+<p><code>ledger-django</code> (sync) and <code>ledger-fastapi</code> (async), on Scribe&#39;s Python command servers. The
+Django ORM adapter. Both suites are green. (Done: <code>ledger-core</code> with the memory store,
+<code>ledger-django</code> with the Django ORM store, and <code>ledger-fastapi</code> with the SQLAlchemy store. Both
+suites are green on SQLite, PostgreSQL and MySQL.)</p>
+<h3 id="phase-5-node">Phase 5: Node</h3>
+<p><code>@ledger-ts/server</code> on Scribe&#39;s <code>defineCommand()</code>, with one fetch handler for each framework that
+takes fetch handlers. The Kysely adapter. Both suites are green. (Done: memory, SQLite,
+PostgreSQL and MySQL.)</p>
+<h3 id="phase-6-sql-table-adapters-on-three-databases">Phase 6: SQL table adapters on three databases</h3>
+<p>ActiveRecord, Django ORM and Kysely on Postgres, MySQL and SQLite. Start with a spike on late
+commits (see Risks). The category lock test passes on each database. (Done: Active Record in
+phase 2, Kysely in phase 5, the Django ORM and SQLAlchemy in phase 4. The late commit test fails
+on PostgreSQL and MySQL when the lock is removed, for each adapter.)</p>
+<h3 id="phase-7-consumers-views-and-processes">Phase 7: Consumers, views and processes</h3>
+<p>The hosts, the command consumers, positions, consumer groups and <code>notify</code> on Postgres. Inline and
+async views, and the rebuild command. Processes, and processes on a clock. (Done, without
+<code>notify</code>, which moves to phase 14. The runtime suite has <code>processes.yaml</code>.)</p>
+<h3 id="phase-8-schema-change">Phase 8: Schema change</h3>
+<p><code>schema_version</code>, upcasters and the weak schema reader in each language. The CloudEvents export. (Done:
+<code>schema_version</code>, the upcasters and the weak schema reader came in phases 2 to 5.)</p>
+<h3 id="phase-9-testing-kits">Phase 9: Testing kits</h3>
+<p>Given/when/then helpers, controls and substitutes in each language. The property tests. The
+end-to-end set against the Rails demo. Jig stories. (Done: the helpers, the controls, the fixed clock, the
+harness and the property tests. The end-to-end set and the Jig stories move to phase 11.)</p>
+<h3 id="phase-10-tooling">Phase 10: Tooling</h3>
+<p>The CLI in each language: streams, read, replay, rebuild, snapshot drop, contract, conformance.
+<code>&lt;LedgerInspector&gt;</code> in Ember: the streams of a page and an entity at each version, through an
+admin endpoint. The Event Modeling chart from the contract, drawn with Spline. A Skillsaw skill
+that runs an intake like this one for a new component. (Done, without the chart, which moves to phase 15.)</p>
+<h3 id="phase-11-the-demo">Phase 11: The demo</h3>
+<p>The rewards registry in <code>examples/</code> on Rails, Django and Node: the classes, the views, the expiry
+clock, the transfer process, the scenarios, the demo servers and the demo app. The end-to-end set
+on the app, with the server in the page and on the three demo servers. (Done. The Jig stories
+moved to phase 15.)</p>
+<h3 id="phase-12-site-and-guide">Phase 12: Site and guide</h3>
+<p>The landing page by BRAND.md, and the guide. A landing page section on the four idempotence
+checks (question 10). A section on the two modes and their HTTP codes. The demo with its server
+switch. A page that maps the terms to Eventide, Axon, Marten and DDD. (Done. Ledger in the
+family of the Workbench repo is a change in that repo: see revision 14.)</p>
+<h3 id="phase-13-10">Phase 13: 1.0</h3>
+<p>1.0 ships when question 39 is true.</p>
+<h3 id="phase-14-after-10">Phase 14: After 1.0</h3>
+<p>The Message DB, KurrentDB and DynamoDB adapters. <code>notify</code> on PostgreSQL for the hosts. Laravel on Scribe&#39;s Laravel command server.
+Async Django handlers.</p>
+<h3 id="phase-15-other-workbench-tools">Phase 15: Other Workbench tools</h3>
+<p>Each is a branch in its own repo:</p>
+<ul>
+<li><strong>Scribe:</strong> the client ID in the command, <code>Location</code>, <code>202</code> with a Dovetail
+topic in place of a polled job, the palette wait on a topic, and undo by a compensating command
+(for example, the undo of <code>points.redeem</code> is <code>points.refund</code>).</li>
+<li><strong>Millwork:</strong> the Ledger normalizer for codegen.</li>
+<li><strong>Dovetail:</strong> the command and entity topics.</li>
+<li><strong>Benchdog:</strong> a policy adapter for Ledger commands.</li>
+<li><strong>Lattice:</strong> the statement grid of the demo.</li>
+<li><strong>Spline:</strong> the Event Modeling chart from the contract. The contract first needs the events that
+each command writes, and the commands that each process sends.</li>
+<li><strong>Formwright:</strong> forms from the arguments schema of a command, for the admin page of the demo.</li>
+<li><strong>Jig:</strong> the stories of the demo components, with recorded presenter values and results.</li>
+<li><strong>Real Enums:</strong> the reason codes.</li>
+<li>The family footer and links in each repo.</li>
+</ul>
+<h2 id="decisions">Decisions<a class="section-link" href="#decisions" aria-label="Link to “Decisions”">#</a></h2>
+<ol>
+<li><strong>The event sourcing runs on the server.</strong> The Ember app is a client, with no projections, no
+handlers and no offline queue.</li>
+<li><strong>Ledger has its own code in each language.</strong> It takes the concepts of Eventide, not its gems.
+Each language uses its own idioms.</li>
+<li><strong>A Ledger command is a Scribe command.</strong> The Scribe ID is the message type. Scribe gives the
+endpoint, the schema check, the policy and the palette.</li>
+<li><strong>Two command modes.</strong> Direct returns <code>201 Created</code> with the result. Async returns
+<code>202 Accepted</code> with a Dovetail topic. A rejection is a result, not an HTTP error.</li>
+<li><strong>Idempotence is enforced.</strong> The runtime does four checks on each command. A handler cannot
+skip them.</li>
+<li><strong>Each command goes to a command stream first.</strong> Both modes then have a command position for check 2,
+and the consumer can finish a direct command that a request did not finish.</li>
+<li><strong>An entity and its projection are two classes.</strong> The entity has the state and the rules. The
+projection applies events. The store saves the entity as a snapshot.</li>
+<li><strong>The client gets presenters and views.</strong> The entity can change with no change to the client.</li>
+<li><strong>The SQL table adapter is the reference store in 1.0.</strong> Other stores pass the suite.</li>
+<li><strong>Type names are explicit strings.</strong> Class names differ between languages, and a minifier
+changes them.</li>
+<li><strong>Time is an input.</strong> Entities take the time as an argument. Commands carry their time.</li>
+<li><strong>The rewards registry is the demo, not the product.</strong> The runtime suite uses the small
+account fixture. The demo has its own scenarios.</li>
+</ol>
+<h2 id="risks-and-open-items">Risks and open items<a class="section-link" href="#risks-and-open-items" aria-label="Link to “Risks and open items”">#</a></h2>
+<ul>
+<li><strong>Late commits in SQL tables.</strong> Two transactions can commit out of order. A consumer can then
+skip a message. Decided in phase 2: a lock on the category until the transaction ends, as in
+Message DB (<code>pg_advisory_xact_lock</code> on Postgres, a row lock in a lock table on MySQL; SQLite has one writer).
+The cost: the writes of one category are serial. See <a href="sql-table.html">sql-table.md</a>.</li>
+<li><strong>Scribe protocol.</strong> Scribe uses JSON:API and polls jobs for long commands. Ledger needs
+<code>202</code> with a topic, the client ID in the command, and undo by a compensating command. See
+<a href="scribe-changes.html">scribe-changes.md</a>.</li>
+<li><strong>Dovetail topics.</strong> Confirm the name, the payload and the authorization of a Dovetail topic
+before Phase 3. A user must not get the topic of an entity that the policy hides.</li>
+<li><strong>The time limit of <code>run()</code>.</strong> Choose the time that <code>run()</code> waits on a topic before it returns
+<code>pending</code>. Proposal: 10 seconds, a setting of each command.</li>
+<li><strong>One hash for consumer groups.</strong> Ruby, Python and Node must give the same hash for a stream
+ID. The suite has fixed vectors.</li>
+<li><strong>Names.</strong> Check <code>ledger-rails</code>, <code>ledger-core</code>, <code>ledger-django</code>, <code>ledger-fastapi</code> and
+<code>@ledger-ts</code> on the three registries before the first publish.</li>
+<li><strong>Personal data.</strong> Events have IDs only, with no names or emails. A delete request then removes
+the record of the person in the app, not the events.</li>
+<li><strong>Scope.</strong> Three servers on three databases is a large 1.0. The order of the phases puts Rails
+and the Ember client first, so 0.x is useful early.</li>
+</ul>
+<p class="doc-source">The source of this page is <a href="https://github.com/joegaudet/ledger/blob/main/docs/plan.md"><code>docs/plan.md</code></a>.</p>
+</main>
+</div>
+<!-- workbench-footer: written by scripts/build-site.mjs from workbench-footer.json; do not edit -->
+<!-- prettier-ignore -->
+<footer class="wb-footer">
+<div class="wb-inner">
+<div class="wb-row">
+<p class="wb-brand"><a class="wb-name" href="../index.html"><img src="../logo.svg" alt="" width="24" height="24">Ledger</a> <span>MIT © <a class="wb-holder" href="https://joegaudet.com/"><img src="https://ember-workbench.dev/images/joe.webp" alt="" width="22" height="22">Joe Gaudet</a></span></p>
+<ul class="wb-links">
+<li><a href="../index.html">Home</a></li>
+<li><a href="../guide/index.html">Guide</a></li>
+<li><a href="../demo/index.html">Live demo</a></li>
+<li><a href="https://github.com/joegaudet/ledger">GitHub</a></li>
+<li><a href="../llms.txt">llms.txt</a></li>
+</ul>
+</div>
+<div class="wb-family">
+<a href="https://ember-workbench.dev/"><img src="https://ember-workbench.dev/images/logo.svg" alt="" width="16" height="16"> More from Ember Workbench</a>
+<div class="wb-kinds">
+<div class="wb-kind"><span>Libraries</span>
+<ul class="wb-tools" data-kind="library">
+<li><a href="https://ember-workbench.dev/joinery/"><img src="https://ember-workbench.dev/images/logos/ember-joinery.svg" alt="" width="16" height="16">Joinery</a></li>
+<li><a href="https://ember-workbench.dev/formwright/"><img src="https://ember-workbench.dev/images/logos/ember-formwright.svg" alt="" width="16" height="16">Formwright</a></li>
+<li><a href="https://ember-workbench.dev/lattice/"><img src="https://ember-workbench.dev/images/logos/ember-lattice.svg" alt="" width="16" height="16">Lattice</a></li>
+<li><a href="https://ember-workbench.dev/switchyard/"><img src="https://ember-workbench.dev/images/logos/switchyard.svg" alt="" width="16" height="16">Switchyard</a></li>
+<li><a href="https://ember-workbench.dev/truss/"><img src="https://ember-workbench.dev/images/logos/truss.svg" alt="" width="16" height="16">Truss</a></li>
+<li><a href="https://ember-workbench.dev/dovetail/"><img src="https://ember-workbench.dev/images/logos/dovetail.svg" alt="" width="16" height="16">Dovetail</a></li>
+<li><a href="https://ember-workbench.dev/inlay/"><img src="https://ember-workbench.dev/images/logos/inlay.svg" alt="" width="16" height="16">Inlay</a></li>
+<li><a href="https://ember-workbench.dev/real-enums/"><img src="https://ember-workbench.dev/images/logos/real-enums.svg" alt="" width="16" height="16">Real Enums</a></li>
+<li><a href="https://ember-workbench.dev/millwork/"><img src="https://ember-workbench.dev/images/logos/millwork.svg" alt="" width="16" height="16">Millwork</a></li>
+<li><a href="https://ember-workbench.dev/veneer/"><img src="https://ember-workbench.dev/images/logos/veneer.svg" alt="" width="16" height="16">Veneer</a></li>
+<li><a href="https://ember-workbench.dev/marquetry/"><img src="https://ember-workbench.dev/images/logos/ember-marquetry.svg" alt="" width="16" height="16">Marquetry</a></li>
+<li><a href="https://ember-workbench.dev/meridian/"><img src="https://ember-workbench.dev/images/logos/meridian.svg" alt="" width="16" height="16">Meridian</a></li>
+<li><a href="https://ember-workbench.dev/spline/"><img src="https://ember-workbench.dev/images/logos/spline.svg" alt="" width="16" height="16">Spline</a></li>
+<li><a href="https://ember-workbench.dev/scribe/"><img src="https://ember-workbench.dev/images/logos/scribe.svg" alt="" width="16" height="16">Scribe</a></li>
+<li><a href="https://ember-workbench.dev/harnessed/"><img src="https://ember-workbench.dev/images/logos/harnessed.svg" alt="" width="16" height="16">Harnessed</a></li>
+<li><a href="https://ember-workbench.dev/foreman/"><img src="https://ember-workbench.dev/images/logos/foreman.svg" alt="" width="16" height="16">Foreman</a></li>
+<li><a href="https://ember-workbench.dev/biscuit/"><img src="https://ember-workbench.dev/images/logos/biscuit.svg" alt="" width="16" height="16">Biscuit</a></li>
+</ul>
+</div>
+<div class="wb-kind"><span>Apps</span>
+<ul class="wb-tools" data-kind="app">
+<li><a href="https://ember-workbench.dev/benchdog/"><img src="https://ember-workbench.dev/images/logos/benchdog.svg" alt="" width="16" height="16">Benchdog</a></li>
+<li><a href="https://ember-workbench.dev/kiln/"><img src="https://ember-workbench.dev/images/logos/kiln.svg" alt="" width="16" height="16">Kiln</a></li>
+<li><a href="https://ember-workbench.dev/lumberyard/"><img src="https://ember-workbench.dev/images/logos/lumberyard.svg" alt="" width="16" height="16">Lumberyard</a></li>
+</ul>
+</div>
+<div class="wb-kind"><span>Tooling</span>
+<ul class="wb-tools" data-kind="tooling">
+<li><a href="https://ember-workbench.dev/jig/"><img src="https://ember-workbench.dev/images/logos/jig.svg" alt="" width="16" height="16">Jig</a></li>
+<li><a href="https://ember-workbench.dev/till/"><img src="https://ember-workbench.dev/images/logos/till.svg" alt="" width="16" height="16">Till</a></li>
+<li><a href="https://ember-workbench.dev/skillsaw/"><img src="https://ember-workbench.dev/images/logos/skillsaw.svg" alt="" width="16" height="16">Skillsaw</a></li>
+</ul>
+</div>
+</div>
+</div>
+</div>
+</footer>
+<!-- /workbench-footer -->
+</body>
+</html>

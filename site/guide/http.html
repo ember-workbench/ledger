@@ -1,0 +1,262 @@
+<!doctype html>
+<!-- Written by scripts/build-site.mjs from docs/http.md. Do not edit: change the source, then run pnpm site. -->
+<html lang="en">
+<head>
+<script>if (location.hostname === 'joegaudet.com') location.replace('https://ember-workbench.dev/ledger' + location.pathname.slice(7) + location.search + location.hash)</script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HTTP and topics: the Ledger guide</title>
+<meta name="description" content="A Ledger command runs through Scribe's command server (POST /command-runs). The Ledger engine adds two read routes and two Dovetail topics. This document gives what ledger-rails does now, on…">
+<link rel="canonical" href="https://ember-workbench.dev/ledger/guide/http.html">
+<meta name="theme-color" content="#0b0b14">
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@400;600&amp;display=swap">
+<link rel="stylesheet" href="../site.css">
+<link rel="stylesheet" href="../workbench-footer.css">
+<script src="../site.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+<nav class="site-nav" aria-label="Site">
+<div class="container">
+<a href="../index.html" class="brand-link"><img src="../logo.svg" alt="" width="28" height="28">Ledger</a>
+<ul>
+<li><a href="../guide/index.html">Guide</a></li>
+<li><a href="../index.html#demo">Demo</a></li>
+<li class="wide-only"><a href="https://github.com/joegaudet/ledger">GitHub</a></li>
+<li><button type="button" class="theme-toggle" data-theme-toggle aria-label="Change to the dark theme">Dark</button></li>
+</ul>
+</div>
+</nav>
+<div class="container guide">
+<nav class="guide-nav" aria-label="Guide">
+<details open>
+<summary>The pages of the guide</summary>
+<div>
+<h2>Start</h2>
+<ul>
+<li><a href="index.html">Start here</a></li>
+<li><a href="terms.html">The terms</a></li>
+</ul>
+<h2>Servers</h2>
+<ul>
+<li><a href="rails.html">Rails</a></li>
+<li><a href="django.html">Django</a></li>
+<li><a href="fastapi.html">FastAPI</a></li>
+<li><a href="python-core.html">The Python core</a></li>
+<li><a href="node.html">Node</a></li>
+</ul>
+<h2>Client</h2>
+<ul>
+<li><a href="ember.html">The Ember client</a></li>
+</ul>
+<h2>Reference</h2>
+<ul>
+<li><a href="http.html" aria-current="page">HTTP and topics</a></li>
+<li><a href="views-and-processes.html">Views, processes and clocks</a></li>
+<li><a href="sql-table.html">The SQL table</a></li>
+<li><a href="testing.html">Testing</a></li>
+<li><a href="cli.html">The command line</a></li>
+<li><a href="conformance.html">The conformance suites</a></li>
+<li><a href="scribe-changes.html">The Scribe changes</a></li>
+</ul>
+<h2>Project</h2>
+<ul>
+<li><a href="demo.html">The demo</a></li>
+<li><a href="demo-app.html">The demo app</a></li>
+<li><a href="plan.html">The plan</a></li>
+<li><a href="repository.html">The repository</a></li>
+</ul>
+</div>
+</details>
+<script>if (!matchMedia('(min-width: 992px)').matches) document.currentScript.previousElementSibling.open = false</script>
+</nav>
+<main id="main" class="doc">
+<h1>HTTP and topics</h1>
+<p>A Ledger command runs through Scribe&#39;s command server (<code>POST /command-runs</code>). The Ledger engine
+adds two read routes and two Dovetail topics. This document gives what ledger-rails does now,
+on Scribe 1.0. <a href="scribe-changes.html">scribe-changes.md</a> gives the target answers and the Scribe
+changes that they need.</p>
+<h2 id="send-a-command">Send a command<a class="section-link" href="#send-a-command" aria-label="Link to “Send a command”">#</a></h2>
+<pre><code class="language-http">POST /scribe/command-runs
+<span class="token header"><span class="token header-name keyword">Content-Type</span><span class="token punctuation">:</span> <span class="token header-value">application/vnd.api+json</span></span>
+<span class="token header"><span class="token header-name keyword">X-Command-Client-Id</span><span class="token punctuation">:</span> <span class="token header-value">7d1c0a52-3f0e-4c55-9d8e-1f3b8a0c6e21</span></span>
+<span class="token application-json">
+<span class="token punctuation">{</span> <span class="token property">"data"</span><span class="token operator">:</span> <span class="token punctuation">{</span> <span class="token property">"type"</span><span class="token operator">:</span> <span class="token string">"command-runs"</span><span class="token punctuation">,</span>
+            <span class="token property">"attributes"</span><span class="token operator">:</span> <span class="token punctuation">{</span> <span class="token property">"command"</span><span class="token operator">:</span> <span class="token string">"points.credit"</span><span class="token punctuation">,</span>
+                            <span class="token property">"arguments"</span><span class="token operator">:</span> <span class="token punctuation">{</span> <span class="token property">"creditId"</span><span class="token operator">:</span> <span class="token string">"r1"</span><span class="token punctuation">,</span> <span class="token property">"points"</span><span class="token operator">:</span> <span class="token number">10</span> <span class="token punctuation">}</span><span class="token punctuation">,</span>
+                            <span class="token property">"context"</span><span class="token operator">:</span> <span class="token punctuation">{</span> <span class="token property">"points_account"</span><span class="token operator">:</span> <span class="token string">"a1"</span> <span class="token punctuation">}</span> <span class="token punctuation">}</span> <span class="token punctuation">}</span> <span class="token punctuation">}</span></span></code></pre>
+<ul>
+<li>The Scribe ID of the command is its message type.</li>
+<li>The arguments are the data of the message, with camelCase keys. Their JSON Schema comes from
+the attributes of the command class. When the command has <code>entity_from</code>, the entity ID comes
+from that context key, and it is not an argument.</li>
+<li><code>X-Command-Client-Id</code> becomes the message ID of the command (idempotence check 1). Without it,
+the server makes a new ID.</li>
+</ul>
+<p>Scribe checks the policy (<code>403</code>), the needs and the arguments (<code>422</code>) before Ledger writes.</p>
+<h2 id="the-answer">The answer<a class="section-link" href="#the-answer" aria-label="Link to “The answer”">#</a></h2>
+<p>The result of the run is the Ledger result:</p>
+<pre><code class="language-json"><span class="token punctuation">{</span> <span class="token property">"data"</span><span class="token operator">:</span> <span class="token punctuation">{</span> <span class="token property">"type"</span><span class="token operator">:</span> <span class="token string">"command-runs"</span><span class="token punctuation">,</span> <span class="token property">"id"</span><span class="token operator">:</span> <span class="token string">"&lt;run id>"</span><span class="token punctuation">,</span>
+            <span class="token property">"attributes"</span><span class="token operator">:</span> <span class="token punctuation">{</span> <span class="token property">"command"</span><span class="token operator">:</span> <span class="token string">"points.credit"</span><span class="token punctuation">,</span> <span class="token property">"status"</span><span class="token operator">:</span> <span class="token string">"done"</span><span class="token punctuation">,</span>
+                            <span class="token property">"result"</span><span class="token operator">:</span> <span class="token punctuation">{</span> <span class="token property">"commandId"</span><span class="token operator">:</span> <span class="token string">"7d1c0a52-…"</span><span class="token punctuation">,</span> <span class="token property">"status"</span><span class="token operator">:</span> <span class="token string">"accepted"</span><span class="token punctuation">,</span>
+                                        <span class="token property">"reason"</span><span class="token operator">:</span> <span class="token null keyword">null</span><span class="token punctuation">,</span> <span class="token property">"replayed"</span><span class="token operator">:</span> <span class="token boolean">false</span><span class="token punctuation">,</span>
+                                        <span class="token property">"events"</span><span class="token operator">:</span> <span class="token punctuation">[</span><span class="token punctuation">{</span> <span class="token property">"id"</span><span class="token operator">:</span> <span class="token string">"…"</span><span class="token punctuation">,</span> <span class="token property">"type"</span><span class="token operator">:</span> <span class="token string">"points.credited"</span><span class="token punctuation">,</span>
+                                                     <span class="token property">"streamName"</span><span class="token operator">:</span> <span class="token string">"points-a1"</span><span class="token punctuation">,</span> <span class="token property">"position"</span><span class="token operator">:</span> <span class="token string">"2"</span><span class="token punctuation">,</span>
+                                                     <span class="token property">"globalPosition"</span><span class="token operator">:</span> <span class="token string">"41"</span><span class="token punctuation">,</span> <span class="token property">"data"</span><span class="token operator">:</span> <span class="token punctuation">{</span> … <span class="token punctuation">}</span> <span class="token punctuation">}</span><span class="token punctuation">]</span><span class="token punctuation">,</span>
+                                        <span class="token property">"topic"</span><span class="token operator">:</span> <span class="token string">"ledger.command.7d1c0a52-…"</span><span class="token punctuation">,</span>
+                                        <span class="token property">"location"</span><span class="token operator">:</span> <span class="token string">"/ledger/commands/7d1c0a52-…"</span> <span class="token punctuation">}</span> <span class="token punctuation">}</span> <span class="token punctuation">}</span> <span class="token punctuation">}</span></code></pre>
+<p>Positions are strings, so a JavaScript client does not lose precision.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Case</th>
+<th>Now (Scribe 1.0)</th>
+<th>Target</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Direct mode, handled</td>
+<td><code>201</code>, <code>result.status</code> accepted or rejected</td>
+<td>The same, and <code>Location</code></td>
+</tr>
+<tr>
+<td>Async mode</td>
+<td><code>201</code>, <code>result.status</code> pending, with the topic</td>
+<td><code>202</code>, <code>{ id, topic }</code>, <code>Location</code></td>
+</tr>
+<tr>
+<td>Direct mode, 3 version conflicts</td>
+<td><code>201</code>, <code>result.status</code> unfinished, with the topic</td>
+<td><code>202</code>, <code>{ id, topic }</code>, <code>Location</code></td>
+</tr>
+<tr>
+<td>The same client ID, the same user</td>
+<td><code>200</code>, the first answer (Scribe reply)</td>
+<td>The same, and <code>Idempotent-Replayed</code></td>
+</tr>
+<tr>
+<td>The same client ID, no Scribe reply</td>
+<td><code>201</code>, the first result, <code>replayed: true</code></td>
+<td>The same</td>
+</tr>
+<tr>
+<td>The client ID of another user or command</td>
+<td><code>409</code>, code <code>bad-header</code>, source the header</td>
+<td>The same</td>
+</tr>
+<tr>
+<td>Arguments do not match their schema</td>
+<td><code>422</code>, no write</td>
+<td>The same</td>
+</tr>
+<tr>
+<td>The policy refuses the user</td>
+<td><code>403</code>, no write</td>
+<td>The same</td>
+</tr>
+</tbody></table></div>
+<p>A rejection is a result, not an HTTP error: <code>201</code> with the status <code>rejected</code>, the reason and the
+rejection event.</p>
+<h2 id="read-a-result">Read a result<a class="section-link" href="#read-a-result" aria-label="Link to “Read a result”">#</a></h2>
+<p><code>GET /ledger/commands/&lt;command id&gt;</code> gives the result: <code>pending</code>, <code>accepted</code> or <code>rejected</code>, with
+the events, the topic and the location. Only the user who sent the command can read it. For
+another user, and for an unknown ID, the answer is <code>404</code>.</p>
+<h2 id="read-a-presenter">Read a presenter<a class="section-link" href="#read-a-presenter" aria-label="Link to “Read a presenter”">#</a></h2>
+<p><code>GET /ledger/presenters/&lt;name&gt;/&lt;entity id&gt;</code>:</p>
+<pre><code class="language-json"><span class="token punctuation">{</span> <span class="token property">"name"</span><span class="token operator">:</span> <span class="token string">"points_account"</span><span class="token punctuation">,</span> <span class="token property">"id"</span><span class="token operator">:</span> <span class="token string">"a1"</span><span class="token punctuation">,</span> <span class="token property">"streamName"</span><span class="token operator">:</span> <span class="token string">"points-a1"</span><span class="token punctuation">,</span> <span class="token property">"version"</span><span class="token operator">:</span> <span class="token string">"1"</span><span class="token punctuation">,</span>
+  <span class="token property">"data"</span><span class="token operator">:</span> <span class="token punctuation">{</span> <span class="token property">"balance"</span><span class="token operator">:</span> <span class="token number">0</span><span class="token punctuation">,</span> <span class="token property">"status"</span><span class="token operator">:</span> <span class="token string">"open"</span> <span class="token punctuation">}</span> <span class="token punctuation">}</span></code></pre>
+<p>The <code>allowed</code> policy of the presenter decides (<code>403</code>). A presenter with no policy is not served.</p>
+<h2 id="inspect">Inspect<a class="section-link" href="#inspect" aria-label="Link to “Inspect”">#</a></h2>
+<p><code>GET /ledger/inspect/categories/&lt;category&gt;</code> and <code>GET /ledger/inspect/streams/&lt;stream name&gt;</code> give
+the streams of a category, and the messages of a stream with the entity after each message. The
+<code>inspect_allowed</code> policy decides (<code>403</code>). See <a href="cli.html">cli.md</a>.</p>
+<h2 id="topics">Topics<a class="section-link" href="#topics" aria-label="Link to “Topics”">#</a></h2>
+<p>Ledger publishes after the transaction of the write commits. Each topic is a Dovetail room, and
+each message is a JSON:API document.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Topic</th>
+<th>Document</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>ledger.command.&lt;command id&gt;</code></td>
+<td><code>ledger-command-results</code>, ID: the command ID, attributes: the result</td>
+</tr>
+<tr>
+<td><code>ledger.entity.&lt;stream name&gt;</code></td>
+<td><code>ledger-entity-changes</code>, ID: the stream name, attributes: stream, version</td>
+</tr>
+</tbody></table></div>
+<p>A client subscribes to the command topic, then reads the location one time. Thus it does not
+lose a result that came before the subscription.</p>
+<p>Add <code>Ledger::Rails.authorize_topic</code> to the <code>authorize</code> hook of Dovetail. A user can join the topic
+of a command that the user sent, and the topic of an entity that a presenter allows. A client
+cannot write to a Ledger topic.</p>
+<p class="doc-source">The source of this page is <a href="https://github.com/joegaudet/ledger/blob/main/docs/http.md"><code>docs/http.md</code></a>.</p>
+</main>
+</div>
+<!-- workbench-footer: written by scripts/build-site.mjs from workbench-footer.json; do not edit -->
+<!-- prettier-ignore -->
+<footer class="wb-footer">
+<div class="wb-inner">
+<div class="wb-row">
+<p class="wb-brand"><a class="wb-name" href="../index.html"><img src="../logo.svg" alt="" width="24" height="24">Ledger</a> <span>MIT © <a class="wb-holder" href="https://joegaudet.com/"><img src="https://ember-workbench.dev/images/joe.webp" alt="" width="22" height="22">Joe Gaudet</a></span></p>
+<ul class="wb-links">
+<li><a href="../index.html">Home</a></li>
+<li><a href="../guide/index.html">Guide</a></li>
+<li><a href="../demo/index.html">Live demo</a></li>
+<li><a href="https://github.com/joegaudet/ledger">GitHub</a></li>
+<li><a href="../llms.txt">llms.txt</a></li>
+<li><a href="../guide/plan.html">Plan</a></li>
+</ul>
+</div>
+<div class="wb-family">
+<a href="https://ember-workbench.dev/"><img src="https://ember-workbench.dev/images/logo.svg" alt="" width="16" height="16"> More from Ember Workbench</a>
+<div class="wb-kinds">
+<div class="wb-kind"><span>Libraries</span>
+<ul class="wb-tools" data-kind="library">
+<li><a href="https://ember-workbench.dev/joinery/"><img src="https://ember-workbench.dev/images/logos/ember-joinery.svg" alt="" width="16" height="16">Joinery</a></li>
+<li><a href="https://ember-workbench.dev/formwright/"><img src="https://ember-workbench.dev/images/logos/ember-formwright.svg" alt="" width="16" height="16">Formwright</a></li>
+<li><a href="https://ember-workbench.dev/lattice/"><img src="https://ember-workbench.dev/images/logos/ember-lattice.svg" alt="" width="16" height="16">Lattice</a></li>
+<li><a href="https://ember-workbench.dev/switchyard/"><img src="https://ember-workbench.dev/images/logos/switchyard.svg" alt="" width="16" height="16">Switchyard</a></li>
+<li><a href="https://ember-workbench.dev/truss/"><img src="https://ember-workbench.dev/images/logos/truss.svg" alt="" width="16" height="16">Truss</a></li>
+<li><a href="https://ember-workbench.dev/dovetail/"><img src="https://ember-workbench.dev/images/logos/dovetail.svg" alt="" width="16" height="16">Dovetail</a></li>
+<li><a href="https://ember-workbench.dev/inlay/"><img src="https://ember-workbench.dev/images/logos/inlay.svg" alt="" width="16" height="16">Inlay</a></li>
+<li><a href="https://ember-workbench.dev/real-enums/"><img src="https://ember-workbench.dev/images/logos/real-enums.svg" alt="" width="16" height="16">Real Enums</a></li>
+<li><a href="https://ember-workbench.dev/millwork/"><img src="https://ember-workbench.dev/images/logos/millwork.svg" alt="" width="16" height="16">Millwork</a></li>
+<li><a href="https://ember-workbench.dev/veneer/"><img src="https://ember-workbench.dev/images/logos/veneer.svg" alt="" width="16" height="16">Veneer</a></li>
+<li><a href="https://ember-workbench.dev/marquetry/"><img src="https://ember-workbench.dev/images/logos/ember-marquetry.svg" alt="" width="16" height="16">Marquetry</a></li>
+<li><a href="https://ember-workbench.dev/meridian/"><img src="https://ember-workbench.dev/images/logos/meridian.svg" alt="" width="16" height="16">Meridian</a></li>
+<li><a href="https://ember-workbench.dev/spline/"><img src="https://ember-workbench.dev/images/logos/spline.svg" alt="" width="16" height="16">Spline</a></li>
+<li><a href="https://ember-workbench.dev/scribe/"><img src="https://ember-workbench.dev/images/logos/scribe.svg" alt="" width="16" height="16">Scribe</a></li>
+<li><a href="https://ember-workbench.dev/harnessed/"><img src="https://ember-workbench.dev/images/logos/harnessed.svg" alt="" width="16" height="16">Harnessed</a></li>
+<li><a href="https://ember-workbench.dev/foreman/"><img src="https://ember-workbench.dev/images/logos/foreman.svg" alt="" width="16" height="16">Foreman</a></li>
+<li><a href="https://ember-workbench.dev/biscuit/"><img src="https://ember-workbench.dev/images/logos/biscuit.svg" alt="" width="16" height="16">Biscuit</a></li>
+</ul>
+</div>
+<div class="wb-kind"><span>Apps</span>
+<ul class="wb-tools" data-kind="app">
+<li><a href="https://ember-workbench.dev/benchdog/"><img src="https://ember-workbench.dev/images/logos/benchdog.svg" alt="" width="16" height="16">Benchdog</a></li>
+<li><a href="https://ember-workbench.dev/kiln/"><img src="https://ember-workbench.dev/images/logos/kiln.svg" alt="" width="16" height="16">Kiln</a></li>
+<li><a href="https://ember-workbench.dev/lumberyard/"><img src="https://ember-workbench.dev/images/logos/lumberyard.svg" alt="" width="16" height="16">Lumberyard</a></li>
+</ul>
+</div>
+<div class="wb-kind"><span>Tooling</span>
+<ul class="wb-tools" data-kind="tooling">
+<li><a href="https://ember-workbench.dev/jig/"><img src="https://ember-workbench.dev/images/logos/jig.svg" alt="" width="16" height="16">Jig</a></li>
+<li><a href="https://ember-workbench.dev/till/"><img src="https://ember-workbench.dev/images/logos/till.svg" alt="" width="16" height="16">Till</a></li>
+<li><a href="https://ember-workbench.dev/skillsaw/"><img src="https://ember-workbench.dev/images/logos/skillsaw.svg" alt="" width="16" height="16">Skillsaw</a></li>
+</ul>
+</div>
+</div>
+</div>
+</div>
+</footer>
+<!-- /workbench-footer -->
+</body>
+</html>

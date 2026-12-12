@@ -1,0 +1,296 @@
+<!doctype html>
+<!-- Written by scripts/build-site.mjs from README.md. Do not edit: change the source, then run pnpm site. -->
+<html lang="en">
+<head>
+<script>if (location.hostname === 'joegaudet.com') location.replace('https://ember-workbench.dev/ledger' + location.pathname.slice(7) + location.search + location.hash)</script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The repository: the Ledger guide</title>
+<meta name="description" content="Event sourcing on the server, in classes, for Ember apps. Ledger is part of the Ember Workbench.">
+<link rel="canonical" href="https://ember-workbench.dev/ledger/guide/repository.html">
+<meta name="theme-color" content="#0b0b14">
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@400;600&amp;display=swap">
+<link rel="stylesheet" href="../site.css">
+<link rel="stylesheet" href="../workbench-footer.css">
+<script src="../site.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+<nav class="site-nav" aria-label="Site">
+<div class="container">
+<a href="../index.html" class="brand-link"><img src="../logo.svg" alt="" width="28" height="28">Ledger</a>
+<ul>
+<li><a href="../guide/index.html">Guide</a></li>
+<li><a href="../index.html#demo">Demo</a></li>
+<li class="wide-only"><a href="https://github.com/joegaudet/ledger">GitHub</a></li>
+<li><button type="button" class="theme-toggle" data-theme-toggle aria-label="Change to the dark theme">Dark</button></li>
+</ul>
+</div>
+</nav>
+<div class="container guide">
+<nav class="guide-nav" aria-label="Guide">
+<details open>
+<summary>The pages of the guide</summary>
+<div>
+<h2>Start</h2>
+<ul>
+<li><a href="index.html">Start here</a></li>
+<li><a href="terms.html">The terms</a></li>
+</ul>
+<h2>Servers</h2>
+<ul>
+<li><a href="rails.html">Rails</a></li>
+<li><a href="django.html">Django</a></li>
+<li><a href="fastapi.html">FastAPI</a></li>
+<li><a href="python-core.html">The Python core</a></li>
+<li><a href="node.html">Node</a></li>
+</ul>
+<h2>Client</h2>
+<ul>
+<li><a href="ember.html">The Ember client</a></li>
+</ul>
+<h2>Reference</h2>
+<ul>
+<li><a href="http.html">HTTP and topics</a></li>
+<li><a href="views-and-processes.html">Views, processes and clocks</a></li>
+<li><a href="sql-table.html">The SQL table</a></li>
+<li><a href="testing.html">Testing</a></li>
+<li><a href="cli.html">The command line</a></li>
+<li><a href="conformance.html">The conformance suites</a></li>
+<li><a href="scribe-changes.html">The Scribe changes</a></li>
+</ul>
+<h2>Project</h2>
+<ul>
+<li><a href="demo.html">The demo</a></li>
+<li><a href="demo-app.html">The demo app</a></li>
+<li><a href="plan.html">The plan</a></li>
+<li><a href="repository.html" aria-current="page">The repository</a></li>
+</ul>
+</div>
+</details>
+<script>if (!matchMedia('(min-width: 992px)').matches) document.currentScript.previousElementSibling.open = false</script>
+</nav>
+<main id="main" class="doc">
+<h1>Ledger</h1>
+<p>Event sourcing on the server, in classes, for Ember apps. Ledger is part of the
+<a href="https://ember-workbench.dev/">Ember Workbench</a>.</p>
+<p>The event sourcing runs on the server: Rails, Django, FastAPI or Node. The Ember app is a client. It runs
+commands, reads presenters and views, and waits on Dovetail topics for results.</p>
+<p>Status: 0.x, in development. The plan is <a href="plan.html">docs/plan.md</a>. The site and the guide are
+at <a href="https://ember-workbench.dev/ledger/">https://ember-workbench.dev/ledger/</a>, with a live demo.</p>
+<h2 id="the-parts-of-this-repo">The parts of this repo<a class="section-link" href="#the-parts-of-this-repo" aria-label="Link to “The parts of this repo”">#</a></h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Folder</th>
+<th>Has</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>conformance/store/</code></td>
+<td>The store conformance suite (YAML). A store adapter must pass it.</td>
+</tr>
+<tr>
+<td><code>conformance/runtime/</code></td>
+<td>The runtime conformance suite (YAML), on the account fixture.</td>
+</tr>
+<tr>
+<td><code>conformance/contract.schema.json</code></td>
+<td>The JSON Schema of <code>ledger-contract.json</code>.</td>
+</tr>
+<tr>
+<td><code>ruby/ledger-rails/</code></td>
+<td>The Ruby core and the Rails package. This is the reference.</td>
+</tr>
+<tr>
+<td><code>python/</code></td>
+<td><code>ledger-core</code>, <code>ledger-django</code> and <code>ledger-fastapi</code> (a uv workspace).</td>
+</tr>
+<tr>
+<td><code>packages/</code></td>
+<td><code>@ledger-ts/server</code> and <code>@ledger-ts/ember</code>.</td>
+</tr>
+<tr>
+<td><code>examples/rewards/</code></td>
+<td>The demo: a rewards points registry on Rails, Django and Node, and its Ember app.</td>
+</tr>
+<tr>
+<td><code>skills/ledger-intake/</code></td>
+<td>A skill that runs an intake for a new component, then writes its code and tests.</td>
+</tr>
+<tr>
+<td><code>docs/</code></td>
+<td>The plan, the guide pages, and the source of the share image.</td>
+</tr>
+<tr>
+<td><code>site/</code></td>
+<td>The landing page and the guide. <code>pnpm site</code> writes them.</td>
+</tr>
+<tr>
+<td><code>scripts/</code></td>
+<td>The site build, and a copy of the Workbench footer kit.</td>
+</tr>
+</tbody></table></div>
+<h2 id="the-concepts">The concepts<a class="section-link" href="#the-concepts" aria-label="Link to “The concepts”">#</a></h2>
+<ul>
+<li>A <strong>command</strong> asks for a change. A <strong>handler</strong> reads an <strong>entity</strong> and writes <strong>events</strong>, or
+rejects the command.</li>
+<li>A <strong>projection</strong> applies events to an entity. The <strong>store</strong> reads an entity from its cache, its
+last <strong>snapshot</strong> and the events after it.</li>
+<li>A <strong>consumer</strong> reads a category of streams in order. It runs handlers, views and processes.</li>
+<li>A <strong>view</strong> is a table of the app that events change, in the transaction of the events or in a
+consumer. A <strong>process</strong> handles events and sends commands. A <strong>clock</strong> sends commands one time
+in each interval. The <strong>host</strong> runs the consumers and the clocks. See
+<a href="views-and-processes.html">docs/views-and-processes.md</a>.</li>
+<li>Each command goes through four idempotence checks: the message ID, the command position (a
+<code>ledger.handled</code> marker in the entity stream), reservation streams for business keys, and the
+expected version of each write.</li>
+</ul>
+<h2 id="run-the-ruby-tests">Run the Ruby tests<a class="section-link" href="#run-the-ruby-tests" aria-label="Link to “Run the Ruby tests”">#</a></h2>
+<pre><code class="language-bash"><span class="token builtin class-name">cd</span> ruby/ledger-rails
+bundle <span class="token function">install</span>
+bundle <span class="token builtin class-name">exec</span> rake <span class="token builtin class-name">test</span>       <span class="token comment"># memory, SQLite and the Rails tests</span>
+
+<span class="token comment"># Also PostgreSQL and MySQL:</span>
+<span class="token assign-left variable">LEDGER_DATABASE_URL</span><span class="token operator">=</span>postgres://postgres:postgres@localhost:5432/ledger_test <span class="token punctuation">\</span>
+<span class="token assign-left variable">LEDGER_MYSQL_URL</span><span class="token operator">=</span>trilogy://ledger:ledger@127.0.0.1:3306/ledger_test <span class="token punctuation">\</span>
+  bundle <span class="token builtin class-name">exec</span> rake <span class="token builtin class-name">test</span></code></pre>
+<h2 id="run-the-python-tests">Run the Python tests<a class="section-link" href="#run-the-python-tests" aria-label="Link to “Run the Python tests”">#</a></h2>
+<pre><code class="language-bash"><span class="token builtin class-name">cd</span> python
+uv <span class="token function">sync</span> --all-packages
+uv run pytest               <span class="token comment"># memory, SQLite, Django and FastAPI</span>
+
+<span class="token comment"># Also PostgreSQL and MySQL (Django 6.1 needs MySQL 8.4 or later):</span>
+<span class="token assign-left variable">LEDGER_DATABASE_URL</span><span class="token operator">=</span>postgres://postgres:postgres@localhost:5432/ledger_test <span class="token punctuation">\</span>
+<span class="token assign-left variable">LEDGER_MYSQL_URL</span><span class="token operator">=</span>mysql://ledger:ledger@127.0.0.1:3306/ledger_test <span class="token punctuation">\</span>
+  uv run pytest</code></pre>
+<h2 id="run-the-node-tests">Run the Node tests<a class="section-link" href="#run-the-node-tests" aria-label="Link to “Run the Node tests”">#</a></h2>
+<pre><code class="language-bash"><span class="token function">pnpm</span> <span class="token function">install</span>
+<span class="token function">pnpm</span> <span class="token builtin class-name">test</span>                   <span class="token comment"># memory and SQLite, and the Ember client</span>
+
+<span class="token comment"># Also PostgreSQL and MySQL:</span>
+<span class="token assign-left variable">LEDGER_DATABASE_URL</span><span class="token operator">=</span>postgres://postgres:postgres@localhost:5432/ledger_test <span class="token punctuation">\</span>
+<span class="token assign-left variable">LEDGER_MYSQL_URL</span><span class="token operator">=</span>mysql://ledger:ledger@127.0.0.1:3306/ledger_test <span class="token punctuation">\</span>
+  <span class="token function">pnpm</span> <span class="token builtin class-name">test</span></code></pre>
+<h2 id="the-documents">The documents<a class="section-link" href="#the-documents" aria-label="Link to “The documents”">#</a></h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Document</th>
+<th>Has</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><a href="plan.html">docs/plan.md</a></td>
+<td>The plan, with each decision and its reason.</td>
+</tr>
+<tr>
+<td><a href="index.html">docs/guide.md</a></td>
+<td>The first page of the guide: the parts, install, one command.</td>
+</tr>
+<tr>
+<td><a href="terms.html">docs/terms.md</a></td>
+<td>The nearest terms in Eventide, Axon, Marten and DDD.</td>
+</tr>
+<tr>
+<td><a href="http.html">docs/http.md</a></td>
+<td>The HTTP answers of the two modes, and the topics.</td>
+</tr>
+<tr>
+<td><a href="views-and-processes.html">docs/views-and-processes.md</a></td>
+<td>The host, views, processes and clocks.</td>
+</tr>
+<tr>
+<td><a href="sql-table.html">docs/sql-table.md</a></td>
+<td>The table of the SQL adapters, and the category lock.</td>
+</tr>
+<tr>
+<td><a href="testing.html">docs/testing.md</a></td>
+<td>The test kits of each server package.</td>
+</tr>
+<tr>
+<td><a href="cli.html">docs/cli.md</a></td>
+<td>The command line, the inspector and the inspect routes.</td>
+</tr>
+<tr>
+<td><a href="scribe-changes.html">docs/scribe-changes.md</a></td>
+<td>The changes that Ledger needs in Scribe.</td>
+</tr>
+</tbody></table></div>
+<h2 id="the-site">The site<a class="section-link" href="#the-site" aria-label="Link to “The site”">#</a></h2>
+<pre><code class="language-bash"><span class="token function">pnpm</span> site          <span class="token comment"># write site/index.html and site/guide/ from site/_src/ and the Markdown</span>
+<span class="token function">pnpm</span> site:test     <span class="token comment"># the tests of the build: the pages are current, each local link resolves</span>
+<span class="token function">pnpm</span> site:demo     <span class="token comment"># build the demo app into site/demo/ (not in git)</span>
+<span class="token function">pnpm</span> site:card     <span class="token comment"># render site/social-card.png from docs/social-card.html</span></code></pre>
+<p>The guide pages come from <code>docs/</code> and the README of each package: change the Markdown, then run
+<code>pnpm site</code>. The footer comes from the Ember Workbench footer kit in <code>scripts/workbench-footer/</code>
+(do not edit the copy) and <code>workbench-footer.json</code>. <code>.github/workflows/pages.yml</code> publishes the
+site.</p>
+<h2 id="licence">Licence<a class="section-link" href="#licence" aria-label="Link to “Licence”">#</a></h2>
+<p>MIT. See <a href="https://github.com/joegaudet/ledger/blob/main/LICENSE">LICENSE</a>.</p>
+<p class="doc-source">The source of this page is <a href="https://github.com/joegaudet/ledger/blob/main/README.md"><code>README.md</code></a>.</p>
+</main>
+</div>
+<!-- workbench-footer: written by scripts/build-site.mjs from workbench-footer.json; do not edit -->
+<!-- prettier-ignore -->
+<footer class="wb-footer">
+<div class="wb-inner">
+<div class="wb-row">
+<p class="wb-brand"><a class="wb-name" href="../index.html"><img src="../logo.svg" alt="" width="24" height="24">Ledger</a> <span>MIT © <a class="wb-holder" href="https://joegaudet.com/"><img src="https://ember-workbench.dev/images/joe.webp" alt="" width="22" height="22">Joe Gaudet</a></span></p>
+<ul class="wb-links">
+<li><a href="../index.html">Home</a></li>
+<li><a href="../guide/index.html">Guide</a></li>
+<li><a href="../demo/index.html">Live demo</a></li>
+<li><a href="https://github.com/joegaudet/ledger">GitHub</a></li>
+<li><a href="../llms.txt">llms.txt</a></li>
+<li><a href="../guide/plan.html">Plan</a></li>
+</ul>
+</div>
+<div class="wb-family">
+<a href="https://ember-workbench.dev/"><img src="https://ember-workbench.dev/images/logo.svg" alt="" width="16" height="16"> More from Ember Workbench</a>
+<div class="wb-kinds">
+<div class="wb-kind"><span>Libraries</span>
+<ul class="wb-tools" data-kind="library">
+<li><a href="https://ember-workbench.dev/joinery/"><img src="https://ember-workbench.dev/images/logos/ember-joinery.svg" alt="" width="16" height="16">Joinery</a></li>
+<li><a href="https://ember-workbench.dev/formwright/"><img src="https://ember-workbench.dev/images/logos/ember-formwright.svg" alt="" width="16" height="16">Formwright</a></li>
+<li><a href="https://ember-workbench.dev/lattice/"><img src="https://ember-workbench.dev/images/logos/ember-lattice.svg" alt="" width="16" height="16">Lattice</a></li>
+<li><a href="https://ember-workbench.dev/switchyard/"><img src="https://ember-workbench.dev/images/logos/switchyard.svg" alt="" width="16" height="16">Switchyard</a></li>
+<li><a href="https://ember-workbench.dev/truss/"><img src="https://ember-workbench.dev/images/logos/truss.svg" alt="" width="16" height="16">Truss</a></li>
+<li><a href="https://ember-workbench.dev/dovetail/"><img src="https://ember-workbench.dev/images/logos/dovetail.svg" alt="" width="16" height="16">Dovetail</a></li>
+<li><a href="https://ember-workbench.dev/inlay/"><img src="https://ember-workbench.dev/images/logos/inlay.svg" alt="" width="16" height="16">Inlay</a></li>
+<li><a href="https://ember-workbench.dev/real-enums/"><img src="https://ember-workbench.dev/images/logos/real-enums.svg" alt="" width="16" height="16">Real Enums</a></li>
+<li><a href="https://ember-workbench.dev/millwork/"><img src="https://ember-workbench.dev/images/logos/millwork.svg" alt="" width="16" height="16">Millwork</a></li>
+<li><a href="https://ember-workbench.dev/veneer/"><img src="https://ember-workbench.dev/images/logos/veneer.svg" alt="" width="16" height="16">Veneer</a></li>
+<li><a href="https://ember-workbench.dev/marquetry/"><img src="https://ember-workbench.dev/images/logos/ember-marquetry.svg" alt="" width="16" height="16">Marquetry</a></li>
+<li><a href="https://ember-workbench.dev/meridian/"><img src="https://ember-workbench.dev/images/logos/meridian.svg" alt="" width="16" height="16">Meridian</a></li>
+<li><a href="https://ember-workbench.dev/spline/"><img src="https://ember-workbench.dev/images/logos/spline.svg" alt="" width="16" height="16">Spline</a></li>
+<li><a href="https://ember-workbench.dev/scribe/"><img src="https://ember-workbench.dev/images/logos/scribe.svg" alt="" width="16" height="16">Scribe</a></li>
+<li><a href="https://ember-workbench.dev/harnessed/"><img src="https://ember-workbench.dev/images/logos/harnessed.svg" alt="" width="16" height="16">Harnessed</a></li>
+<li><a href="https://ember-workbench.dev/foreman/"><img src="https://ember-workbench.dev/images/logos/foreman.svg" alt="" width="16" height="16">Foreman</a></li>
+<li><a href="https://ember-workbench.dev/biscuit/"><img src="https://ember-workbench.dev/images/logos/biscuit.svg" alt="" width="16" height="16">Biscuit</a></li>
+</ul>
+</div>
+<div class="wb-kind"><span>Apps</span>
+<ul class="wb-tools" data-kind="app">
+<li><a href="https://ember-workbench.dev/benchdog/"><img src="https://ember-workbench.dev/images/logos/benchdog.svg" alt="" width="16" height="16">Benchdog</a></li>
+<li><a href="https://ember-workbench.dev/kiln/"><img src="https://ember-workbench.dev/images/logos/kiln.svg" alt="" width="16" height="16">Kiln</a></li>
+<li><a href="https://ember-workbench.dev/lumberyard/"><img src="https://ember-workbench.dev/images/logos/lumberyard.svg" alt="" width="16" height="16">Lumberyard</a></li>
+</ul>
+</div>
+<div class="wb-kind"><span>Tooling</span>
+<ul class="wb-tools" data-kind="tooling">
+<li><a href="https://ember-workbench.dev/jig/"><img src="https://ember-workbench.dev/images/logos/jig.svg" alt="" width="16" height="16">Jig</a></li>
+<li><a href="https://ember-workbench.dev/till/"><img src="https://ember-workbench.dev/images/logos/till.svg" alt="" width="16" height="16">Till</a></li>
+<li><a href="https://ember-workbench.dev/skillsaw/"><img src="https://ember-workbench.dev/images/logos/skillsaw.svg" alt="" width="16" height="16">Skillsaw</a></li>
+</ul>
+</div>
+</div>
+</div>
+</div>
+</footer>
+<!-- /workbench-footer -->
+</body>
+</html>

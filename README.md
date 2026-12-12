@@ -6,7 +6,8 @@ Event sourcing on the server, in classes, for Ember apps. Ledger is part of the
 The event sourcing runs on the server: Rails, Django, FastAPI or Node. The Ember app is a client. It runs
 commands, reads presenters and views, and waits on Dovetail topics for results.
 
-Status: 0.x, in development. The plan is [docs/plan.md](docs/plan.md).
+Status: 0.x, in development. The plan is [docs/plan.md](docs/plan.md). The site and the guide are
+at https://ember-workbench.dev/ledger/, with a live demo.
 
 ## The parts of this repo
 
@@ -17,10 +18,12 @@ Status: 0.x, in development. The plan is [docs/plan.md](docs/plan.md).
 | `conformance/contract.schema.json` | The JSON Schema of `ledger-contract.json`.                      |
 | `ruby/ledger-rails/`           | The Ruby core and the Rails package. This is the reference.         |
 | `python/`                      | `ledger-core`, `ledger-django` and `ledger-fastapi` (a uv workspace). |
-| `packages/`                    | `@ledger-ts/server` and `@ledger-ts/ember` (phases 3 and 5).        |
-| `examples/`                    | The demo: a rewards points registry (phase 11).                     |
+| `packages/`                    | `@ledger-ts/server` and `@ledger-ts/ember`.                         |
+| `examples/rewards/`            | The demo: a rewards points registry on Rails, Django and Node, and its Ember app. |
 | `skills/ledger-intake/`        | A skill that runs an intake for a new component, then writes its code and tests. |
-| `docs/`                        | The plan, the HTTP answers, the SQL table, views and processes, testing, and the Scribe changes. |
+| `docs/`                        | The plan, the guide pages, and the source of the share image.       |
+| `site/`                        | The landing page and the guide. `pnpm site` writes them.            |
+| `scripts/`                     | The site build, and a copy of the Workbench footer kit.             |
 
 ## The concepts
 
@@ -77,12 +80,31 @@ LEDGER_MYSQL_URL=mysql://ledger:ledger@127.0.0.1:3306/ledger_test \
 
 ## The documents
 
-| Document                                   | Has                                                       |
-| ------------------------------------------ | --------------------------------------------------------- |
-| [docs/plan.md](docs/plan.md)               | The plan.                                                 |
-| [docs/http.md](docs/http.md)               | The HTTP answers of the two modes, and the topics.        |
-| [docs/sql-table.md](docs/sql-table.md)     | The table of the SQL adapters, and the category lock.     |
-| [docs/scribe-changes.md](docs/scribe-changes.md) | The changes that Ledger needs in Scribe.            |
+| Document                                                     | Has                                                         |
+| ------------------------------------------------------------ | ----------------------------------------------------------- |
+| [docs/plan.md](docs/plan.md)                                 | The plan, with each decision and its reason.                |
+| [docs/guide.md](docs/guide.md)                               | The first page of the guide: the parts, install, one command. |
+| [docs/terms.md](docs/terms.md)                               | The nearest terms in Eventide, Axon, Marten and DDD.        |
+| [docs/http.md](docs/http.md)                                 | The HTTP answers of the two modes, and the topics.          |
+| [docs/views-and-processes.md](docs/views-and-processes.md)   | The host, views, processes and clocks.                      |
+| [docs/sql-table.md](docs/sql-table.md)                       | The table of the SQL adapters, and the category lock.       |
+| [docs/testing.md](docs/testing.md)                           | The test kits of each server package.                       |
+| [docs/cli.md](docs/cli.md)                                   | The command line, the inspector and the inspect routes.     |
+| [docs/scribe-changes.md](docs/scribe-changes.md)             | The changes that Ledger needs in Scribe.                    |
+
+## The site
+
+```sh
+pnpm site          # write site/index.html and site/guide/ from site/_src/ and the Markdown
+pnpm site:test     # the tests of the build: the pages are current, each local link resolves
+pnpm site:demo     # build the demo app into site/demo/ (not in git)
+pnpm site:card     # render site/social-card.png from docs/social-card.html
+```
+
+The guide pages come from `docs/` and the README of each package: change the Markdown, then run
+`pnpm site`. The footer comes from the Ember Workbench footer kit in `scripts/workbench-footer/`
+(do not edit the copy) and `workbench-footer.json`. `.github/workflows/pages.yml` publishes the
+site.
 
 ## Licence
 

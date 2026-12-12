@@ -1,0 +1,300 @@
+<!doctype html>
+<!-- Written by scripts/build-site.mjs from examples/rewards/README.md. Do not edit: change the source, then run pnpm site. -->
+<html lang="en">
+<head>
+<script>if (location.hostname === 'joegaudet.com') location.replace('https://ember-workbench.dev/ledger' + location.pathname.slice(7) + location.search + location.hash)</script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The demo: the Ledger guide</title>
+<meta name="description" content="The example domain of the demo site: points accounts with earns, redemptions, holds, reversals, refunds, adjustments, transfers and expiry. It is an example. It is not part of the packages.">
+<link rel="canonical" href="https://ember-workbench.dev/ledger/guide/demo.html">
+<meta name="theme-color" content="#0b0b14">
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@400;600&amp;display=swap">
+<link rel="stylesheet" href="../site.css">
+<link rel="stylesheet" href="../workbench-footer.css">
+<script src="../site.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+<nav class="site-nav" aria-label="Site">
+<div class="container">
+<a href="../index.html" class="brand-link"><img src="../logo.svg" alt="" width="28" height="28">Ledger</a>
+<ul>
+<li><a href="../guide/index.html">Guide</a></li>
+<li><a href="../index.html#demo">Demo</a></li>
+<li class="wide-only"><a href="https://github.com/joegaudet/ledger">GitHub</a></li>
+<li><button type="button" class="theme-toggle" data-theme-toggle aria-label="Change to the dark theme">Dark</button></li>
+</ul>
+</div>
+</nav>
+<div class="container guide">
+<nav class="guide-nav" aria-label="Guide">
+<details open>
+<summary>The pages of the guide</summary>
+<div>
+<h2>Start</h2>
+<ul>
+<li><a href="index.html">Start here</a></li>
+<li><a href="terms.html">The terms</a></li>
+</ul>
+<h2>Servers</h2>
+<ul>
+<li><a href="rails.html">Rails</a></li>
+<li><a href="django.html">Django</a></li>
+<li><a href="fastapi.html">FastAPI</a></li>
+<li><a href="python-core.html">The Python core</a></li>
+<li><a href="node.html">Node</a></li>
+</ul>
+<h2>Client</h2>
+<ul>
+<li><a href="ember.html">The Ember client</a></li>
+</ul>
+<h2>Reference</h2>
+<ul>
+<li><a href="http.html">HTTP and topics</a></li>
+<li><a href="views-and-processes.html">Views, processes and clocks</a></li>
+<li><a href="sql-table.html">The SQL table</a></li>
+<li><a href="testing.html">Testing</a></li>
+<li><a href="cli.html">The command line</a></li>
+<li><a href="conformance.html">The conformance suites</a></li>
+<li><a href="scribe-changes.html">The Scribe changes</a></li>
+</ul>
+<h2>Project</h2>
+<ul>
+<li><a href="demo.html" aria-current="page">The demo</a></li>
+<li><a href="demo-app.html">The demo app</a></li>
+<li><a href="plan.html">The plan</a></li>
+<li><a href="repository.html">The repository</a></li>
+</ul>
+</div>
+</details>
+<script>if (!matchMedia('(min-width: 992px)').matches) document.currentScript.previousElementSibling.open = false</script>
+</nav>
+<main id="main" class="doc">
+<h1>The rewards registry</h1>
+<p>The example domain of the demo site: points accounts with earns, redemptions, holds, reversals,
+refunds, adjustments, transfers and expiry. It is an example. It is not part of the packages.</p>
+<ul>
+<li><a href="https://github.com/joegaudet/ledger/blob/main/examples/rewards/domain.md">domain.md</a> is the specification: the streams, the commands, the events, the rule of
+the totals, the views and the expiry clock.</li>
+<li><a href="https://github.com/joegaudet/ledger/blob/main/examples/rewards/scenarios">scenarios/</a> has the scenarios in YAML. They use the operations of the runtime suite
+(<code>conformance/runtime</code>), and each version runs the same files. Each case starts at
+2026-01-01T00:00:00Z.</li>
+</ul>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Folder</th>
+<th>Language</th>
+<th>Package</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>rails/</code></td>
+<td>Ruby</td>
+<td><code>ledger-rails</code></td>
+</tr>
+<tr>
+<td><code>django/</code></td>
+<td>Python</td>
+<td><code>ledger-core</code></td>
+</tr>
+<tr>
+<td><code>node/</code></td>
+<td>Node</td>
+<td><code>@ledger-ts/server</code></td>
+</tr>
+<tr>
+<td><code>app/</code></td>
+<td>Ember</td>
+<td><code>@ledger-ts/ember</code></td>
+</tr>
+</tbody></table></div>
+<p>The Ember app (<a href="demo-app.html">app/README.md</a>) is the client of the demo. It can use each server.</p>
+<p>Each version has the same parts:</p>
+<ul>
+<li>the messages, the <code>PointsAccount</code> entity, its projection and its handler,</li>
+<li>the <code>PointsTransfer</code> entity, its handler and the <code>rewards_transfer</code> process,</li>
+<li>the four views, with their rows in memory,</li>
+<li>the <code>rewards_expiry</code> clock and the <code>points_account</code> presenter,</li>
+<li>the policies of the commands (see <a href="https://github.com/joegaudet/ledger/blob/main/examples/rewards/domain.md">domain.md</a>),</li>
+<li>an HTTP server (see below),</li>
+<li>a test for each scenario, a property test, and a test of the HTTP routes.</li>
+</ul>
+<h2 id="the-property-test">The property test<a class="section-link" href="#the-property-test" aria-label="Link to “The property test”">#</a></h2>
+<p>The property test sends 60 random commands to one account, with random steps of the clock. After
+each command it checks:</p>
+<ul>
+<li>the rule of the totals, and that the balance and the debt are not less than zero,</li>
+<li>that the lots and the holds have the points of the balance,</li>
+<li>that the entity from the snapshots equals the entity from the full stream,</li>
+<li>that the views agree with the entity.</li>
+</ul>
+<p><code>LEDGER_PROPERTY_RUNS=&lt;n&gt;</code> sets the count of sequences (25 by default).
+<code>LEDGER_PROPERTY_SEED=&lt;n&gt;</code> runs one sequence again: the message of a failure gives the seed.</p>
+<h2 id="the-demo-servers">The demo servers<a class="section-link" href="#the-demo-servers" aria-label="Link to “The demo servers”">#</a></h2>
+<p>Each version has an HTTP server with the same routes. The Ember demo app can use each of them.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Route</th>
+<th>Does</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>POST /scribe/command-runs</code></td>
+<td>Runs a command (Scribe). The account is the context <code>points_account</code>.</td>
+</tr>
+<tr>
+<td><code>GET /scribe/commands</code></td>
+<td>The commands that the user can send</td>
+</tr>
+<tr>
+<td><code>GET /ledger/commands/:id</code></td>
+<td>The result of a command</td>
+</tr>
+<tr>
+<td><code>GET /ledger/presenters/points_account/:id</code></td>
+<td>The wallet of an account</td>
+</tr>
+<tr>
+<td><code>GET /ledger/inspect/...</code></td>
+<td>The inspector (admin)</td>
+</tr>
+<tr>
+<td><code>GET /rewards/views/:name/:id</code></td>
+<td>A row of a view. <code>rewards_liability</code> takes a program (admin).</td>
+</tr>
+<tr>
+<td><code>GET /rewards/accounts</code></td>
+<td>The rows of <code>rewards_balances</code> (admin)</td>
+</tr>
+<tr>
+<td><code>GET /rewards/clock</code></td>
+<td>The time of the demo</td>
+</tr>
+<tr>
+<td><code>POST /rewards/clock</code> with <code>{ &quot;days&quot;: n }</code></td>
+<td>Moves the time of the demo, then runs the clocks (admin)</td>
+</tr>
+</tbody></table></div>
+<ul>
+<li>The user is the <code>X-Demo-User</code> header: <code>admin</code>, or the ID of a member such as <code>ada</code>. The demo
+has no sign-in. Do not put a demo server on a public network.</li>
+<li>Each answer has CORS headers, because the demo app runs on another origin.</li>
+<li>The host runs in the process of the server, because the views keep their rows in memory.</li>
+<li>The servers do not publish to Dovetail. The client reads the result of an async command again
+until it is done.</li>
+<li>Through Scribe 1.0, an async command answers <code>201</code> with the status <code>pending</code>. The <code>202</code> answer
+waits for the Scribe changes in <a href="scribe-changes.html">docs/scribe-changes.md</a>.</li>
+</ul>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Server</th>
+<th>Start</th>
+<th>Store</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Rails</td>
+<td><code>cd rails &amp;&amp; bundle exec rackup -p 3000</code></td>
+<td>SQLite, <code>rails/tmp/demo.sqlite3</code></td>
+</tr>
+<tr>
+<td>Django</td>
+<td><code>cd django &amp;&amp; uv run python manage.py demo_server 8000</code></td>
+<td>SQLite, <code>django/tmp/demo.sqlite3</code></td>
+</tr>
+<tr>
+<td>Node</td>
+<td><code>pnpm --filter rewards-demo-node start</code> (port 4000, <code>PORT</code> changes it)</td>
+<td>Memory: a restart starts with no accounts</td>
+</tr>
+</tbody></table></div>
+<h2 id="run-the-tests">Run the tests<a class="section-link" href="#run-the-tests" aria-label="Link to “Run the tests”">#</a></h2>
+<p>The tests of the domain use the memory store. The tests of the Rails and Django servers use a
+SQLite file in a temporary folder.</p>
+<pre><code class="language-bash"><span class="token comment"># Ruby</span>
+<span class="token builtin class-name">cd</span> examples/rewards/rails
+bundle <span class="token function">install</span>
+bundle <span class="token builtin class-name">exec</span> rake <span class="token builtin class-name">test</span>
+
+<span class="token comment"># Python</span>
+<span class="token builtin class-name">cd</span> examples/rewards/django
+uv run pytest
+
+<span class="token comment"># Node (from the root of the repository)</span>
+<span class="token function">pnpm</span> <span class="token function">install</span>
+<span class="token function">pnpm</span> <span class="token parameter variable">--filter</span> rewards-demo-node <span class="token builtin class-name">test</span>
+
+<span class="token comment"># The app in Chromium, with the server in the page and the Node server</span>
+<span class="token function">pnpm</span> <span class="token parameter variable">--filter</span> rewards-demo-app e2e</code></pre>
+<p>To run the end-to-end test of the app on the Rails and Django servers too, start them on ports
+3000 and 8000, then run <code>LEDGER_E2E_SERVERS=node,rails,django pnpm --filter rewards-demo-app e2e</code>.</p>
+<p class="doc-source">The source of this page is <a href="https://github.com/joegaudet/ledger/blob/main/examples/rewards/README.md"><code>examples/rewards/README.md</code></a>.</p>
+</main>
+</div>
+<!-- workbench-footer: written by scripts/build-site.mjs from workbench-footer.json; do not edit -->
+<!-- prettier-ignore -->
+<footer class="wb-footer">
+<div class="wb-inner">
+<div class="wb-row">
+<p class="wb-brand"><a class="wb-name" href="../index.html"><img src="../logo.svg" alt="" width="24" height="24">Ledger</a> <span>MIT © <a class="wb-holder" href="https://joegaudet.com/"><img src="https://ember-workbench.dev/images/joe.webp" alt="" width="22" height="22">Joe Gaudet</a></span></p>
+<ul class="wb-links">
+<li><a href="../index.html">Home</a></li>
+<li><a href="../guide/index.html">Guide</a></li>
+<li><a href="../demo/index.html">Live demo</a></li>
+<li><a href="https://github.com/joegaudet/ledger">GitHub</a></li>
+<li><a href="../llms.txt">llms.txt</a></li>
+<li><a href="../guide/plan.html">Plan</a></li>
+</ul>
+</div>
+<div class="wb-family">
+<a href="https://ember-workbench.dev/"><img src="https://ember-workbench.dev/images/logo.svg" alt="" width="16" height="16"> More from Ember Workbench</a>
+<div class="wb-kinds">
+<div class="wb-kind"><span>Libraries</span>
+<ul class="wb-tools" data-kind="library">
+<li><a href="https://ember-workbench.dev/joinery/"><img src="https://ember-workbench.dev/images/logos/ember-joinery.svg" alt="" width="16" height="16">Joinery</a></li>
+<li><a href="https://ember-workbench.dev/formwright/"><img src="https://ember-workbench.dev/images/logos/ember-formwright.svg" alt="" width="16" height="16">Formwright</a></li>
+<li><a href="https://ember-workbench.dev/lattice/"><img src="https://ember-workbench.dev/images/logos/ember-lattice.svg" alt="" width="16" height="16">Lattice</a></li>
+<li><a href="https://ember-workbench.dev/switchyard/"><img src="https://ember-workbench.dev/images/logos/switchyard.svg" alt="" width="16" height="16">Switchyard</a></li>
+<li><a href="https://ember-workbench.dev/truss/"><img src="https://ember-workbench.dev/images/logos/truss.svg" alt="" width="16" height="16">Truss</a></li>
+<li><a href="https://ember-workbench.dev/dovetail/"><img src="https://ember-workbench.dev/images/logos/dovetail.svg" alt="" width="16" height="16">Dovetail</a></li>
+<li><a href="https://ember-workbench.dev/inlay/"><img src="https://ember-workbench.dev/images/logos/inlay.svg" alt="" width="16" height="16">Inlay</a></li>
+<li><a href="https://ember-workbench.dev/real-enums/"><img src="https://ember-workbench.dev/images/logos/real-enums.svg" alt="" width="16" height="16">Real Enums</a></li>
+<li><a href="https://ember-workbench.dev/millwork/"><img src="https://ember-workbench.dev/images/logos/millwork.svg" alt="" width="16" height="16">Millwork</a></li>
+<li><a href="https://ember-workbench.dev/veneer/"><img src="https://ember-workbench.dev/images/logos/veneer.svg" alt="" width="16" height="16">Veneer</a></li>
+<li><a href="https://ember-workbench.dev/marquetry/"><img src="https://ember-workbench.dev/images/logos/ember-marquetry.svg" alt="" width="16" height="16">Marquetry</a></li>
+<li><a href="https://ember-workbench.dev/meridian/"><img src="https://ember-workbench.dev/images/logos/meridian.svg" alt="" width="16" height="16">Meridian</a></li>
+<li><a href="https://ember-workbench.dev/spline/"><img src="https://ember-workbench.dev/images/logos/spline.svg" alt="" width="16" height="16">Spline</a></li>
+<li><a href="https://ember-workbench.dev/scribe/"><img src="https://ember-workbench.dev/images/logos/scribe.svg" alt="" width="16" height="16">Scribe</a></li>
+<li><a href="https://ember-workbench.dev/harnessed/"><img src="https://ember-workbench.dev/images/logos/harnessed.svg" alt="" width="16" height="16">Harnessed</a></li>
+<li><a href="https://ember-workbench.dev/foreman/"><img src="https://ember-workbench.dev/images/logos/foreman.svg" alt="" width="16" height="16">Foreman</a></li>
+<li><a href="https://ember-workbench.dev/biscuit/"><img src="https://ember-workbench.dev/images/logos/biscuit.svg" alt="" width="16" height="16">Biscuit</a></li>
+</ul>
+</div>
+<div class="wb-kind"><span>Apps</span>
+<ul class="wb-tools" data-kind="app">
+<li><a href="https://ember-workbench.dev/benchdog/"><img src="https://ember-workbench.dev/images/logos/benchdog.svg" alt="" width="16" height="16">Benchdog</a></li>
+<li><a href="https://ember-workbench.dev/kiln/"><img src="https://ember-workbench.dev/images/logos/kiln.svg" alt="" width="16" height="16">Kiln</a></li>
+<li><a href="https://ember-workbench.dev/lumberyard/"><img src="https://ember-workbench.dev/images/logos/lumberyard.svg" alt="" width="16" height="16">Lumberyard</a></li>
+</ul>
+</div>
+<div class="wb-kind"><span>Tooling</span>
+<ul class="wb-tools" data-kind="tooling">
+<li><a href="https://ember-workbench.dev/jig/"><img src="https://ember-workbench.dev/images/logos/jig.svg" alt="" width="16" height="16">Jig</a></li>
+<li><a href="https://ember-workbench.dev/till/"><img src="https://ember-workbench.dev/images/logos/till.svg" alt="" width="16" height="16">Till</a></li>
+<li><a href="https://ember-workbench.dev/skillsaw/"><img src="https://ember-workbench.dev/images/logos/skillsaw.svg" alt="" width="16" height="16">Skillsaw</a></li>
+</ul>
+</div>
+</div>
+</div>
+</div>
+</footer>
+<!-- /workbench-footer -->
+</body>
+</html>

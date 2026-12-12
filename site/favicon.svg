@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="t">
+  <title id="t">Ledger</title>
+  <style>
+    .a { stop-color: #4fae74; }
+    .b { stop-color: #1d6640; }
+    .d { color: #0c3520; }
+    @media (prefers-color-scheme: dark) {
+      .a { stop-color: #8fd6a6; }
+      .b { stop-color: #2b8152; }
+      .d { color: #14532d; }
+    }
+  </style>
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop class="a" offset="0"/>
+      <stop class="b" offset="1"/>
+    </linearGradient>
+    <radialGradient id="h" cx="16" cy="4" r="54" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#fff" stop-opacity="0.26"/>
+      <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="r" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff" stop-opacity="0.65"/>
+      <stop offset="0.4" stop-color="#fff" stop-opacity="0"/>
+      <stop offset="0.6" stop-color="#000" stop-opacity="0"/>
+      <stop offset="1" stop-color="#000" stop-opacity="0.34"/>
+    </linearGradient>
+    <linearGradient id="f" x1="0" y1="11" x2="0" y2="51" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#fff"/>
+      <stop offset="1" stop-color="#dcfce7"/>
+    </linearGradient>
+    <linearGradient id="o" x1="27" y1="0" x2="43" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#fbbf24"/>
+      <stop offset="1" stop-color="#d97706"/>
+    </linearGradient>
+    <filter id="s" x="-20%" y="-20%" width="140%" height="150%">
+      <feDropShadow dx="0" dy="1.8" stdDeviation="1.5" flood-color="#000" flood-opacity="0.3"/>
+    </filter>
+  </defs>
+  <rect width="64" height="64" rx="14" fill="url(#g)"/>
+  <rect width="64" height="64" rx="14" fill="url(#h)"/>
+  <rect x="0.75" y="0.75" width="62.5" height="62.5" rx="13.25" fill="none" stroke="url(#r)" stroke-width="1.5"/>
+  <g transform="translate(-1.5 -1.75)">
+    <g filter="url(#s)">
+      <g class="d" opacity="0.88"><g id="e0" transform="translate(0.21 0.25)"><rect x="17" y="11" width="30" height="40" rx="3.5" fill="currentColor"/></g><use href="#e0" transform="translate(0.43 0.50)"/><use href="#e0" transform="translate(0.64 0.75)"/><use href="#e0" transform="translate(0.86 1.00)"/><use href="#e0" transform="translate(1.07 1.25)"/><use href="#e0" transform="translate(1.28 1.50)"/><use href="#e0" transform="translate(1.50 1.75)"/><use href="#e0" transform="translate(1.71 2.00)"/><use href="#e0" transform="translate(1.93 2.25)"/><use href="#e0" transform="translate(2.14 2.50)"/><use href="#e0" transform="translate(2.35 2.75)"/><use href="#e0" transform="translate(2.57 3.00)"/><use href="#e0" transform="translate(2.78 3.25)"/><use href="#e0" transform="translate(3.00 3.50)"/></g>
+      <rect x="17" y="11" width="30" height="40" rx="3.5" fill="url(#f)"/>
+      <path class="d" d="M22 19H42M22 25.5H42M22 32H42" fill="none" stroke="currentColor" stroke-opacity="0.62" stroke-width="2.6" stroke-linecap="round"/>
+      <path class="d" d="M34 15.5V35.5" fill="none" stroke="currentColor" stroke-opacity="0.22" stroke-width="1.2" stroke-linecap="round"/>
+      <path d="M28 40H42M28 45H42" fill="none" stroke="url(#o)" stroke-width="2.8" stroke-linecap="round"/>
+    </g>
+  </g>
+</svg>

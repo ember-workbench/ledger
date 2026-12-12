@@ -1,0 +1,11 @@
+# Copies and written files: a formatter must not change them.
+scripts/workbench-footer/
+site/index.html
+site/guide/
+site/demo/
+site/workbench-footer.css
+pnpm-lock.yaml
+node_modules/
+dist/
+.venv/
+vendor/

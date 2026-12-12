@@ -43,6 +43,21 @@ jobs:
           working-directory: ruby/ledger-rails
       - run: bundle exec rake test
 
+  site:
+    name: Site (the pages are current, the links resolve, Prettier)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm site:test
+      - run: pnpm site:check
+      - run: pnpm format:site
+
   node:
     name: Node (memory, SQLite, Postgres, MySQL)
     runs-on: ubuntu-latest

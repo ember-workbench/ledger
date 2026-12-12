@@ -1,7 +1,7 @@
 /* The demo app. Plain CSS, light and dark. */
 :root {
-  --accent: #d6a86f;
-  --accent-text: #8a5a1e;
+  --accent: #8fd6a6;
+  --accent-text: #23704a;
   --bar: #0b0b14;
   --bg: #fbfaf7;
   --surface: #ffffff;
@@ -24,7 +24,7 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --accent-text: #e8c08e;
+    --accent-text: #8fd6a6;
     --bg: #12121a;
     --surface: #1a1a24;
     --text: #ece9e2;

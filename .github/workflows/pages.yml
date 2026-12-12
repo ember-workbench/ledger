@@ -1,0 +1,57 @@
+name: pages
+
+# Publishes site/ to GitHub Pages. ember-workbench.dev/ledger/ serves it.
+#
+# The landing page and the guide are in git: `pnpm site` writes them from site/_src/ and the
+# Markdown documents. This workflow checks that they are current and that each local link
+# resolves, builds the demo app into site/demo/, and uploads the site without site/_src/.
+#
+# The deploy works only when the Pages source of the repository is "GitHub Actions"
+# (Settings, Pages).
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+jobs:
+  # The build and the deploy are two jobs, as on the other Workbench sites.
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          # No `cache: pnpm`: a deploy job does not restore a store that other jobs can write.
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm site:check
+      - run: pnpm site:demo
+      - name: Copy the site without its sources
+        run: |
+          mkdir _site
+          cp -R site/. _site/
+          rm -rf _site/_src
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

@@ -1,0 +1,301 @@
+<!doctype html>
+<!-- Written by scripts/build-site.mjs from ruby/ledger-rails/README.md. Do not edit: change the source, then run pnpm site. -->
+<html lang="en">
+<head>
+<script>if (location.hostname === 'joegaudet.com') location.replace('https://ember-workbench.dev/ledger' + location.pathname.slice(7) + location.search + location.hash)</script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rails: the Ledger guide</title>
+<meta name="description" content="The Ruby core and the Rails engine of Ledger: event sourcing on the server, in classes, for Ember apps. Commands run through Scribe.">
+<link rel="canonical" href="https://ember-workbench.dev/ledger/guide/rails.html">
+<meta name="theme-color" content="#0b0b14">
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@400;600&amp;display=swap">
+<link rel="stylesheet" href="../site.css">
+<link rel="stylesheet" href="../workbench-footer.css">
+<script src="../site.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+<nav class="site-nav" aria-label="Site">
+<div class="container">
+<a href="../index.html" class="brand-link"><img src="../logo.svg" alt="" width="28" height="28">Ledger</a>
+<ul>
+<li><a href="../guide/index.html">Guide</a></li>
+<li><a href="../index.html#demo">Demo</a></li>
+<li class="wide-only"><a href="https://github.com/joegaudet/ledger">GitHub</a></li>
+<li><button type="button" class="theme-toggle" data-theme-toggle aria-label="Change to the dark theme">Dark</button></li>
+</ul>
+</div>
+</nav>
+<div class="container guide">
+<nav class="guide-nav" aria-label="Guide">
+<details open>
+<summary>The pages of the guide</summary>
+<div>
+<h2>Start</h2>
+<ul>
+<li><a href="index.html">Start here</a></li>
+<li><a href="terms.html">The terms</a></li>
+</ul>
+<h2>Servers</h2>
+<ul>
+<li><a href="rails.html" aria-current="page">Rails</a></li>
+<li><a href="django.html">Django</a></li>
+<li><a href="fastapi.html">FastAPI</a></li>
+<li><a href="python-core.html">The Python core</a></li>
+<li><a href="node.html">Node</a></li>
+</ul>
+<h2>Client</h2>
+<ul>
+<li><a href="ember.html">The Ember client</a></li>
+</ul>
+<h2>Reference</h2>
+<ul>
+<li><a href="http.html">HTTP and topics</a></li>
+<li><a href="views-and-processes.html">Views, processes and clocks</a></li>
+<li><a href="sql-table.html">The SQL table</a></li>
+<li><a href="testing.html">Testing</a></li>
+<li><a href="cli.html">The command line</a></li>
+<li><a href="conformance.html">The conformance suites</a></li>
+<li><a href="scribe-changes.html">The Scribe changes</a></li>
+</ul>
+<h2>Project</h2>
+<ul>
+<li><a href="demo.html">The demo</a></li>
+<li><a href="demo-app.html">The demo app</a></li>
+<li><a href="plan.html">The plan</a></li>
+<li><a href="repository.html">The repository</a></li>
+</ul>
+</div>
+</details>
+<script>if (!matchMedia('(min-width: 992px)').matches) document.currentScript.previousElementSibling.open = false</script>
+</nav>
+<main id="main" class="doc">
+<h1>ledger-rails</h1>
+<p>The Ruby core and the Rails engine of <a href="repository.html">Ledger</a>: event sourcing on the server, in
+classes, for Ember apps. Commands run through <a href="https://rubygems.org/gems/scribe-rails">Scribe</a>.</p>
+<p>Status: 0.x, in development.</p>
+<h2 id="install">Install<a class="section-link" href="#install" aria-label="Link to “Install”">#</a></h2>
+<pre><code class="language-ruby"><span class="token comment"># Gemfile</span>
+gem <span class="token string-literal"><span class="token string">"ledger-rails"</span></span></code></pre>
+<pre><code class="language-ruby"><span class="token comment"># db/migrate/20261212000000_create_ledger_messages.rb</span>
+<span class="token keyword">class</span> <span class="token class-name">CreateLedgerMessages</span> <span class="token operator">&lt;</span> ActiveRecord<span class="token double-colon punctuation">::</span>Migration<span class="token punctuation">[</span><span class="token number">8.1</span><span class="token punctuation">]</span>
+  <span class="token keyword">def</span> <span class="token method-definition"><span class="token function">up</span></span> <span class="token operator">=</span> Ledger<span class="token double-colon punctuation">::</span>Stores<span class="token double-colon punctuation">::</span>ActiveRecord<span class="token double-colon punctuation">::</span>Schema<span class="token punctuation">.</span>create<span class="token punctuation">(</span><span class="token keyword">self</span><span class="token punctuation">)</span>
+  <span class="token keyword">def</span> <span class="token method-definition"><span class="token function">down</span></span> <span class="token operator">=</span> Ledger<span class="token double-colon punctuation">::</span>Stores<span class="token double-colon punctuation">::</span>ActiveRecord<span class="token double-colon punctuation">::</span>Schema<span class="token punctuation">.</span>drop<span class="token punctuation">(</span><span class="token keyword">self</span><span class="token punctuation">)</span>
+<span class="token keyword">end</span></code></pre>
+<pre><code class="language-ruby"><span class="token comment"># config/initializers/ledger.rb</span>
+Ledger<span class="token double-colon punctuation">::</span>Rails<span class="token punctuation">.</span>configure <span class="token keyword">do</span> <span class="token operator">|</span>config<span class="token operator">|</span>
+  config<span class="token punctuation">.</span>handlers <span class="token operator">=</span> <span class="token punctuation">[</span><span class="token string-literal"><span class="token string">"Points::Handler"</span></span><span class="token punctuation">]</span>
+  config<span class="token punctuation">.</span>presenters <span class="token operator">=</span> <span class="token punctuation">[</span><span class="token string-literal"><span class="token string">"Points::PRESENTER"</span></span><span class="token punctuation">]</span>
+  config<span class="token punctuation">.</span>views <span class="token operator">=</span> <span class="token punctuation">[</span><span class="token string-literal"><span class="token string">"Points::Balances"</span></span><span class="token punctuation">]</span>       <span class="token comment"># Ledger::View classes</span>
+  config<span class="token punctuation">.</span>processes <span class="token operator">=</span> <span class="token punctuation">[</span><span class="token punctuation">]</span>                     <span class="token comment"># Ledger::Process classes</span>
+  config<span class="token punctuation">.</span>clocks <span class="token operator">=</span> <span class="token punctuation">[</span><span class="token punctuation">]</span>                        <span class="token comment"># Ledger::Clock classes</span>
+  config<span class="token punctuation">.</span>publisher <span class="token operator">=</span> Ledger<span class="token double-colon punctuation">::</span>Rails<span class="token double-colon punctuation">::</span><span class="token class-name">DovetailPublisher</span><span class="token punctuation">.</span><span class="token keyword">new</span> <span class="token comment"># without Dovetail: no topics</span>
+<span class="token keyword">end</span>
+
+<span class="token comment"># config/routes.rb</span>
+mount Scribe<span class="token double-colon punctuation">::</span>Rails<span class="token double-colon punctuation">::</span>Engine <span class="token operator">=></span> <span class="token string-literal"><span class="token string">"/scribe"</span></span>
+mount Ledger<span class="token double-colon punctuation">::</span>Rails<span class="token double-colon punctuation">::</span>Engine <span class="token operator">=></span> <span class="token string-literal"><span class="token string">"/ledger"</span></span></code></pre>
+<p>Run the host in its own process: <code>bin/rails ledger:consume</code>. Its consumers handle the async
+commands, finish the direct commands that a request did not finish, and run the async views and
+the processes. It also runs the clocks. See
+<a href="views-and-processes.html">docs/views-and-processes.md</a>.</p>
+<h2 id="classes">Classes<a class="section-link" href="#classes" aria-label="Link to “Classes”">#</a></h2>
+<pre><code class="language-ruby"><span class="token keyword">module</span> <span class="token class-name">Points</span>
+  <span class="token keyword">class</span> <span class="token class-name">Account</span> <span class="token operator">&lt;</span> Ledger<span class="token double-colon punctuation">::</span>Entity
+    snapshot every<span class="token operator">:</span> <span class="token number">100</span>
+    attribute <span class="token symbol">:balance</span><span class="token punctuation">,</span> <span class="token symbol">:integer</span><span class="token punctuation">,</span> <span class="token symbol">default</span><span class="token operator">:</span> <span class="token number">0</span>
+    attribute <span class="token symbol">:status</span><span class="token punctuation">,</span> <span class="token symbol">:string</span>
+  <span class="token keyword">end</span>
+
+  <span class="token keyword">class</span> <span class="token class-name">Credited</span> <span class="token operator">&lt;</span> Ledger<span class="token double-colon punctuation">::</span>Event
+    type <span class="token string-literal"><span class="token string">"points.credited"</span></span>
+    attribute <span class="token symbol">:account_id</span><span class="token punctuation">,</span> <span class="token symbol">:string</span><span class="token punctuation">,</span> <span class="token symbol">required</span><span class="token operator">:</span> <span class="token boolean">true</span>
+    attribute <span class="token symbol">:credit_id</span><span class="token punctuation">,</span> <span class="token symbol">:string</span><span class="token punctuation">,</span> <span class="token symbol">required</span><span class="token operator">:</span> <span class="token boolean">true</span>
+    attribute <span class="token symbol">:points</span><span class="token punctuation">,</span> <span class="token symbol">:integer</span><span class="token punctuation">,</span> <span class="token symbol">required</span><span class="token operator">:</span> <span class="token boolean">true</span>
+  <span class="token keyword">end</span>
+
+  <span class="token keyword">class</span> <span class="token class-name">Credit</span> <span class="token operator">&lt;</span> Ledger<span class="token double-colon punctuation">::</span>Command
+    type <span class="token string-literal"><span class="token string">"points.credit"</span></span>                <span class="token comment"># also the Scribe ID</span>
+    title <span class="token string-literal"><span class="token string">"Credit points"</span></span>
+    id_field <span class="token symbol">:account_id</span>
+    entity_from <span class="token symbol">:points_account</span>         <span class="token comment"># the ID comes from the Scribe context</span>
+    policy PointsAccountPolicy<span class="token punctuation">,</span> <span class="token symbol">:credit?</span>
+    reserve <span class="token symbol">:credit_reference</span><span class="token punctuation">,</span> <span class="token symbol">field</span><span class="token operator">:</span> <span class="token symbol">:credit_id</span><span class="token punctuation">,</span> <span class="token symbol">rejection</span><span class="token operator">:</span> CreditRejected
+    attribute <span class="token symbol">:account_id</span><span class="token punctuation">,</span> <span class="token symbol">:string</span><span class="token punctuation">,</span> <span class="token symbol">required</span><span class="token operator">:</span> <span class="token boolean">true</span>
+    attribute <span class="token symbol">:credit_id</span><span class="token punctuation">,</span> <span class="token symbol">:string</span><span class="token punctuation">,</span> <span class="token symbol">required</span><span class="token operator">:</span> <span class="token boolean">true</span>
+    attribute <span class="token symbol">:points</span><span class="token punctuation">,</span> <span class="token symbol">:integer</span><span class="token punctuation">,</span> <span class="token symbol">required</span><span class="token operator">:</span> <span class="token boolean">true</span>
+  <span class="token keyword">end</span>
+
+  <span class="token keyword">class</span> <span class="token class-name">Projection</span> <span class="token operator">&lt;</span> Ledger<span class="token double-colon punctuation">::</span>Projection
+    entity Account
+    apply<span class="token punctuation">(</span>Credited<span class="token punctuation">)</span> <span class="token punctuation">{</span> <span class="token operator">|</span>credited<span class="token operator">|</span> entity<span class="token punctuation">.</span>balance <span class="token operator">+=</span> credited<span class="token punctuation">.</span>points <span class="token punctuation">}</span>
+  <span class="token keyword">end</span>
+
+  <span class="token keyword">class</span> <span class="token class-name">Handler</span> <span class="token operator">&lt;</span> Ledger<span class="token double-colon punctuation">::</span>Handler
+    category <span class="token symbol">:points</span>
+    projection Projection
+
+    handle Credit <span class="token keyword">do</span> <span class="token operator">|</span>command<span class="token punctuation">,</span> account<span class="token operator">|</span>
+      <span class="token keyword">next</span> reject<span class="token punctuation">(</span>CreditRejected<span class="token punctuation">,</span> command<span class="token punctuation">,</span> <span class="token symbol">reason</span><span class="token operator">:</span> <span class="token symbol">:not_open</span><span class="token punctuation">)</span> <span class="token keyword">unless</span> account<span class="token punctuation">.</span>status <span class="token operator">==</span> <span class="token string-literal"><span class="token string">"open"</span></span>
+
+      write Credited<span class="token punctuation">.</span>follow<span class="token punctuation">(</span>command<span class="token punctuation">)</span>
+    <span class="token keyword">end</span>
+  <span class="token keyword">end</span>
+
+  <span class="token constant">PRESENTER</span> <span class="token operator">=</span> Ledger<span class="token double-colon punctuation">::</span><span class="token class-name">Presenter</span><span class="token punctuation">.</span><span class="token keyword">new</span><span class="token punctuation">(</span><span class="token symbol">:points_account</span><span class="token punctuation">,</span> <span class="token symbol">category</span><span class="token operator">:</span> <span class="token symbol">:points</span><span class="token punctuation">,</span> <span class="token symbol">fields</span><span class="token operator">:</span> <span class="token punctuation">{</span> <span class="token symbol">balance</span><span class="token operator">:</span> <span class="token symbol">:integer</span> <span class="token punctuation">}</span><span class="token punctuation">,</span>
+                                                     <span class="token symbol">allowed</span><span class="token operator">:</span> <span class="token operator">-</span><span class="token operator">></span><span class="token punctuation">(</span>user<span class="token punctuation">,</span> id<span class="token punctuation">)</span> <span class="token punctuation">{</span> user<span class="token punctuation">.</span>account_ids<span class="token punctuation">.</span><span class="token keyword">include</span><span class="token operator">?</span><span class="token punctuation">(</span>id<span class="token punctuation">)</span> <span class="token punctuation">}</span><span class="token punctuation">)</span> <span class="token keyword">do</span> <span class="token operator">|</span>account<span class="token punctuation">,</span> _at<span class="token operator">|</span>
+    <span class="token punctuation">{</span> <span class="token symbol">balance</span><span class="token operator">:</span> account<span class="token punctuation">.</span>balance <span class="token punctuation">}</span>
+  <span class="token keyword">end</span>
+<span class="token keyword">end</span></code></pre>
+<p>In a handler block, <code>time</code> is the time of the command: the runtime clock when the command came
+in, the same in each attempt. Decide with <code>time</code>, not with <code>Time.now</code>.</p>
+<p>The engine makes a Scribe command class for each command of the handlers. Its arguments schema
+comes from the attributes. See <a href="http.html">docs/http.md</a> for the answers and the topics.</p>
+<h2 id="views-processes-and-clocks">Views, processes and clocks<a class="section-link" href="#views-processes-and-clocks" aria-label="Link to “Views, processes and clocks”">#</a></h2>
+<p><code>Ledger::View</code> writes a table of the app, inline (in the transaction of the events) or async (in
+the host). <code>Ledger::Process</code> sends commands when events occur. <code>Ledger::Clock</code> sends commands one
+time in each interval. See <a href="views-and-processes.html">docs/views-and-processes.md</a>.</p>
+<h2 id="testing">Testing<a class="section-link" href="#testing" aria-label="Link to “Testing”">#</a></h2>
+<p><code>require &quot;ledger/testing&quot;</code> gives <code>Ledger::Testing.handle</code>, <code>.project</code>, <code>FixedClock</code>, <code>Controls</code>
+and <code>Harness</code>. See <a href="testing.html">docs/testing.md</a>.</p>
+<h2 id="stores">Stores<a class="section-link" href="#stores" aria-label="Link to “Stores”">#</a></h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Store</th>
+<th>Use</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>Ledger::Stores::Memory</code></td>
+<td>Tests and demos.</td>
+</tr>
+<tr>
+<td><code>Ledger::Stores::ActiveRecord</code></td>
+<td>One SQL table on PostgreSQL, MySQL or SQLite. See <a href="sql-table.html">docs/sql-table.md</a>.</td>
+</tr>
+</tbody></table></div>
+<p>A new store adapter must pass the store suite. <code>Ledger::Conformance::StoreRunner</code> runs it:</p>
+<pre><code class="language-ruby">runner <span class="token operator">=</span> Ledger<span class="token double-colon punctuation">::</span>Conformance<span class="token double-colon punctuation">::</span><span class="token class-name">StoreRunner</span><span class="token punctuation">.</span><span class="token keyword">new</span><span class="token punctuation">(</span><span class="token class-name">MyStore</span><span class="token punctuation">.</span><span class="token keyword">new</span><span class="token punctuation">)</span>
+runner<span class="token punctuation">.</span>cases<span class="token punctuation">.</span><span class="token keyword">each</span> <span class="token punctuation">{</span> <span class="token operator">|</span>kase<span class="token operator">|</span> runner<span class="token punctuation">.</span>run<span class="token punctuation">(</span>kase<span class="token punctuation">)</span> <span class="token keyword">if</span> runner<span class="token punctuation">.</span>supported<span class="token operator">?</span><span class="token punctuation">(</span>kase<span class="token punctuation">)</span> <span class="token punctuation">}</span></code></pre>
+<h2 id="tasks">Tasks<a class="section-link" href="#tasks" aria-label="Link to “Tasks”">#</a></h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Task</th>
+<th>Does</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>bin/rails ledger:consume</code></td>
+<td>Runs the host: the consumers and the clocks.</td>
+</tr>
+<tr>
+<td><code>bin/rails &quot;ledger:streams[account]&quot;</code></td>
+<td>Lists the streams of a category.</td>
+</tr>
+<tr>
+<td><code>bin/rails &quot;ledger:read[account-1]&quot;</code></td>
+<td>Prints the messages of a stream, or of a category, as JSON lines.</td>
+</tr>
+<tr>
+<td><code>bin/rails &quot;ledger:replay[account-1]&quot;</code></td>
+<td>Prints the entity after each message of a stream.</td>
+</tr>
+<tr>
+<td><code>bin/rails &quot;ledger:rebuild[name]&quot;</code></td>
+<td>Clears a view and applies each event again.</td>
+</tr>
+<tr>
+<td><code>bin/rails &quot;ledger:rewind[name]&quot;</code></td>
+<td>Moves the consumers with the name back to the start. Stop the host first.</td>
+</tr>
+<tr>
+<td><code>bin/rails &quot;ledger:snapshots:drop[account]&quot;</code></td>
+<td>Makes the store ignore the snapshots of a category, or of one entity.</td>
+</tr>
+<tr>
+<td><code>bin/rails ledger:contract</code></td>
+<td>Writes <code>ledger-contract.json</code> for Millwork codegen. <code>CONTRACT=&lt;path&gt;</code> sets the file.</td>
+</tr>
+<tr>
+<td><code>CONFIRM=yes bin/rails ledger:conformance</code></td>
+<td>Runs the store suite on the database. Use a test database.</td>
+</tr>
+</tbody></table></div>
+<p>See <a href="cli.html">docs/cli.md</a>.</p>
+<h2 id="the-clock">The clock<a class="section-link" href="#the-clock" aria-label="Link to “The clock”">#</a></h2>
+<p><code>config.clock = -&gt; { Time.now.utc }</code> sets the clock of the runtime. The time of a command comes
+from it, so a handler that reads <code>time</code> gets it. The default is the system clock. A demo or a
+staging app can move the time with it.</p>
+<h2 id="inspect">Inspect<a class="section-link" href="#inspect" aria-label="Link to “Inspect”">#</a></h2>
+<p><code>config.inspect_allowed = -&gt;(user) { user&amp;.admin? }</code> opens the inspect routes to the users that
+the policy allows. The default allows no user. <code>&lt;LedgerInspector&gt;</code> of <code>@ledger-ts/ember</code> reads
+them. See <a href="cli.html">docs/cli.md</a>.</p>
+<p class="doc-source">The source of this page is <a href="https://github.com/joegaudet/ledger/blob/main/ruby/ledger-rails/README.md"><code>ruby/ledger-rails/README.md</code></a>.</p>
+</main>
+</div>
+<!-- workbench-footer: written by scripts/build-site.mjs from workbench-footer.json; do not edit -->
+<!-- prettier-ignore -->
+<footer class="wb-footer">
+<div class="wb-inner">
+<div class="wb-row">
+<p class="wb-brand"><a class="wb-name" href="../index.html"><img src="../logo.svg" alt="" width="24" height="24">Ledger</a> <span>MIT © <a class="wb-holder" href="https://joegaudet.com/"><img src="https://ember-workbench.dev/images/joe.webp" alt="" width="22" height="22">Joe Gaudet</a></span></p>
+<ul class="wb-links">
+<li><a href="../index.html">Home</a></li>
+<li><a href="../guide/index.html">Guide</a></li>
+<li><a href="../demo/index.html">Live demo</a></li>
+<li><a href="https://github.com/joegaudet/ledger">GitHub</a></li>
+<li><a href="../llms.txt">llms.txt</a></li>
+<li><a href="../guide/plan.html">Plan</a></li>
+</ul>
+</div>
+<div class="wb-family">
+<a href="https://ember-workbench.dev/"><img src="https://ember-workbench.dev/images/logo.svg" alt="" width="16" height="16"> More from Ember Workbench</a>
+<div class="wb-kinds">
+<div class="wb-kind"><span>Libraries</span>
+<ul class="wb-tools" data-kind="library">
+<li><a href="https://ember-workbench.dev/joinery/"><img src="https://ember-workbench.dev/images/logos/ember-joinery.svg" alt="" width="16" height="16">Joinery</a></li>
+<li><a href="https://ember-workbench.dev/formwright/"><img src="https://ember-workbench.dev/images/logos/ember-formwright.svg" alt="" width="16" height="16">Formwright</a></li>
+<li><a href="https://ember-workbench.dev/lattice/"><img src="https://ember-workbench.dev/images/logos/ember-lattice.svg" alt="" width="16" height="16">Lattice</a></li>
+<li><a href="https://ember-workbench.dev/switchyard/"><img src="https://ember-workbench.dev/images/logos/switchyard.svg" alt="" width="16" height="16">Switchyard</a></li>
+<li><a href="https://ember-workbench.dev/truss/"><img src="https://ember-workbench.dev/images/logos/truss.svg" alt="" width="16" height="16">Truss</a></li>
+<li><a href="https://ember-workbench.dev/dovetail/"><img src="https://ember-workbench.dev/images/logos/dovetail.svg" alt="" width="16" height="16">Dovetail</a></li>
+<li><a href="https://ember-workbench.dev/inlay/"><img src="https://ember-workbench.dev/images/logos/inlay.svg" alt="" width="16" height="16">Inlay</a></li>
+<li><a href="https://ember-workbench.dev/real-enums/"><img src="https://ember-workbench.dev/images/logos/real-enums.svg" alt="" width="16" height="16">Real Enums</a></li>
+<li><a href="https://ember-workbench.dev/millwork/"><img src="https://ember-workbench.dev/images/logos/millwork.svg" alt="" width="16" height="16">Millwork</a></li>
+<li><a href="https://ember-workbench.dev/veneer/"><img src="https://ember-workbench.dev/images/logos/veneer.svg" alt="" width="16" height="16">Veneer</a></li>
+<li><a href="https://ember-workbench.dev/marquetry/"><img src="https://ember-workbench.dev/images/logos/ember-marquetry.svg" alt="" width="16" height="16">Marquetry</a></li>
+<li><a href="https://ember-workbench.dev/meridian/"><img src="https://ember-workbench.dev/images/logos/meridian.svg" alt="" width="16" height="16">Meridian</a></li>
+<li><a href="https://ember-workbench.dev/spline/"><img src="https://ember-workbench.dev/images/logos/spline.svg" alt="" width="16" height="16">Spline</a></li>
+<li><a href="https://ember-workbench.dev/scribe/"><img src="https://ember-workbench.dev/images/logos/scribe.svg" alt="" width="16" height="16">Scribe</a></li>
+<li><a href="https://ember-workbench.dev/harnessed/"><img src="https://ember-workbench.dev/images/logos/harnessed.svg" alt="" width="16" height="16">Harnessed</a></li>
+<li><a href="https://ember-workbench.dev/foreman/"><img src="https://ember-workbench.dev/images/logos/foreman.svg" alt="" width="16" height="16">Foreman</a></li>
+<li><a href="https://ember-workbench.dev/biscuit/"><img src="https://ember-workbench.dev/images/logos/biscuit.svg" alt="" width="16" height="16">Biscuit</a></li>
+</ul>
+</div>
+<div class="wb-kind"><span>Apps</span>
+<ul class="wb-tools" data-kind="app">
+<li><a href="https://ember-workbench.dev/benchdog/"><img src="https://ember-workbench.dev/images/logos/benchdog.svg" alt="" width="16" height="16">Benchdog</a></li>
+<li><a href="https://ember-workbench.dev/kiln/"><img src="https://ember-workbench.dev/images/logos/kiln.svg" alt="" width="16" height="16">Kiln</a></li>
+<li><a href="https://ember-workbench.dev/lumberyard/"><img src="https://ember-workbench.dev/images/logos/lumberyard.svg" alt="" width="16" height="16">Lumberyard</a></li>
+</ul>
+</div>
+<div class="wb-kind"><span>Tooling</span>
+<ul class="wb-tools" data-kind="tooling">
+<li><a href="https://ember-workbench.dev/jig/"><img src="https://ember-workbench.dev/images/logos/jig.svg" alt="" width="16" height="16">Jig</a></li>
+<li><a href="https://ember-workbench.dev/till/"><img src="https://ember-workbench.dev/images/logos/till.svg" alt="" width="16" height="16">Till</a></li>
+<li><a href="https://ember-workbench.dev/skillsaw/"><img src="https://ember-workbench.dev/images/logos/skillsaw.svg" alt="" width="16" height="16">Skillsaw</a></li>
+</ul>
+</div>
+</div>
+</div>
+</div>
+</footer>
+<!-- /workbench-footer -->
+</body>
+</html>

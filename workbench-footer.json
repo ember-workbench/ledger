@@ -1,0 +1,14 @@
+{
+  "slug": null,
+  "name": "Ledger",
+  "logo": "logo.svg",
+  "indexFile": "index.html",
+  "links": [
+    ["Guide", "guide/"],
+    ["Live demo", "demo/"],
+    ["GitHub", "https://github.com/joegaudet/ledger"],
+    ["llms.txt", "llms.txt"],
+    ["Plan", "guide/plan.html"]
+  ],
+  "targets": []
+}
