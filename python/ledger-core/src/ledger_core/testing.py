@@ -12,7 +12,7 @@ from .entity import Entity
 from .handler import Handler
 from .host import Host
 from .ids import uuid5
-from .message import Command, Message
+from .message import Command, Message, format_time
 from .message_data import MessageData
 from .projection import Projection
 from .publisher import MemoryPublisher
@@ -52,14 +52,19 @@ def project(projection_class: type[Projection], events: list[Any], entity: Entit
     return entity
 
 
-def handle(handler_class: type[Handler], command: Command, given: list[Any] | None = None) -> HandlerResult:
+def handle(
+    handler_class: type[Handler], command: Command, given: list[Any] | None = None, time: datetime | str | None = None
+) -> HandlerResult:
     """Given events, when a command: runs the handler of the command on the entity of the
-    events. It uses no message store, and the idempotence checks do not run::
+    events. It uses no message store, and the idempotence checks do not run. `time` is the time
+    of the command (`Handler.time`)::
 
         result = handle(AccountHandler, Deposit(account_id="1", deposit_id="d", amount=5),
                         given=[AccountOpened(account_id="1", customer_id="c")])
         assert result.types == ["Deposited"]
     """
+    if time is not None:
+        command.metadata["commandTime"] = format_time(time)
     entity = project(handler_class.projection, given or [])
     events, status, reason = handler_class(command, entity.copy())()
     return HandlerResult(events=events, status=status, reason=reason, entity=project(handler_class.projection, events, entity))

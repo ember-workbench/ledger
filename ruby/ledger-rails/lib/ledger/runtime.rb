@@ -79,6 +79,7 @@ module Ledger
       message_data = command.to_message_data
       message_data.id = id if id
       message_data.metadata.merge!(metadata.transform_keys(&:to_s))
+      message_data.metadata["commandTime"] = Message.format_time(message_data.metadata["commandTime"] || clock.call)
       stream = StreamName.command_stream(command_class.category, command.entity_id)
 
       begin

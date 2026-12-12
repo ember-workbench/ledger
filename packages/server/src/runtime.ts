@@ -5,7 +5,7 @@ import { Consumer } from './consumer.js'
 import { ConfigurationError, DuplicateMessageIdError, ExpectedVersionError, UnknownMessageTypeError } from './errors.js'
 import type { Handler } from './handler.js'
 import { jsonCopy, type JsonObject, type MessageData, type NewMessage } from './message-data.js'
-import { followMetadata, toNewMessage, type CommandType, type Message } from './message.js'
+import { followMetadata, formatTime, toNewMessage, type CommandType, type Message } from './message.js'
 import type { MessageStore, MessageWriter } from './message-store.js'
 import type { Presenter } from './presenter.js'
 import type { Process } from './process.js'
@@ -124,6 +124,7 @@ export class Runtime {
     const stored = toNewMessage(message)
     if (options.id) stored.id = options.id
     stored.metadata = { ...stored.metadata, ...(options.metadata ?? {}) }
+    stored.metadata['commandTime'] = formatTime((stored.metadata['commandTime'] as string | undefined) ?? this.clock())
     const stream = commandStream(commandType.category ?? '', commandType.entityId(message))
 
     try {

@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+from functools import partial
 from typing import Any
 
 import pytest
 from django.db import connections
 
 from ledger_core.conformance import RuntimeRunner, StoreRunner, account
+from ledger_core.testing import FixedClock
 from ledger_django.store import DjangoStore
 
 ALIASES = list(connections.settings)
@@ -31,4 +33,6 @@ def test_store(case: dict[str, Any], alias: str) -> None:
 @pytest.mark.parametrize("alias", ALIASES, ids=_vendor)
 @pytest.mark.parametrize("case", RUNTIME_CASES, ids=[case["name"] for case in RUNTIME_CASES])
 def test_runtime(case: dict[str, Any], alias: str) -> None:
-    RuntimeRunner(DjangoStore(using=alias), account.runtime, account.AccountProjection).run(case)
+    clock = FixedClock("2026-01-01T00:00:00Z")
+    runtime = partial(account.runtime, clock=clock)
+    RuntimeRunner(DjangoStore(using=alias), runtime, account.AccountProjection, clock=clock).run(case)

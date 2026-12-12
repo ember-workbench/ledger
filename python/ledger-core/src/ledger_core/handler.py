@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from datetime import UTC, datetime
 from typing import Any, ClassVar
 
 from .casing import camelize
 from .entity import Entity
 from .errors import ConfigurationError
-from .message import Command, Event
+from .message import Command, Event, parse_time
 from .projection import Projection
 
 
@@ -70,6 +71,17 @@ class Handler:
         self.entity = entity
         self.events: list[Event] = []
         self.rejection: str | None = None
+
+    @property
+    def time(self) -> datetime:
+        """The time of the command: its `commandTime` metadata, else the time the store wrote
+        it, else now. Decide with this time, not with the wall clock."""
+        value = self.command.metadata.get("commandTime")
+        if value:
+            return parse_time(value)
+        if isinstance(self.command.time, datetime):
+            return self.command.time.astimezone(UTC)
+        return datetime.now(UTC)
 
     def __call__(self) -> tuple[list[Event], str, str | None]:
         """Runs the method of the command. Gives the events, the status and the reason."""

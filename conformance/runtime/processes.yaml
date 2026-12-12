@@ -101,6 +101,36 @@ cases:
       - causation: { stream: "account-$id.a", position: 4 }
         expect: { correlationStreamName: "transfer-$id.t" }
 
+  - name: a command has the time of the runtime clock, and the messages that follow it have the same time
+    steps:
+      - time: "2026-03-01T10:00:00Z"
+      - send: { id: $id.c1, type: account.open, data: { accountId: $id.a, customerId: "x" } }
+        expect: { status: accepted }
+      - causation: { stream: "account:command-$id.a", position: 0 }
+        expect: { commandTime: "2026-03-01T10:00:00.000Z" }
+      - causation: { stream: "account-$id.a", position: 0 }
+        expect: { commandTime: "2026-03-01T10:00:00.000Z" }
+      - send: { id: $id.c2, type: account.deposit, data: { accountId: $id.a, depositId: $id.d1, amount: 100 }, time: "2026-02-01T08:30:00.250Z" }
+        expect: { status: accepted }
+      - causation: { stream: "account-$id.a", position: 2 }
+        expect: { commandTime: "2026-02-01T08:30:00.250Z" }
+      - send: { id: $id.c3, type: account.open, data: { accountId: $id.b, customerId: "y" } }
+        expect: { status: accepted }
+      - time: "2026-03-01T11:00:00Z"
+      - send: { id: $id.c4, type: transfer.start, data: { transferId: $id.t, sourceId: $id.a, targetId: $id.b, amount: 30 } }
+        expect: { status: accepted }
+      - time: "2026-03-01T12:00:00Z"
+      - run_host: {}
+        expect: { processed: 3 }
+      - causation: { stream: "account-$id.a", position: 4 }
+        expect: { commandTime: "2026-03-01T11:00:00.000Z" }
+      - causation: { stream: "account-$id.b", position: 2 }
+        expect: { commandTime: "2026-03-01T11:00:00.000Z" }
+      - clock: { name: touch, at: "2026-03-01T12:00:30Z" }
+        expect: { sent: 2 }
+      - causation: { stream: "account:command-$id.a", position: 3 }
+        expect: { commandTime: "2026-03-01T12:00:00.000Z" }
+
   - name: a process fails a transfer when the withdrawal is rejected
     steps:
       - send: { id: $id.c1, type: account.open, data: { accountId: $id.a, customerId: "x" } }

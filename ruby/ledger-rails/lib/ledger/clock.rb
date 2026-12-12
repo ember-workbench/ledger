@@ -9,7 +9,7 @@ module Ledger
   #
   #     def tick(now)
   #       ExpiringLot.where("expires_at <= ?", now).distinct.pluck(:account_id).each do |id|
-  #         send_command Expire.new(account_id: id, now: now.iso8601)
+  #         send_command Expire.new(account_id: id)
   #       end
   #     end
   #   end
@@ -50,7 +50,7 @@ module Ledger
     # Sends a command with a deterministic ID. Gives its result.
     def send_command(command, key: "#{command.type}/#{command.entity_id}", mode: nil)
       id = Ids.uuid5("clock/#{self.class.clock_name}/#{now.to_i}/#{key}")
-      result = runtime.send_command(command, id: id, mode: mode)
+      result = runtime.send_command(command, id: id, mode: mode, metadata: { "commandTime" => Message.format_time(now) })
       results << result
       result
     end

@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, ClassVar
 
 from .errors import ConfigurationError
 from .ids import uuid5
-from .message import Command
+from .message import Command, format_time
 from .result import Result
 
 if TYPE_CHECKING:
@@ -23,7 +23,7 @@ class Clock:
 
             def tick(self, now: datetime) -> None:
                 for account_id in expiring_accounts(now):
-                    self.send_command(Expire(account_id=account_id, now=now.isoformat()))
+                    self.send_command(Expire(account_id=account_id))
 
     The intervals start at the Unix epoch. `now` is the start of the interval, and each command
     gets a deterministic ID from the clock name, the interval and a key. The default key is the
@@ -60,6 +60,6 @@ class Clock:
         """Sends a command with a deterministic ID. Gives its result."""
         key = key or f"{command.message_type()}/{command.entity_id()}"
         message_id = uuid5(f"clock/{self.name()}/{int(self.now.timestamp())}/{key}")
-        result = self.runtime.send_command(command, id=message_id, mode=mode)
+        result = self.runtime.send_command(command, id=message_id, mode=mode, metadata={"commandTime": format_time(self.now)})
         self.results.append(result)
         return result

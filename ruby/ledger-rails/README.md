@@ -93,6 +93,9 @@ module Points
 end
 ```
 
+In a handler block, `time` is the time of the command: the runtime clock when the command came
+in, the same in each attempt. Decide with `time`, not with `Time.now`.
+
 The engine makes a Scribe command class for each command of the handlers. Its arguments schema
 comes from the attributes. See [docs/http.md](../../docs/http.md) for the answers and the topics.
 

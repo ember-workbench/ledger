@@ -95,6 +95,11 @@ export interface CommandOptions<D> extends EventOptions {
   allowed?: Policy
 }
 
+/** A time in the form of `commandTime`: ISO 8601, UTC, with milliseconds. */
+export function formatTime(time: Date | string): string {
+  return (typeof time === 'string' ? new Date(time) : time).toISOString()
+}
+
 export function followMetadata(preceding: Message<any>): JsonObject {
   const metadata: JsonObject = {
     causationMessageId: preceding.id,
@@ -102,7 +107,7 @@ export function followMetadata(preceding: Message<any>): JsonObject {
     causationMessagePosition: preceding.position,
     causationMessageGlobalPosition: preceding.globalPosition,
   }
-  for (const key of ['correlationStreamName', 'replyStreamName', 'userId']) {
+  for (const key of ['correlationStreamName', 'replyStreamName', 'userId', 'commandTime']) {
     if (key in preceding.metadata) metadata[key] = preceding.metadata[key]
   }
   return Object.fromEntries(Object.entries(metadata).filter(([, value]) => value !== null && value !== undefined))

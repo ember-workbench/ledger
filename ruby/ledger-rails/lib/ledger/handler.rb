@@ -46,6 +46,16 @@ module Ledger
       @rejection = nil
     end
 
+    # The time of the command: the time of the runtime clock when the runtime wrote it, or the
+    # time that the sender gave. Use it for the rules that need a time. It does not change when
+    # the handler runs again.
+    def time
+      @time ||= begin
+        value = command.metadata["commandTime"]
+        value ? Time.iso8601(value) : (command.time || Time.now.utc)
+      end
+    end
+
     # Runs the block of the command. Gives the events and the status.
     def call
       _command_class, block = self.class.handlers.fetch(command.type)

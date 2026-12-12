@@ -14,7 +14,7 @@ from .clock import Clock
 from .consumer import Consumer
 from .errors import ConfigurationError, DuplicateMessageIdError, ExpectedVersionError, UnknownMessageTypeError
 from .handler import Handler
-from .message import Command, follow_metadata
+from .message import Command, follow_metadata, format_time
 from .message_data import MessageData, json_copy
 from .message_store import MessageStore, Transactional, capabilities
 from .presenter import Presenter
@@ -125,6 +125,7 @@ class Runtime:
         if id:
             message_data.id = id
         message_data.metadata.update(metadata or {})
+        message_data.metadata["commandTime"] = format_time(message_data.metadata.get("commandTime") or self.clock())
         stream = streams.command_stream(command_class.category or "", message.entity_id())
 
         try:

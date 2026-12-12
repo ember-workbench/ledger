@@ -30,6 +30,7 @@ from ..contract import contract
 from ..errors import ConfigurationError, DuplicateMessageIdError, ExpectedVersionError
 from ..host import Host
 from ..inspector import Inspector
+from ..message import format_time
 from ..message_data import MessageData
 from ..message_store import MessageStore, capabilities
 from ..projection import Projection
@@ -306,12 +307,22 @@ class StoreRunner:
 
 class RuntimeRunner:
     """Runs the runtime suite on the account fixture (conformance/runtime/fixture.md). The store
-    must have `clear()`: each case starts with an empty message store."""
+    must have `clear()`: each case starts with an empty message store.
 
-    def __init__(self, store: MessageStore, runtime: Callable[[MessageStore], Runtime], projection: type[Projection]) -> None:
+    `clock` is the clock of the runtime, for the `time` step: a `ledger_core.testing.FixedClock`
+    that the runtime factory gives to the runtime."""
+
+    def __init__(
+        self,
+        store: MessageStore,
+        runtime: Callable[[MessageStore], Runtime],
+        projection: type[Projection],
+        clock: Any = None,
+    ) -> None:
         self.store = store
         self.runtime_factory = runtime
         self.projection = projection
+        self.clock = clock
         self.runtime: Runtime | None = None
         self.host: Host
 
@@ -356,6 +367,11 @@ class RuntimeRunner:
         assert runtime is not None
         if operation == "send":
             return self._send(args)
+        if operation == "time":
+            if self.clock is None:
+                raise Failure("The runner has no clock: give clock= to the runner")
+            self.clock.set(args)
+            return None
         if operation == "consume":
             counts = Consumer(self.store, args["category"], name="conformance").run_once(runtime.consume_command)
             return {"handled": counts["handled"], "skipped": counts["skipped"], "unfinished": counts["unfinished"]}
@@ -447,7 +463,10 @@ class RuntimeRunner:
 
             runtime.before_entity_write = interfere
         try:
-            result = runtime.send_command(args["type"], data=args.get("data") or {}, id=args.get("id"), mode=args.get("mode"))
+            metadata = {"commandTime": format_time(args["time"])} if args.get("time") else {}
+            result = runtime.send_command(
+                args["type"], data=args.get("data") or {}, id=args.get("id"), mode=args.get("mode"), metadata=metadata
+            )
             return self._result_hash(result)
         except Failure:
             raise

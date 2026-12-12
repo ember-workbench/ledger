@@ -11,13 +11,17 @@ module Ledger
     #   )
     #
     # The store must respond to `clear!`: each case starts with an empty message store.
+    #
+    # `clock` is the clock of the runtime, for the `time` step: a Ledger::Testing::FixedClock that
+    # the runtime factory gives to the runtime.
     class RuntimeRunner
       attr_reader :store, :projection
 
-      def initialize(store:, runtime:, projection:)
+      def initialize(store:, runtime:, projection:, clock: nil)
         @store = store
         @runtime_factory = runtime
         @projection = projection
+        @clock = clock
       end
 
       def cases = Conformance.load_cases("runtime")
@@ -33,6 +37,13 @@ module Ledger
       private
 
       def inspector = Inspector.new(@runtime)
+
+      def set_time(value)
+        raise Failure, "The runner has no clock: give clock: to the runner" unless @clock
+
+        @clock.set(value)
+        nil
+      end
 
       def run_step(raw, vars, label, index = nil)
         if raw.key?("repeat")
@@ -61,6 +72,7 @@ module Ledger
       def perform(operation, args)
         case operation
         when "send" then send_command(args)
+        when "time" then set_time(args)
         when "consume" then consume(args.fetch("category"))
         when "result" then result_hash(@runtime.result(args.fetch("id")))
         when "entity" then entity(args.fetch("id"), category: args["category"], schema_version: args["schema_version"])
@@ -99,7 +111,9 @@ module Ledger
           end
         end
         result = begin
-          @runtime.send_command(args.fetch("type"), data: args["data"] || {}, id: args["id"], mode: args["mode"])
+          metadata = args["time"] ? { "commandTime" => Message.format_time(args["time"]) } : {}
+          @runtime.send_command(args.fetch("type"), data: args["data"] || {}, id: args["id"], mode: args["mode"],
+                                                    metadata: metadata)
         rescue Failure
           raise
         rescue StandardError => e

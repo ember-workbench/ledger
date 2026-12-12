@@ -40,10 +40,19 @@ The metadata keys:
 | `causationMessageStreamName`     | Its stream                                                         |
 | `causationMessagePosition`       | Its position in its stream                                         |
 | `causationMessageGlobalPosition` | Its global position                                                |
+| `commandTime`                    | The time of the command: ISO 8601, UTC, with milliseconds          |
 | `correlationStreamName`          | A stream that a process uses to find its own messages              |
 | `replyStreamName`                | The stream that wants a reply                                      |
 | `schemaVersion`                  | The schema version of the message type (default 1)                 |
 | `userId`                         | The user that sent the command                                     |
+
+The runtime writes `commandTime` to each command, from its clock, when the sender did not give
+it. A clock gives the start of its interval. The messages that follow a command copy
+`commandTime`, `correlationStreamName`, `replyStreamName` and `userId`. So the events of a
+command, its `ledger.handled` marker and the commands of a process have the time of the first
+command. A handler reads it as `time` (`h.time` in Node), and decides with it, not with the wall
+clock. The store sets the `time` of a stored message from its own clock, so the two times can be
+different.
 
 ## Stream names
 

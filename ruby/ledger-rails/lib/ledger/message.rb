@@ -70,6 +70,10 @@ module Ledger
       end
     end
 
+    # The time of a command: ISO 8601 in UTC, with milliseconds. The runtime writes it to the
+    # metadata of each command (`commandTime`), and each message that follows has it.
+    def self.format_time(time) = (time.is_a?(String) ? Time.iso8601(time) : time).utc.iso8601(3)
+
     def self.follow_metadata(preceding)
       source = preceding.metadata
       metadata = {
@@ -78,7 +82,7 @@ module Ledger
         "causationMessagePosition" => preceding.position,
         "causationMessageGlobalPosition" => preceding.global_position
       }
-      %w[correlationStreamName replyStreamName userId].each do |key|
+      %w[correlationStreamName replyStreamName userId commandTime].each do |key|
         metadata[key] = source[key] if source.key?(key)
       end
       metadata.compact

@@ -78,6 +78,9 @@ export const accountPresenter = presenter<EntityState<typeof Account>>({
 })
 ```
 
+In a handler function, `h.time` is the time of the command: the runtime clock when the command
+came in, the same in each attempt. Decide with `h.time`, not with `new Date()`.
+
 A command with `mode: 'async'` is not handled in the request. The client gets `pending` and the
 topic to wait on.
 

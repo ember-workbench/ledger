@@ -2,7 +2,8 @@
 # for the format. The cases of views, processes and clocks are in processes.yaml.
 #
 # The operations:
-#   send:      { id, type, data, mode?, interfere? }  Sends one command through the runtime.
+#   send:      { id, type, data, mode?, interfere?, time? }  Sends one command through the runtime.
+#              time is the commandTime that the sender gives.
 #              mode is direct (the default) or async. interfere: n writes a foreign event to the
 #              entity stream before each of the first n writes, so the write has a version conflict.
 #   consume:   { category }        Runs a consumer on the category until it has no new messages.
@@ -24,6 +25,8 @@
 #   rebuild_view: { name }         Rebuilds a view. Gives { applied }.
 #   clock:     { name, at }        Runs a clock at the time `at`. Gives { sent, replayed }.
 #   cloud_event: { stream, position, source }  Gives the CloudEvents form of one message.
+#   time:      "<ISO 8601>"         Sets the clock of the runtime. Each case starts at
+#              2026-01-01T00:00:00Z.
 #
 # entity takes a category (the default is account). A send that raises an error gives
 # { status: error }.

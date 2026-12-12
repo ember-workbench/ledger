@@ -3,6 +3,7 @@
 require "minitest/autorun"
 require "ledger"
 require "ledger/conformance"
+require "ledger/testing"
 require_relative "support/account_fixture"
 
 # Makes one minitest method for each case of the YAML suites, for one store adapter.
@@ -26,10 +27,12 @@ module ConformanceTests
   def self.runtime_suite(test_class, &build)
     Ledger::Conformance.load_cases("runtime").each do |kase|
       test_class.define_method("test_runtime_#{slug(kase['name'])}") do
+        clock = Ledger::Testing::FixedClock.new("2026-01-01T00:00:00Z")
         runner = Ledger::Conformance::RuntimeRunner.new(
           store: instance_exec(&build),
-          runtime: ->(store) { AccountFixture.runtime(store) },
-          projection: AccountFixture::Projection
+          runtime: ->(store) { AccountFixture.runtime(store, clock: clock) },
+          projection: AccountFixture::Projection,
+          clock: clock
         )
         ConformanceTests.run(self) { runner.run(kase) }
       end

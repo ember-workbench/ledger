@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { HandlerContext } from '../src/handler.js'
 import { FixedClock, Harness, controls, handle, project } from '../src/testing.js'
 import {
   AccountOpened,
@@ -28,6 +29,19 @@ describe('the testing kit', () => {
     const result = await handle(accountHandler, Withdraw.create({ accountId: 'a1', withdrawalId: 'w1', amount: 5 }), { given: [opened()] })
     expect([result.status, result.reason, result.types]).toEqual(['rejected', 'insufficient_funds', ['WithdrawalRejected']])
     expect(result.entity.balance).toBe(0)
+  })
+
+  it('gives the command a time, and the events have it', async () => {
+    const command = Deposit.create({ accountId: 'a1', depositId: 'd1', amount: 5 })
+    const result = await handle(accountHandler, command, { given: [opened()], time: '2026-03-01T10:00:00Z' })
+    expect(result.events.map((event) => event.metadata['commandTime'])).toEqual(['2026-03-01T10:00:00.000Z'])
+    expect(new HandlerContext(command).time).toEqual(new Date('2026-03-01T10:00:00Z'))
+  })
+
+  it('gives the stored time to a command without commandTime', () => {
+    const command = Deposit.create({ accountId: 'a1', depositId: 'd1', amount: 5 })
+    command.time = new Date('2026-04-01T12:00:00Z')
+    expect(new HandlerContext(command).time).toEqual(new Date('2026-04-01T12:00:00Z'))
   })
 
   it('applies events and upcasts the stored form', () => {

@@ -22,7 +22,8 @@ module Ledger
     #   result = Ledger::Testing.handle(AccountHandler, Deposit.new(account_id: "1", deposit_id: "d", amount: 5),
     #                                   given: [AccountOpened.new(account_id: "1", customer_id: "c")])
     #   assert_equal ["Deposited"], result.types
-    def self.handle(handler_class, command, given: [])
+    def self.handle(handler_class, command, given: [], time: nil)
+      command.metadata["commandTime"] = Message.format_time(time) if time
       entity = project(handler_class.projection, given)
       events, status, reason = handler_class.new(command, entity.copy).call
       HandlerResult.new(events: events, status: status, reason: reason,

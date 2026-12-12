@@ -5,7 +5,7 @@ Python and `@ledger-ts/server/testing` in Node. It has the same parts in each la
 
 | Part             | Does                                                                          |
 | ---------------- | ----------------------------------------------------------------------------- |
-| `handle`         | Given events, when a command: runs one handler on the entity of the events. No message store, no idempotence checks. Gives the events, the status, the reason and the entity after the events. |
+| `handle`         | Given events, when a command: runs one handler on the entity of the events. No message store, no idempotence checks. Gives the events, the status, the reason and the entity after the events. `time` sets the time of the command. |
 | `project`        | Applies events, or their stored form, to a new entity. Upcasters run.        |
 | `FixedClock`     | A clock substitute. Give it to the runtime, and move it with `advance` or `set`. |
 | `controls`       | Example data that is the same in each run: `id(name)`, `time(offset)`, `message_data(...)`. |
@@ -18,6 +18,9 @@ result = Ledger::Testing.handle(AccountHandler, Deposit.new(account_id: "1", dep
                                 given: [AccountOpened.new(account_id: "1", customer_id: "c")])
 assert_equal ["Deposited"], result.types
 assert_equal 5, result.entity.balance
+
+# A handler that decides with the time of the command
+result = Ledger::Testing.handle(RewardsHandler, Expire.new(account_id: "1"), given: earned, time: "2026-06-01T00:00:00Z")
 ```
 
 ```python

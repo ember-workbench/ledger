@@ -2,7 +2,7 @@ import { Host } from './host.js'
 import type { Handler } from './handler.js'
 import { uuid5 } from './ids.js'
 import { type MessageData } from './message-data.js'
-import { toNewMessage, type Message } from './message.js'
+import { formatTime, toNewMessage, type Message } from './message.js'
 import type { Projection } from './projection.js'
 import { MemoryPublisher } from './publisher.js'
 import type { Result } from './result.js'
@@ -39,7 +39,8 @@ export function project<D>(projection: Projection<D>, events: (Message<any> | Me
 
 /**
  * Given events, when a command: runs the handler of the command on the entity of the events. It
- * uses no message store, and the idempotence checks do not run.
+ * uses no message store, and the idempotence checks do not run. `time` is the time of the command
+ * (`h.time`).
  *
  *   const result = await handle(accountHandler, Deposit.create({ accountId: '1', depositId: 'd', amount: 5 }), {
  *     given: [AccountOpened.create({ accountId: '1', customerId: 'c' })],
@@ -49,8 +50,9 @@ export function project<D>(projection: Projection<D>, events: (Message<any> | Me
 export async function handle<D>(
   handler: Handler<D>,
   command: Message<any>,
-  options: { given?: (Message<any> | MessageData)[] } = {},
+  options: { given?: (Message<any> | MessageData)[]; time?: Date | string } = {},
 ): Promise<HandlerResult<D>> {
+  if (options.time !== undefined) command.metadata['commandTime'] = formatTime(options.time)
   const shape = handler.projection.entity.shape
   const entity = project(handler.projection, options.given ?? [])
   const copy = shape.load(shape.dump(entity))

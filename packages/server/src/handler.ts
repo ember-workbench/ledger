@@ -8,6 +8,21 @@ export type CommandStatus = 'accepted' | 'rejected'
 export class HandlerContext {
   readonly events: Message<any>[] = []
   rejection: string | null = null
+  readonly #command: Message<any> | undefined
+
+  constructor(command?: Message<any>) {
+    this.#command = command
+  }
+
+  /**
+   * The time of the command: its `commandTime` metadata, else the time the store wrote it, else
+   * now. Decide with this time, not with the wall clock.
+   */
+  get time(): Date {
+    const value = this.#command?.metadata['commandTime']
+    if (typeof value === 'string') return new Date(value)
+    return this.#command?.time ?? new Date()
+  }
 
   write<E>(event: Message<E>): Message<E> {
     this.events.push(event)
@@ -63,7 +78,7 @@ export class Handler<D> {
   async call(command: Message<any>, entity: D): Promise<HandlerOutcome> {
     const entry = this.handlers.get(command.type)
     if (!entry) throw new ConfigurationError(`No function handles ${command.type}`)
-    const context = new HandlerContext()
+    const context = new HandlerContext(command)
     await entry[1](command, entity, context)
     return { events: context.events, status: context.rejection ? 'rejected' : 'accepted', reason: context.rejection }
   }

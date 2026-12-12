@@ -5,6 +5,7 @@ from __future__ import annotations
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Any, ClassVar
 
 from .casing import camelize
@@ -12,7 +13,7 @@ from .errors import ConfigurationError, UnknownMessageTypeError
 from .fields import Model
 from .message_data import MessageData
 
-FOLLOWED_METADATA = ("correlationStreamName", "replyStreamName", "userId")
+FOLLOWED_METADATA = ("correlationStreamName", "replyStreamName", "userId", "commandTime")
 
 
 class Registry:
@@ -38,6 +39,20 @@ class Registry:
 
 
 registry = Registry()
+
+
+def format_time(time: datetime | str) -> str:
+    """A time in the form of `commandTime`: ISO 8601, UTC, with milliseconds."""
+    value = datetime.fromisoformat(time) if isinstance(time, str) else time
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=UTC)
+    value = value.astimezone(UTC)
+    return value.strftime("%Y-%m-%dT%H:%M:%S.") + f"{value.microsecond // 1000:03d}Z"
+
+
+def parse_time(value: str) -> datetime:
+    """The datetime of a `commandTime` value."""
+    return datetime.fromisoformat(value).astimezone(UTC)
 
 
 def follow_metadata(preceding: Message) -> dict[str, Any]:

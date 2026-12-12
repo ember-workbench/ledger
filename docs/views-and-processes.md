@@ -111,6 +111,8 @@ end
   key. The default key is the index of the command in the block. When the process gets an event
   again, it sends the same IDs, and the runtime replays the first results (idempotence check 1).
 - `fetch(category, id)` reads an entity. `correlation_id` is the ID of the correlation stream.
+- The commands of a process copy the `commandTime` of the event, so they have the time of the
+  first command, not the time of the process run.
 
 ## Clocks
 
@@ -123,7 +125,7 @@ class ExpiryClock < Ledger::Clock
 
   def tick(now)
     ExpiringLot.where("expires_at <= ?", now).distinct.pluck(:account_id).each do |id|
-      send_command Expire.new(account_id: id, now: now.iso8601)
+      send_command Expire.new(account_id: id)
     end
   end
 end
@@ -133,7 +135,9 @@ end
 - Each command gets a deterministic ID from the clock name, the interval and a key. The default
   key is the command type and the entity ID. So a late run, or two hosts in the same interval,
   send the same IDs, and the runtime replays them.
-- The handler decides. Give the handler the time of the interval, and let it find what to do.
+- Each command gets the start of the interval as its `commandTime`. The handler reads it as
+  `time`, and decides with it. So a late run decides as if it ran at the start of its interval.
+- The handler decides. The clock only tells the handler which entities to look at.
 
 ## The CloudEvents form
 

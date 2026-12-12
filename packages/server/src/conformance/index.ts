@@ -8,6 +8,7 @@ import { contract } from '../contract.js'
 import { Consumer } from '../consumer.js'
 import { DuplicateMessageIdError, ExpectedVersionError } from '../errors.js'
 import type { MessageData } from '../message-data.js'
+import { formatTime } from '../message.js'
 import type { MessageStore } from '../message-store.js'
 import type { Projection } from '../projection.js'
 import type { Result } from '../result.js'
@@ -266,6 +267,8 @@ export class StoreRunner {
 export interface RuntimeRunnerOptions {
   /** Reads the row of an account in a view of the fixture: the row with `exists: true`, or `{ exists: false }`. */
   readView?: (name: string, id: string) => Record<string, unknown>
+  /** The clock of the runtime, for the `time` step: a FixedClock that buildRuntime gives to the runtime. */
+  clock?: { set(time: Date | string): Date }
 }
 
 export class RuntimeRunner {
@@ -321,6 +324,10 @@ export class RuntimeRunner {
     switch (operation) {
       case 'send':
         return this.send(args)
+      case 'time':
+        if (!this.options.clock) throw new ConformanceFailure('The runner has no clock: give the clock option to the runner')
+        this.options.clock.set(args as unknown as string)
+        return undefined
       case 'consume': {
         const consumer = new Consumer({ messageStore: this.store, category: args['category'], name: 'conformance' })
         const counts = await consumer.runOnce((message) => runtime.consumeCommand(message))
@@ -427,7 +434,10 @@ export class RuntimeRunner {
       }
     }
     try {
-      return resultHash(await runtime.sendCommand(args['type'], { data: args['data'] ?? {}, id: args['id'], mode: args['mode'] }))
+      const metadata = args['time'] ? { commandTime: formatTime(args['time']) } : {}
+      return resultHash(
+        await runtime.sendCommand(args['type'], { data: args['data'] ?? {}, id: args['id'], mode: args['mode'], metadata }),
+      )
     } catch (error) {
       if (error instanceof ConformanceFailure) throw error
       return { status: 'error', error: (error as Error).message }

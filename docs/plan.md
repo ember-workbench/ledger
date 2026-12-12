@@ -2,11 +2,27 @@
 
 Event sourcing on the server, in classes, for Ember apps.
 
-Status: Draft. Date: 2026-12-12. Revision 10: the changes from the build of phase 10, the tooling
-(see "Changes in revision 10"). Revision 9: the changes from the build of phases 7 to 9, views,
+Status: Draft. Date: 2026-12-12. Revision 11: the time of a command (see "Changes in revision
+11"). Revision 10: the changes from the build of phase 10, the tooling. Revision 9: the changes from the build of phases 7 to 9, views,
 processes, clocks and testing kits. Revision 8: the changes from the
 build of phase 4, Python. Revision 7: the changes from the build of phase 3, Ember. Revision 6: the changes from the build of phase 5, Node. Revision 5: the changes from the build of phases 0 to 2. Revision 4: two command modes (201 and 202), and the rewards registry is
 the example of the demo site only.
+
+## Changes in revision 11
+
+This change comes from the start of phase 11. The rewards handlers decide with time: a lot
+expires, a refund has a grace term. The store sets the time of a stored message from its own
+clock, so a test cannot set it. So:
+
+- **Each command has a `commandTime`** in its metadata: ISO 8601, UTC, with milliseconds. The
+  runtime writes it from its clock when the sender did not give it. A clock gives the start of its
+  interval.
+- **The messages that follow a command copy it**: the events, the `ledger.handled` marker and the
+  commands of a process. So a process decides with the time of the first command.
+- **A handler reads it as `time`** (`h.time` in Node): `commandTime`, else the stored time, else
+  now. The testing `handle` takes `time`.
+- **The runtime suite has a `time` step**, and `send` takes `time`. The runner gets the clock of
+  the runtime. Each case starts at 2026-01-01T00:00:00Z.
 
 ## Changes in revision 10
 

@@ -38,6 +38,19 @@ def test_handle_gives_a_rejection_and_its_reason() -> None:
     assert result.entity.balance == 0
 
 
+def test_handle_gives_the_command_a_time_and_the_events_have_it() -> None:
+    command = Deposit(account_id="a1", deposit_id="d1", amount=5)
+    result = handle(AccountHandler, command, given=[opened()], time="2026-03-01T10:00:00Z")
+    assert [event.metadata["commandTime"] for event in result.events] == ["2026-03-01T10:00:00.000Z"]
+    assert AccountHandler(command, project(AccountProjection, [])).time == datetime(2026, 3, 1, 10, tzinfo=UTC)
+
+
+def test_the_time_of_a_command_without_command_time_is_its_stored_time() -> None:
+    command = Deposit(account_id="a1", deposit_id="d1", amount=5)
+    command.time = datetime(2026, 4, 1, 12, tzinfo=UTC)
+    assert AccountHandler(command, project(AccountProjection, [])).time == datetime(2026, 4, 1, 12, tzinfo=UTC)
+
+
 def test_project_applies_events_and_upcasts_the_stored_form() -> None:
     old = controls.message_data(
         type="Deposited", data={"accountId": "a1", "depositId": "d", "value": 7}, metadata={"schemaVersion": 1}
