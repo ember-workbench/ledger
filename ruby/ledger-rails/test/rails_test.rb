@@ -36,6 +36,7 @@ end
 Ledger::Rails.configure do |config|
   config.handlers = ["Points::Handler"]
   config.presenters = ["Points::PRESENTER"]
+  config.views = ["Points::Balances"]
   config.publisher = LedgerDummy::PUBLISHER
 end
 
@@ -50,6 +51,11 @@ Dir[File.join(Gem.loaded_specs["scribe-rails"].full_gem_path, "db/migrate/*.rb")
 ActiveRecord::Base.with_connection do |connection|
   CreateScribeTables.new.migrate(:up)
   Ledger::Stores::ActiveRecord::Schema.create(connection)
+  connection.create_table(:points_balances, force: true) do |t|
+    t.string :account_id, null: false, index: { unique: true }
+    t.integer :balance, null: false
+    t.integer :version, null: false
+  end
 end
 
 class RailsTest < ActionDispatch::IntegrationTest
@@ -57,6 +63,7 @@ class RailsTest < ActionDispatch::IntegrationTest
 
   def setup
     Ledger::Stores::ActiveRecord.new.clear! # The runtime cache stays: the store finds stale entries.
+    Points::BalanceRow.delete_all
     [Scribe::Reply, Scribe::Run, Scribe::Change, Scribe::LogEntry].each(&:delete_all)
     LedgerDummy::PUBLISHER.publications.clear
   end
@@ -217,6 +224,39 @@ class RailsTest < ActionDispatch::IntegrationTest
     assert_equal :accepted, result.status
     entity, version, = runtime.store_for("points").fetch("a3")
     assert_equal ["bob", 0, 1], [entity.owner, entity.balance, version]
+  end
+
+  def test_an_inline_view_writes_in_the_transaction_of_the_events
+    open_account("a5")
+    run_command("points.credit", arguments: { creditId: "r5", points: 30 }, context: { points_account: "a5" })
+    assert_equal [30, 2], Points::BalanceRow.find_by!(account_id: "a5").then { |row| [row.balance, row.version] }
+
+    runtime = Ledger::Rails.runtime
+    ActiveRecord::Base.transaction do
+      runtime.send_command("points.open", data: { "accountId" => "a6", "owner" => "alice" })
+      assert Points::BalanceRow.exists?(account_id: "a6")
+      raise ActiveRecord::Rollback
+    end
+    refute Points::BalanceRow.exists?(account_id: "a6")
+  end
+
+  def test_the_rebuild_task_rebuilds_a_view
+    open_account("a7")
+    run_command("points.credit", arguments: { creditId: "r7", points: 12 }, context: { points_account: "a7" })
+    Points::BalanceRow.update_all(balance: 999)
+
+    require "rake"
+    Rails.application.load_tasks if Rake::Task.tasks.none? { |task| task.name == "ledger:rebuild" }
+    assert_output(/2 events applied to points_balances/) do
+      Rake::Task["ledger:rebuild"].execute(Rake::TaskArguments.new([:name], ["points_balances"]))
+    end
+    assert_equal 12, Points::BalanceRow.find_by!(account_id: "a7").balance
+  end
+
+  def test_the_host_is_a_ledger_host
+    host = Ledger::Rails::Host.new
+    assert_kind_of Ledger::Host, host
+    assert_equal ["points:command"], host.consumers.map { |(consumer, _)| consumer.category }
   end
 
   def test_topics_are_published_after_the_commit

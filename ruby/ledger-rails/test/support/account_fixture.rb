@@ -179,12 +179,233 @@ module AccountFixture
     end
   end
 
+  # The transfer component
+
+  class Transfer < Ledger::Entity
+    attribute :id, :string
+    attribute :source_id, :string
+    attribute :target_id, :string
+    attribute :amount, :integer, default: 0
+    attribute :status, :string
+    attribute :reason, :string
+
+    def started? = status == "started"
+  end
+
+  class TransferStarted < Ledger::Event
+    type "TransferStarted"
+    attribute :transfer_id, :string, required: true
+    attribute :source_id, :string, required: true
+    attribute :target_id, :string, required: true
+    attribute :amount, :integer, required: true
+  end
+
+  class TransferCompleted < Ledger::Event
+    type "TransferCompleted"
+    attribute :transfer_id, :string, required: true
+  end
+
+  class TransferFailed < Ledger::Event
+    type "TransferFailed"
+    attribute :transfer_id, :string, required: true
+    attribute :reason, :string, required: true
+  end
+
+  class StartTransfer < Ledger::Command
+    type "transfer.start"
+    id_field :transfer_id
+
+    attribute :transfer_id, :string, required: true
+    attribute :source_id, :string, required: true
+    attribute :target_id, :string, required: true
+    attribute :amount, :integer, required: true
+  end
+
+  class CompleteTransfer < Ledger::Command
+    type "transfer.complete"
+    id_field :transfer_id
+
+    attribute :transfer_id, :string, required: true
+  end
+
+  class FailTransfer < Ledger::Command
+    type "transfer.fail"
+    id_field :transfer_id
+
+    attribute :transfer_id, :string, required: true
+    attribute :reason, :string, required: true
+  end
+
+  class TransferProjection < Ledger::Projection
+    entity Transfer
+
+    apply TransferStarted do |started|
+      entity.id = started.transfer_id
+      entity.source_id = started.source_id
+      entity.target_id = started.target_id
+      entity.amount = started.amount
+      entity.status = "started"
+    end
+
+    apply TransferCompleted do |_completed|
+      entity.status = "completed"
+    end
+
+    apply TransferFailed do |failed|
+      entity.status = "failed"
+      entity.reason = failed.reason
+    end
+  end
+
+  class TransferHandler < Ledger::Handler
+    category :transfer
+    projection TransferProjection
+
+    handle StartTransfer do |command, transfer|
+      write TransferStarted.follow(command) if transfer.status.nil?
+    end
+
+    handle CompleteTransfer do |command, transfer|
+      write TransferCompleted.follow(command) if transfer.started?
+    end
+
+    handle FailTransfer do |command, transfer|
+      write TransferFailed.follow(command) if transfer.started?
+    end
+  end
+
+  # The views. The rows are in memory.
+
+  class Rows
+    def initialize
+      @rows = {}
+      @lock = Mutex.new
+    end
+
+    def clear = @lock.synchronize { @rows.clear }
+
+    def read(id) = @lock.synchronize { @rows[id] ? @rows[id].merge("exists" => true) : { "exists" => false } }
+
+    def all = @lock.synchronize { @rows.transform_values(&:dup) }
+
+    # Changes a row with the event, unless the row has the event already.
+    def change(id, event, start: nil)
+      @lock.synchronize do
+        row = @rows[id] ||= start&.dup
+        next if row.nil? || row["version"] >= event.position
+
+        yield row
+        row["version"] = event.position
+      end
+    end
+  end
+
+  class AccountBalances < Ledger::View
+    view_name :account_balances
+    reads :account
+    mode :inline
+
+    ROWS = Rows.new
+
+    def self.clear = ROWS.clear
+    def self.read(id) = ROWS.read(id)
+    def self.open_ids = ROWS.all.select { |_id, row| row["status"] == "open" }.keys.sort
+
+    apply AccountOpened do |opened|
+      ROWS.change(opened.account_id, opened, start: { "balance" => 0, "status" => "open", "version" => -1 }) { nil }
+    end
+
+    apply Deposited do |deposited|
+      raise "The view fails on a deposit of 13" if deposited.amount == 13
+
+      ROWS.change(deposited.account_id, deposited) { |row| row["balance"] += deposited.amount }
+    end
+
+    apply Withdrawn do |withdrawn|
+      ROWS.change(withdrawn.account_id, withdrawn) { |row| row["balance"] -= withdrawn.amount }
+    end
+
+    apply AccountClosed do |closed|
+      ROWS.change(closed.account_id, closed) { |row| row["status"] = "closed" }
+    end
+  end
+
+  class AccountActivity < Ledger::View
+    view_name :account_activity
+    reads :account
+
+    ROWS = Rows.new
+    START = { "deposits" => 0, "withdrawals" => 0, "version" => -1 }.freeze
+
+    def self.clear = ROWS.clear
+    def self.read(id) = ROWS.read(id)
+
+    apply Deposited do |deposited|
+      ROWS.change(deposited.account_id, deposited, start: START) { |row| row["deposits"] += 1 }
+    end
+
+    apply Withdrawn do |withdrawn|
+      ROWS.change(withdrawn.account_id, withdrawn, start: START) { |row| row["withdrawals"] += 1 }
+    end
+  end
+
+  # The process
+
+  class TransferProcess < Ledger::Process
+    process_name :transfer
+    reads :transfer
+    reads :account, correlation: :transfer
+
+    on TransferStarted do |started|
+      send_command Withdraw.new(account_id: started.source_id, withdrawal_id: started.transfer_id,
+                                amount: started.amount)
+    end
+
+    on Withdrawn do |withdrawn|
+      transfer = fetch(:transfer, correlation_id)
+      send_command Deposit.new(account_id: transfer.target_id, deposit_id: transfer.id, amount: withdrawn.amount)
+    end
+
+    on WithdrawalRejected do |rejected|
+      send_command FailTransfer.new(transfer_id: correlation_id, reason: rejected.reason)
+    end
+
+    on Deposited do |deposited|
+      send_command CompleteTransfer.new(transfer_id: correlation_id) if deposited.deposit_id == correlation_id
+    end
+
+    on DepositRejected do |rejected|
+      next unless rejected.deposit_id == correlation_id
+
+      transfer = fetch(:transfer, correlation_id)
+      send_command Deposit.new(account_id: transfer.source_id, deposit_id: "#{transfer.id}+refund",
+                               amount: transfer.amount)
+      send_command FailTransfer.new(transfer_id: transfer.id, reason: rejected.reason)
+    end
+  end
+
+  # The clock
+
+  class TouchClock < Ledger::Clock
+    clock_name :touch
+    every 60
+
+    def tick(_now)
+      AccountBalances.open_ids.each { |id| send_command Touch.new(account_id: id) }
+    end
+  end
+
   PRESENTER = Ledger::Presenter.new(:account, category: :account,
                                               fields: { balance: :integer, status: :string }) do |account, _at|
     { balance: account.balance, status: account.status }
   end
 
-  def self.runtime(message_store)
-    Ledger::Runtime.new(message_store: message_store, handlers: [Handler], presenters: [PRESENTER])
+  # A runtime with empty views.
+  def self.runtime(message_store, **options)
+    AccountBalances.clear
+    AccountActivity.clear
+    Ledger::Runtime.new(message_store: message_store, handlers: [Handler, TransferHandler], presenters: [PRESENTER],
+                        views: [AccountBalances, AccountActivity], processes: [TransferProcess],
+                        clocks: [TouchClock], **options)
   end
 end

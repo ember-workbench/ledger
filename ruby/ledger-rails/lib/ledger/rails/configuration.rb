@@ -8,6 +8,8 @@ module Ledger
       attr_accessor :handlers
       # The presenters, or the names of the constants that hold them.
       attr_accessor :presenters
+      # The view, process and clock classes, or their names.
+      attr_accessor :views, :processes, :clocks
       # The message store, or a proc that makes it. The default is the SQL table of the app
       # database.
       attr_accessor :store
@@ -27,6 +29,9 @@ module Ledger
       def initialize
         @handlers = []
         @presenters = []
+        @views = []
+        @processes = []
+        @clocks = []
         @store = -> { Ledger::Stores::ActiveRecord.new }
         @publisher = Ledger::Publisher::Null.new
         @current_user = ->(controller) { ::Scribe.config.current_user.call(controller) }
@@ -36,13 +41,23 @@ module Ledger
         @poll_interval = 0.1
       end
 
-      def handler_classes = Array(handlers).map { |handler| handler.is_a?(String) ? handler.constantize : handler }
+      def handler_classes = constants(handlers)
+
+      def view_classes = constants(views)
+
+      def process_classes = constants(processes)
+
+      def clock_classes = constants(clocks)
 
       def presenter_objects
         Array(presenters).map { |presenter| presenter.is_a?(String) ? presenter.constantize : presenter }
       end
 
       def message_store = store.respond_to?(:call) ? store.call : store
+
+      private
+
+      def constants(list) = Array(list).map { |item| item.is_a?(String) ? item.constantize : item }
     end
   end
 end

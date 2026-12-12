@@ -19,7 +19,7 @@ Status: 0.x, in development. The plan is [docs/plan.md](docs/plan.md).
 | `python/`                      | `ledger-core`, `ledger-django` and `ledger-fastapi` (a uv workspace). |
 | `packages/`                    | `@ledger-ts/server` and `@ledger-ts/ember` (phases 3 and 5).        |
 | `examples/`                    | The demo: a rewards points registry (phase 11).                     |
-| `docs/`                        | The plan, the HTTP answers, the SQL table and the Scribe changes.   |
+| `docs/`                        | The plan, the HTTP answers, the SQL table, views and processes, testing, and the Scribe changes. |
 
 ## The concepts
 
@@ -28,6 +28,10 @@ Status: 0.x, in development. The plan is [docs/plan.md](docs/plan.md).
 - A **projection** applies events to an entity. The **store** reads an entity from its cache, its
   last **snapshot** and the events after it.
 - A **consumer** reads a category of streams in order. It runs handlers, views and processes.
+- A **view** is a table of the app that events change, in the transaction of the events or in a
+  consumer. A **process** handles events and sends commands. A **clock** sends commands one time
+  in each interval. The **host** runs the consumers and the clocks. See
+  [docs/views-and-processes.md](docs/views-and-processes.md).
 - Each command goes through four idempotence checks: the message ID, the command position (a
   `ledger.handled` marker in the entity stream), reservation streams for business keys, and the
   expected version of each write.

@@ -25,6 +25,9 @@ end
 Ledger::Rails.configure do |config|
   config.handlers = ["Points::Handler"]
   config.presenters = ["Points::PRESENTER"]
+  config.views = ["Points::Balances"]       # Ledger::View classes
+  config.processes = []                     # Ledger::Process classes
+  config.clocks = []                        # Ledger::Clock classes
   config.publisher = Ledger::Rails::DovetailPublisher.new # without Dovetail: no topics
 end
 
@@ -33,8 +36,10 @@ mount Scribe::Rails::Engine => "/scribe"
 mount Ledger::Rails::Engine => "/ledger"
 ```
 
-Run the consumers in their own process: `bin/rails ledger:consume`. They handle the async
-commands, and finish the direct commands that a request did not finish.
+Run the host in its own process: `bin/rails ledger:consume`. Its consumers handle the async
+commands, finish the direct commands that a request did not finish, and run the async views and
+the processes. It also runs the clocks. See
+[docs/views-and-processes.md](../../docs/views-and-processes.md).
 
 ## Classes
 
@@ -91,6 +96,17 @@ end
 The engine makes a Scribe command class for each command of the handlers. Its arguments schema
 comes from the attributes. See [docs/http.md](../../docs/http.md) for the answers and the topics.
 
+## Views, processes and clocks
+
+`Ledger::View` writes a table of the app, inline (in the transaction of the events) or async (in
+the host). `Ledger::Process` sends commands when events occur. `Ledger::Clock` sends commands one
+time in each interval. See [docs/views-and-processes.md](../../docs/views-and-processes.md).
+
+## Testing
+
+`require "ledger/testing"` gives `Ledger::Testing.handle`, `.project`, `FixedClock`, `Controls`
+and `Harness`. See [docs/testing.md](../../docs/testing.md).
+
 ## Stores
 
 | Store                              | Use                                              |
@@ -109,5 +125,6 @@ runner.cases.each { |kase| runner.run(kase) if runner.supported?(kase) }
 
 | Task                         | Does                                                       |
 | ---------------------------- | ---------------------------------------------------------- |
-| `bin/rails ledger:consume`   | Runs the consumers of the command streams.                 |
+| `bin/rails ledger:consume`   | Runs the host: the consumers and the clocks.               |
+| `bin/rails "ledger:rebuild[name]"` | Clears a view and applies each event again.          |
 | `bin/rails ledger:contract`  | Writes `ledger-contract.json` for Millwork codegen. `CONTRACT=<path>` sets the file. |

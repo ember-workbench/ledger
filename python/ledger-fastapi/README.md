@@ -45,8 +45,14 @@ Django app and a Node worker can use the same table.
 On SQLite, call `immediate_transactions(engine)`. Then a write starts with `BEGIN IMMEDIATE`, two
 writers do not get the error "database is locked", and savepoints work.
 
-Run the consumers in their own process: `ledger-fastapi consume myapp.main:ledger`. They handle the
-async commands, and finish the direct commands that a request did not finish.
+Run the host in its own process: `ledger-fastapi consume myapp.main:ledger`. Its consumers handle
+the async commands, finish the direct commands that a request did not finish, and run the async
+views and the processes. It also runs the clocks.
+
+`Ledger(..., views=[...], processes=[...], clocks=[...])` adds views, processes and clocks. An
+inline view writes in the transaction of the events: use `ledger.store.bound_session` in the view
+to get the session of that transaction. See
+[docs/views-and-processes.md](../../docs/views-and-processes.md).
 
 The classes are the classes of `ledger-core`. The [ledger-django README](../ledger-django/README.md)
 has an example.
@@ -68,8 +74,9 @@ the `authorize` hook of the Dovetail server. It gives `None` for a room that is 
 
 | Command                                                   | Does                                       |
 | --------------------------------------------------------- | ------------------------------------------ |
-| `ledger-fastapi consume <module:ledger>`                  | Runs the consumers of the command streams. `--once` reads one time. `--group-member` and `--group-size` make a consumer group. |
+| `ledger-fastapi consume <module:ledger>`                  | Runs the host. `--once` reads one time. `--group-member` and `--group-size` make a consumer group. |
 | `ledger-fastapi contract <module:ledger> --output <path>` | Writes `ledger-contract.json` for `ledger-ember-types`. |
+| `ledger-fastapi rebuild <module:ledger> <view>`          | Clears the view, applies each event again and moves the consumer of the view to the end. |
 
 ## Tests
 

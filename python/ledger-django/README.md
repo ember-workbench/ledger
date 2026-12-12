@@ -126,6 +126,9 @@ topic.
 | --------------- | ----------------------------- | ------------------------------------------------------ |
 | `HANDLERS`      | `[]`                          | The handler classes, or their dotted paths.            |
 | `PRESENTERS`    | `[]`                          | The presenters, or their dotted paths.                 |
+| `VIEWS`         | `[]`                          | The view classes, or their dotted paths.               |
+| `PROCESSES`     | `[]`                          | The process classes, or their dotted paths.            |
+| `CLOCKS`        | `[]`                          | The clock classes, or their dotted paths.              |
 | `DATABASE`      | `"default"`                   | The database alias of the table.                       |
 | `STORE`         | `DjangoStore(using=DATABASE)` | A message store, or a function that makes it.          |
 | `PUBLISHER`     | none                          | Publishes the topics.                                  |
@@ -134,11 +137,19 @@ topic.
 | `MAX_ATTEMPTS`  | `3`                           | The attempts of a handler after version conflicts.     |
 | `POLL_INTERVAL` | `0.1`                         | The seconds that `ledger_consume` waits after an empty read. |
 
+## Views
+
+An inline view writes its rows in the transaction of the events, through the ORM. Use
+`select_for_update()` to read a row that you change. If the view raises, the command writes no
+events. An async view runs in `ledger_consume`. See
+[docs/views-and-processes.md](../../docs/views-and-processes.md).
+
 ## Management commands
 
 | Command                                  | Does                                                   |
 | ---------------------------------------- | ------------------------------------------------------ |
-| `ledger_consume`                         | Runs the consumers of the command streams. `--once` reads one time. `--group-member` and `--group-size` make a consumer group. |
+| `ledger_consume`                         | Runs the host: the consumers of the command streams, the async views, the processes and the clocks. `--once` reads one time. `--group-member` and `--group-size` make a consumer group. |
+| `ledger_rebuild <view>`                  | Clears the view, applies each event again and moves the consumer of the view to the end. |
 | `ledger_contract --output <path>`        | Writes `ledger-contract.json` for `ledger-ember-types`. |
 
 ## Tests

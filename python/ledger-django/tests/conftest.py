@@ -40,6 +40,6 @@ def databases() -> Iterator[list[str]]:
     for alias in ALIASES:
         _reset(alias)
         call_command("migrate", "ledger_django", database=alias, verbosity=0)
-    call_command("migrate", "scribe", database="default", verbosity=0)
+    call_command("migrate", database="default", run_syncdb=True, verbosity=0)
     yield ALIASES
     connections.close_all()

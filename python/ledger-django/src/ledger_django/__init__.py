@@ -43,6 +43,9 @@ def runtime() -> Runtime:
                 options.store(),
                 handlers=options.handlers,
                 presenters=options.presenters,
+                views=options.views,
+                processes=options.processes,
+                clocks=options.clocks,
                 publisher=AfterCommitPublisher(options.publisher, using=options.database),
                 max_attempts=options.max_attempts,
             )

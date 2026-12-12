@@ -12,7 +12,7 @@ SECRET_KEY = "ledger-tests"
 USE_TZ = True
 DEBUG = False
 ALLOWED_HOSTS = ["testserver"]
-INSTALLED_APPS = ["scribe_django", "ledger_django"]
+INSTALLED_APPS = ["scribe_django", "ledger_django", "ledger_django_testapp"]
 MIDDLEWARE = ["ledger_django_testapp.support.UserHeaderMiddleware"]
 ROOT_URLCONF = "ledger_django_testapp.urls"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
@@ -47,5 +47,6 @@ SCRIBE = {"ACTOR": "ledger_django_testapp.support.actor"}
 LEDGER = {
     "HANDLERS": ["ledger_core.conformance.points.PointsHandler"],
     "PRESENTERS": ["ledger_core.conformance.points.PRESENTER"],
+    "VIEWS": ["ledger_django_testapp.views.Balances"],
     "PUBLISHER": "ledger_django_testapp.support.PUBLISHER",
 }

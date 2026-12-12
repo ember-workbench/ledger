@@ -2,9 +2,56 @@
 
 Event sourcing on the server, in classes, for Ember apps.
 
-Status: Draft. Date: 2026-12-12. Revision 8: the changes from the build of phase 4, Python (see
-"Changes in revision 8"). Revision 7: the changes from the build of phase 3, Ember. Revision 6: the changes from the build of phase 5, Node. Revision 5: the changes from the build of phases 0 to 2. Revision 4: two command modes (201 and 202), and the rewards registry is
+Status: Draft. Date: 2026-12-12. Revision 9: the changes from the build of phases 7 to 9, views,
+processes, clocks and testing kits (see "Changes in revision 9"). Revision 8: the changes from the
+build of phase 4, Python. Revision 7: the changes from the build of phase 3, Ember. Revision 6: the changes from the build of phase 5, Node. Revision 5: the changes from the build of phases 0 to 2. Revision 4: two command modes (201 and 202), and the rewards registry is
 the example of the demo site only.
+
+## Changes in revision 9
+
+These changes come from the build of the views, the processes, the clocks and the testing kits.
+The text below has them.
+
+- **A view is a class with a name, the categories that it reads, and a mode.** Inline views write
+  in the transaction of the events. If an inline view raises, the command writes no events. A
+  runtime with an inline view needs a store with transactions. Async views run in a consumer of
+  the host, named after the view.
+- **Each row of a view keeps the position of its last event.** A view ignores an event at or
+  before that position. So a rewind or a restart of its consumer does not change a row two times.
+- **A rebuild does not wait for the consumer.** The rebuild command clears the view, applies each
+  event of its categories again, and moves the consumer of the view to the last global position.
+  On a store with transactions, it does all of this in one transaction.
+- **A process sends commands with deterministic IDs.** The ID of each command is a UUIDv5 of
+  `process/<name>/<event id>/<key>`. The key is the index of the command by default. When a
+  process gets an event again, it sends the same IDs, and the runtime replays the first results.
+  The state of a process is an entity with its own stream, for example `transfer-<id>`, that its
+  own commands change.
+- **A process reads the events of other components through the correlation filter.** Its commands
+  carry the correlation stream (by default, the stream of the event). The events that follow
+  them carry it too. A consumer of the process reads only the events with that correlation
+  category.
+- **A clock is its own class, not a process.** The intervals start at the Unix epoch. The ID of
+  each command is a UUIDv5 of `clock/<name>/<interval start>/<key>`. A late run or a second run
+  in the same interval sends the same IDs.
+- **The host runs the clocks and has `rewind(name)`.** The Rails host is a subclass of the core
+  `Ledger::Host`.
+- **`notify` on PostgreSQL moves to phase 14.** The hosts read at an interval (0.1 seconds by
+  default).
+- **The CloudEvents form has five extensions:** `ledgerposition`, `ledgerglobalposition`,
+  `ledgerschemaversion` (when it is not 1), `ledgercausationid` and `ledgercorrelation`. See
+  [views-and-processes.md](views-and-processes.md).
+- **The testing kits have five parts:** `handle`, `project`, controls, a fixed clock and a
+  harness. The harness uses the memory store and the memory publisher. See
+  [testing.md](testing.md).
+- **The property tests compare the runtime with a model of the rules**, in each language. 25
+  sequences run by default.
+- **The end-to-end set against the Rails demo and the Jig stories move to phase 11**, with the
+  demo.
+- **The runtime suite has a second file**, `conformance/runtime/processes.yaml`, with 11 cases:
+  views, rebuilds, the transfer process and the clock. The fixture has a transfer component, two
+  views, a process and a clock.
+- **Node: the writer of a transaction has `db`**, the transaction of the adapter. An inline view
+  writes its rows through it. FastAPI: an inline view writes through `store.bound_session`.
 
 ## Changes in revision 8
 
@@ -578,6 +625,7 @@ The suite tests:
 - a snapshot with an old `schema_version` is not used,
 - upcasters and the weak schema reader,
 - consumer positions after a restart,
+- inline and async views, the rebuild, a process and a clock (`processes.yaml`),
 - the contract export.
 
 A property test runs random command sequences on the fixture in each language. After each
@@ -592,12 +640,16 @@ each command writes nothing.
   `python manage.py ledger_consume`, `ledger-fastapi consume` and the `Host` class of
   `@ledger-ts/server` (`npx ledger-ts host` comes with the CLI in phase 10). The Python hosts are
   sync.
-- A view is a table of the app: ActiveRecord, Django ORM or Kysely. A view writes inline (in the
-  transaction of the events) or async (in a consumer).
-- To rebuild a view, the rebuild command clears the table and the position. The consumer runs
-  again from the start.
-- A process is a handler with its own stream. A process can run on a clock: the host sends its
-  command at an interval.
+- A view is a table of the app: ActiveRecord, Django ORM, SQLAlchemy or Kysely. A view writes
+  inline (in the transaction of the events) or async (in a consumer). Each row keeps the position
+  of its last event.
+- To rebuild a view, the rebuild command clears the table, applies each event again and moves
+  the consumer of the view to the end.
+- A process is a handler of events that sends commands. Its state is an entity with its own
+  stream. Its commands have deterministic IDs.
+- A clock sends commands one time in each interval. Its commands have deterministic IDs.
+
+See [views-and-processes.md](views-and-processes.md).
 
 ### Snapshots
 
@@ -697,7 +749,7 @@ comes on the topic.
 
 ### The expiry clock
 
-The expiry clock is a process on a clock. It runs each 5 minutes. It reads `expiring_lots` and
+The expiry clock runs each 5 minutes. It reads `expiring_lots` and
 the holds that end. It sends `points.expire` with the current time to each account that has an
 expired lot or an ended hold. The handler decides. So a late run or a double run of the clock
 changes nothing.
@@ -728,9 +780,9 @@ same files.
 17. A transfer debits one account and credits the other. If the credit fails, the process gives
     the points back to the first account.
 
-The demo also has a property test. After each event, points earned = points redeemed + expired
-
-- forfeited + reversed + balance, and the balance is not less than zero.
+The demo also has a property test. After each event, the points earned equal the sum of the
+points redeemed, expired, forfeited and reversed, and the balance. The balance is not less than
+zero.
 
 ### The demo pages
 
@@ -880,16 +932,19 @@ on PostgreSQL and MySQL when the lock is removed, for each adapter.)
 ### Phase 7: Consumers, views and processes
 
 The hosts, the command consumers, positions, consumer groups and `notify` on Postgres. Inline and
-async views, and the rebuild command. Processes, and processes on a clock.
+async views, and the rebuild command. Processes, and processes on a clock. (Done, without
+`notify`, which moves to phase 14. The runtime suite has `processes.yaml`.)
 
 ### Phase 8: Schema change
 
-`schema_version`, upcasters and the weak schema reader in each language. The CloudEvents export.
+`schema_version`, upcasters and the weak schema reader in each language. The CloudEvents export. (Done:
+`schema_version`, the upcasters and the weak schema reader came in phases 2 to 5.)
 
 ### Phase 9: Testing kits
 
 Given/when/then helpers, controls and substitutes in each language. The property tests. The
-end-to-end set against the Rails demo. Jig stories.
+end-to-end set against the Rails demo. Jig stories. (Done: the helpers, the controls, the fixed clock, the
+harness and the property tests. The end-to-end set and the Jig stories move to phase 11.)
 
 ### Phase 10: Tooling
 
@@ -901,7 +956,8 @@ that runs an intake like this one for a new component.
 ### Phase 11: The demo
 
 The rewards registry in `examples/` on Rails, Django and Node: the classes, the views, the expiry
-clock, the transfer process, the scenarios and the demo pages.
+clock, the transfer process, the scenarios and the demo pages. The end-to-end set against the Rails demo, and the
+Jig stories of the Ember components.
 
 ### Phase 12: Site and guide
 
@@ -915,7 +971,7 @@ switch. A page that maps the terms to Eventide, Axon, Marten and DDD.
 
 ### Phase 14: After 1.0
 
-The Message DB, KurrentDB and DynamoDB adapters. Laravel on Scribe's Laravel command server.
+The Message DB, KurrentDB and DynamoDB adapters. `notify` on PostgreSQL for the hosts. Laravel on Scribe's Laravel command server.
 Async Django handlers.
 
 ### Phase 15: Other Workbench tools

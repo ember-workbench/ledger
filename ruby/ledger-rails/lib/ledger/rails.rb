@@ -40,6 +40,9 @@ module Ledger
           message_store: config.message_store,
           handlers: config.handler_classes,
           presenters: config.presenter_objects,
+          views: config.view_classes,
+          processes: config.process_classes,
+          clocks: config.clock_classes,
           publisher: AfterCommitPublisher.new(config.publisher),
           max_attempts: config.max_attempts
         )

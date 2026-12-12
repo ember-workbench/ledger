@@ -5,20 +5,24 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable, Iterable
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, cast
 
 from . import stream_name as streams
 from .cache import Cache
 from .casing import camelize
+from .clock import Clock
+from .consumer import Consumer
 from .errors import ConfigurationError, DuplicateMessageIdError, ExpectedVersionError, UnknownMessageTypeError
 from .handler import Handler
 from .message import Command, follow_metadata
-from .message_data import MessageData
-from .message_store import MessageStore
+from .message_data import MessageData, json_copy
+from .message_store import MessageStore, Transactional, capabilities
 from .presenter import Presenter
+from .process import Process
 from .publisher import NullPublisher, Publisher, command_topic, entity_topic
 from .result import Result
 from .store import SNAPSHOT_TYPE, EntityStore
+from .view import View
 
 HANDLED_TYPE = "ledger.handled"
 RESERVED_TYPE = "ledger.reserved"
@@ -50,6 +54,9 @@ class Runtime:
         message_store: MessageStore,
         handlers: Iterable[type[Handler]],
         presenters: Iterable[Presenter] = (),
+        views: Iterable[type[View]] = (),
+        processes: Iterable[type[Process]] = (),
+        clocks: Iterable[type[Clock]] = (),
         publisher: Publisher | None = None,
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
         max_attempts: int = 3,
@@ -59,6 +66,9 @@ class Runtime:
         self.message_store = message_store
         self.handlers = list(handlers)
         self.presenters = {presenter.name: presenter for presenter in presenters}
+        self.views = list(views)
+        self.processes = list(processes)
+        self.clocks = list(clocks)
         self.publisher: Publisher = publisher or NullPublisher()
         self.clock = clock
         self.max_attempts = max_attempts
@@ -71,6 +81,8 @@ class Runtime:
         for handler_class in self.handlers:
             for type_name, (command_class, _name) in handler_class.handlers.items():
                 self._commands[type_name] = (handler_class, command_class)
+        if any(view.is_inline() for view in self.views) and "transaction" not in capabilities(message_store):
+            raise ConfigurationError("Inline views need a message store with transactions")
 
     @property
     def command_classes(self) -> list[type[Command]]:
@@ -168,6 +180,73 @@ class Runtime:
         entity, _version, _info = self.store_for(presenter.category).fetch(entity_id)
         return presenter(entity, self.clock())
 
+    def apply_view(self, view_class: type[View], message_data: MessageData) -> str:
+        """Applies one message to a view. Gives applied, or ignored when the view has no method
+        for its type."""
+        return "applied" if view_class(self)(message_data) else "ignored"
+
+    def run_process(self, process_class: type[Process], message_data: MessageData) -> str:
+        """Gives one message to a process. Gives processed, or ignored when the process has no
+        method for its type."""
+        return "processed" if process_class(self)(message_data) else "ignored"
+
+    def tick(self, clock: type[Clock] | str, now: datetime | None = None) -> dict[str, int]:
+        """Runs a clock for the interval that has the time `now`. Gives sent and replayed."""
+        clock_class = self.clock_named(clock) if isinstance(clock, str) else clock
+        instance = clock_class(self, clock_class.slot(now or self.clock()))
+        instance.tick(instance.now)
+        return {"sent": len(instance.results), "replayed": sum(1 for result in instance.results if result.replayed)}
+
+    def rebuild_view(self, name: str) -> int:
+        """Clears a view and applies each event of its categories again, in order. For an async
+        view, the position of its consumer moves to the last message, so the host goes on from
+        there. Gives the count of the events that a method took.
+
+        The rebuild runs in one transaction when the message store has transactions. Run it when
+        no command is handled: events that a transaction commits during the rebuild can be
+        missing from the view."""
+        view_class = self.view_named(name)
+        if "transaction" in capabilities(self.message_store):
+            with cast(Transactional, self.message_store).transaction():
+                return self._rebuild(view_class)
+        return self._rebuild(view_class)
+
+    def _rebuild(self, view_class: type[View]) -> int:
+        view_class.clear()
+        applied = 0
+        for category in view_class.reads:
+            last = 0
+            position = 1
+            while True:
+                batch = self.message_store.read_category(category, position=position, batch_size=1000)
+                for message in batch:
+                    if self.apply_view(view_class, message) == "applied":
+                        applied += 1
+                if batch:
+                    last = batch[-1].global_position or 0
+                if len(batch) < 1000:
+                    break
+                position = last + 1
+            if not view_class.is_inline():
+                Consumer(self.message_store, category, name=view_class.name()).seek(last)
+        return applied
+
+    def view_named(self, name: str) -> type[View]:
+        return cast(type[View], self._find_named(self.views, name, "view"))
+
+    def process_named(self, name: str) -> type[Process]:
+        return cast(type[Process], self._find_named(self.processes, name, "process"))
+
+    def clock_named(self, name: str) -> type[Clock]:
+        return cast(type[Clock], self._find_named(self.clocks, name, "clock"))
+
+    @staticmethod
+    def _find_named(items: list[Any], name: str, kind: str) -> Any:
+        found = next((item for item in items if item.name() == str(name)), None)
+        if found is None:
+            raise ConfigurationError(f"No {kind} is named {name}")
+        return found
+
     def _command_entry(self, type_name: str) -> tuple[type[Handler], type[Command]]:
         entry = self._commands.get(type_name)
         if entry is None:
@@ -220,10 +299,41 @@ class Runtime:
 
         if self.before_entity_write:
             self.before_entity_write(entity_stream)
-        new_version = self.message_store.write(
-            [*messages, handled], entity_stream, expected_version=-1 if version is None else version
-        )
+        new_version = self._write_events([*messages, handled], entity_stream, version, store.category)
         self._publish(command.id or "", entity_stream, new_version)
+
+    def _write_events(self, messages: list[MessageData], entity_stream: str, version: int | None, category: str) -> int:
+        """Writes the events of a command. The inline views of the category apply them in the
+        same transaction: when a view fails, no event is written."""
+        expected = -1 if version is None else version
+        inline = [view for view in self.views if view.is_inline() and category in view.reads]
+        if not inline:
+            return self.message_store.write(messages, entity_stream, expected_version=expected)
+        with cast(Transactional, self.message_store).transaction():
+            new_version = self.message_store.write(messages, entity_stream, expected_version=expected)
+            stored = self._stored_form(messages, entity_stream, version)
+            for view_class in inline:
+                for message in stored:
+                    self.apply_view(view_class, message)
+            return new_version
+
+    def _stored_form(self, messages: list[MessageData], entity_stream: str, version: int | None) -> list[MessageData]:
+        """The messages as a read gives them, before the commit. They have no global
+        position."""
+        time = self.clock()
+        start = 0 if version is None else version + 1
+        return [
+            MessageData(
+                id=message.id,
+                type=message.type,
+                data=json_copy(message.data),
+                metadata=json_copy(message.metadata),
+                stream_name=entity_stream,
+                position=start + index,
+                time=time,
+            )
+            for index, message in enumerate(messages)
+        ]
 
     def _reserve(
         self, command: Command, command_class: type[Command], handler_class: type[Handler], entity: Any

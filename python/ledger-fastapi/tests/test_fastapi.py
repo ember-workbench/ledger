@@ -16,10 +16,10 @@ from ledger_fastapi_testsupport import engine_for
 from scribe_fastapi import Registry, Scribe
 from scribe_fastapi.models import Base as ScribeBase
 from scribe_fastapi.models import CommandRun
-from sqlalchemy import delete
-from sqlalchemy.orm import sessionmaker
+from sqlalchemy import BigInteger, Integer, String, delete, select, update
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
 
-from ledger_core import MemoryPublisher
+from ledger_core import MemoryPublisher, View, apply
 from ledger_core.conformance import points, root
 from ledger_fastapi import Ledger, SqlAlchemyStore
 from ledger_fastapi.cli import main
@@ -30,6 +30,61 @@ ScribeBase.metadata.create_all(ENGINE)
 PUBLISHER = MemoryPublisher()
 
 
+class Base(DeclarativeBase):
+    pass
+
+
+class PointsBalance(Base):
+    """A table of the app for an inline view."""
+
+    __tablename__ = "points_balances"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    account_id: Mapped[str] = mapped_column(String(100), unique=True)
+    balance: Mapped[int] = mapped_column(Integer)
+    version: Mapped[int] = mapped_column(BigInteger)
+
+
+Base.metadata.create_all(ENGINE)
+
+
+class Balances(View):
+    """An inline view. It writes in the session of the events: the bound session of the store."""
+
+    view_name = "points_balances"
+    reads = ("points",)
+    mode = "inline"
+
+    @classmethod
+    def clear(cls) -> None:
+        cls.session().execute(delete(PointsBalance))
+
+    @staticmethod
+    def session() -> Session:
+        session = ledger.store.bound_session  # type: ignore[attr-defined]
+        assert session is not None, "a view writes in a transaction of the store"
+        return session  # type: ignore[no-any-return]
+
+    def _change(self, event: points.Credited | points.Debited, points_change: int) -> None:
+        row = self.session().scalars(select(PointsBalance).where(PointsBalance.account_id == event.account_id)).one()
+        if row.version < (event.position or 0):
+            row.balance += points_change
+            row.version = event.position or 0
+            self.session().flush()
+
+    @apply(points.Opened)
+    def opened(self, opened: points.Opened) -> None:
+        self.session().add(PointsBalance(account_id=opened.account_id, balance=0, version=0))
+        self.session().flush()
+
+    @apply(points.Credited)
+    def credited(self, credited: points.Credited) -> None:
+        self._change(credited, credited.points)
+
+    @apply(points.Debited)
+    def debited(self, debited: points.Debited) -> None:
+        self._change(debited, -debited.points)
+
+
 def current_user(x_user: str | None = Header(default=None)) -> str | None:
     return x_user or None
 
@@ -38,6 +93,7 @@ ledger = Ledger(
     session_factory=SESSIONS,
     handlers=[points.PointsHandler],
     presenters=[points.PRESENTER],
+    views=[Balances],
     get_user=current_user,
     publisher=PUBLISHER,
 )
@@ -55,6 +111,7 @@ def clean() -> None:
     ledger.store.clear()  # type: ignore[attr-defined]  # The runtime cache stays: the store finds stale entries.
     with SESSIONS() as session:
         session.execute(delete(CommandRun))
+        session.execute(delete(PointsBalance))
         session.commit()
     PUBLISHER.publications.clear()
 
@@ -139,6 +196,7 @@ def test_the_same_client_id_replays_the_first_answer(client: TestClient) -> None
     # With no Scribe run (a crash after the write), Ledger's check 1 gives the first result.
     with SESSIONS() as session:
         session.execute(delete(CommandRun))
+        session.execute(delete(PointsBalance))
         session.commit()
     third = run_command(client, "points.open", {"accountId": "a1", "owner": "alice"}, client_id=client_id)
     assert third.status == 201
@@ -296,3 +354,34 @@ def test_a_savepoint_rollback_keeps_the_topics_of_the_session() -> None:
         assert replay.replayed is True
         session.commit()
     assert [topic for topic, _payload in PUBLISHER.publications] == [f"ledger.command.{client_id}", "ledger.entity.points-a4"]
+
+
+def balance_row(account_id: str) -> tuple[int, int] | None:
+    with SESSIONS() as session:
+        row = session.scalars(select(PointsBalance).where(PointsBalance.account_id == account_id)).one_or_none()
+        return (row.balance, row.version) if row else None
+
+
+def test_an_inline_view_writes_in_the_transaction_of_the_events(client: TestClient) -> None:
+    open_account(client, "a5")
+    run_command(client, "points.credit", {"creditId": "r5", "points": 30}, {"points_account": "a5"})
+    assert balance_row("a5") == (30, 2)
+
+    store = ledger.store
+    assert isinstance(store, SqlAlchemyStore)
+    with SESSIONS() as session, store.bind(session):
+        ledger.runtime.send_command("points.open", data={"accountId": "a6", "owner": "alice"})
+        assert session.scalars(select(PointsBalance).where(PointsBalance.account_id == "a6")).one_or_none() is not None
+        session.rollback()
+    assert balance_row("a6") is None
+
+
+def test_the_command_line_rebuilds_a_view(client: TestClient, capsys: pytest.CaptureFixture[str]) -> None:
+    open_account(client, "a7")
+    run_command(client, "points.credit", {"creditId": "r7", "points": 12}, {"points_account": "a7"})
+    with SESSIONS() as session:
+        session.execute(update(PointsBalance).values(balance=999))
+        session.commit()
+    assert main(["rebuild", "test_fastapi:ledger", "points_balances"]) == 0
+    assert "2 events applied to points_balances" in capsys.readouterr().out
+    assert balance_row("a7") == (12, 2)

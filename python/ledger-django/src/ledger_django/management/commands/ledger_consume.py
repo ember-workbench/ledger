@@ -1,4 +1,4 @@
-"""Runs the consumers of the command streams until the process stops."""
+"""Runs the consumers (commands, async views, processes) and the clocks until the process stops."""
 
 from __future__ import annotations
 
@@ -24,13 +24,13 @@ def _fresh_connections(read: Callable[[], Counter[str]]) -> Counter[str]:
 
 
 class Command(BaseCommand):
-    help = "Runs the consumers of the command streams until the process stops."
+    help = "Runs the consumers (commands, async views, processes) and the clocks until the process stops."
 
     def add_arguments(self, parser: CommandParser) -> None:
         parser.add_argument("--name", default="host", help="The name of the consumer positions.")
         parser.add_argument("--group-member", type=int, help="The member of a consumer group, from 0.")
         parser.add_argument("--group-size", type=int, help="The size of a consumer group.")
-        parser.add_argument("--once", action="store_true", help="Read each category one time, then stop.")
+        parser.add_argument("--once", action="store_true", help="Read each consumer one time, run the clocks, then stop.")
 
     def handle(self, *args: Any, **options: Any) -> None:
         host = Host(
@@ -42,7 +42,7 @@ class Command(BaseCommand):
         )
         if options["once"]:
             counts = _fresh_connections(host.run_once)
-            self.stdout.write(", ".join(f"{key}: {value}" for key, value in sorted(counts.items())) or "No commands")
+            self.stdout.write(", ".join(f"{key}: {value}" for key, value in sorted(counts.items())) or "No messages")
             return
         for number in (signal.SIGINT, signal.SIGTERM):
             signal.signal(number, lambda *_: host.stop())

@@ -4,6 +4,9 @@
 LEDGER = {
     "HANDLERS": ["points.ledger.AccountHandler"],   # the handler classes
     "PRESENTERS": ["points.ledger.ACCOUNT"],         # the presenters
+    "VIEWS": ["points.views.Balances"],              # the view classes
+    "PROCESSES": [],                                # the process classes
+    "CLOCKS": [],                                   # the clock classes
     "DATABASE": "default",                          # the database alias of the SQL table
     "STORE": None,             # a message store, or a function that makes it. Default: DjangoStore
     "PUBLISHER": None,         # publishes the topics, after the commit. Default: none
@@ -27,7 +30,7 @@ from django.conf import settings
 from django.http import HttpRequest
 from django.utils.module_loading import import_string
 
-from ledger_core import Handler, MessageStore, NullPublisher, Presenter, Publisher
+from ledger_core import Clock, Handler, MessageStore, NullPublisher, Presenter, Process, Publisher, View
 
 
 def _load(value: Any) -> Any:
@@ -53,6 +56,9 @@ def default_user_id(user: Any) -> str | None:
 class Settings:
     handlers: list[type[Handler]]
     presenters: list[Presenter]
+    views: list[type[View]]
+    processes: list[type[Process]]
+    clocks: list[type[Clock]]
     database: str
     store: Callable[[], MessageStore]
     publisher: Publisher
@@ -82,6 +88,9 @@ def ledger_settings() -> Settings:
     return Settings(
         handlers=[_load(handler) for handler in options.get("HANDLERS", [])],
         presenters=[_load(presenter) for presenter in options.get("PRESENTERS", [])],
+        views=[_load(view) for view in options.get("VIEWS", [])],
+        processes=[_load(process) for process in options.get("PROCESSES", [])],
+        clocks=[_load(clock) for clock in options.get("CLOCKS", [])],
         database=database,
         store=store,
         publisher=_load(options.get("PUBLISHER")) or NullPublisher(),

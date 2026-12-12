@@ -20,15 +20,20 @@ module Ledger
     RESERVED_TYPE = "ledger.reserved"
     INTERNAL_TYPES = [HANDLED_TYPE, RESERVED_TYPE, Store::SNAPSHOT_TYPE].freeze
 
-    attr_reader :message_store, :publisher, :clock, :max_attempts, :cache, :handlers, :presenters
+    attr_reader :message_store, :publisher, :clock, :max_attempts, :cache, :handlers, :presenters, :views,
+                :processes, :clocks
 
     # A test hook: it gets the stream name before each write of the events of a command.
     attr_accessor :before_entity_write
 
-    def initialize(message_store:, handlers:, presenters: [], publisher: Publisher::Null.new,
-                   clock: -> { Time.now.utc }, max_attempts: 3, cache: Cache.new, snapshots: true)
+    def initialize(message_store:, handlers:, presenters: [], views: [], processes: [], clocks: [],
+                   publisher: Publisher::Null.new, clock: -> { Time.now.utc }, max_attempts: 3, cache: Cache.new,
+                   snapshots: true)
       @message_store = message_store
       @handlers = handlers
+      @views = views
+      @processes = processes
+      @clocks = clocks
       @presenters = presenters.to_h { |presenter| [presenter.name, presenter] }
       @publisher = publisher
       @clock = clock
@@ -42,6 +47,7 @@ module Ledger
           @commands[type] = [handler_class, command_class]
         end
       end
+      check_inline_views
     end
 
     def command_classes = @commands.values.map(&:last)
@@ -122,7 +128,79 @@ module Ledger
       presenter.call(entity, clock.call)
     end
 
+    # Applies one message to a view. Gives :applied, or :ignored when the view has no `apply`
+    # block for its type.
+    def apply_view(view_class, message_data)
+      view_class.new(self).call(message_data) ? :applied : :ignored
+    end
+
+    # Gives one message to a process. Gives :processed, or :ignored when the process has no `on`
+    # block for its type.
+    def run_process(process_class, message_data)
+      process_class.new(self).call(message_data) ? :processed : :ignored
+    end
+
+    # Runs a clock for the interval that has the time `now`. Gives { sent:, replayed: }.
+    def tick(clock_or_name, now = clock.call)
+      clock_class = clock_or_name.is_a?(Class) ? clock_or_name : clock_named(clock_or_name)
+      instance = clock_class.new(self, clock_class.slot(now))
+      instance.tick(instance.now)
+      { sent: instance.results.size, replayed: instance.results.count(&:replayed) }
+    end
+
+    # Clears a view and applies each event of its categories again, in order. For an async view,
+    # the position of its consumer moves to the last message, so the host goes on from there.
+    # Gives the count of the events that an `apply` block took.
+    #
+    # The rebuild runs in one transaction when the message store has transactions. Run it when no
+    # command is handled: events that a transaction commits during the rebuild can be missing
+    # from the view.
+    def rebuild_view(name)
+      view_class = view_named(name)
+      return message_store.transaction { rebuild(view_class) } if message_store.respond_to?(:transaction)
+
+      rebuild(view_class)
+    end
+
+    def view_named(name) = find_named(views, :view_name, name)
+
+    def process_named(name) = find_named(processes, :process_name, name)
+
+    def clock_named(name) = find_named(clocks, :clock_name, name)
+
     private
+
+    def rebuild(view_class)
+      view_class.clear
+      view_class.reads.sum do |category|
+        consumer = Consumer.new(message_store: message_store, category: category, name: view_class.view_name)
+        applied = 0
+        last = 0
+        position = 1
+        loop do
+          batch = message_store.read_category(category, position: position, batch_size: 1000)
+          batch.each { |message| applied += 1 if apply_view(view_class, message) == :applied }
+          last = batch.last.global_position unless batch.empty?
+          break if batch.size < 1000
+
+          position = last + 1
+        end
+        consumer.seek(last) unless view_class.inline?
+        applied
+      end
+    end
+
+    def find_named(list, attribute, name)
+      list.find { |item| item.public_send(attribute) == name.to_s } ||
+        raise(ConfigurationError, "No #{attribute.to_s.delete_suffix('_name')} is named #{name}")
+    end
+
+    def check_inline_views
+      return if views.none?(&:inline?)
+      return if message_store.respond_to?(:transaction)
+
+      raise ConfigurationError, "Inline views need a message store with transactions"
+    end
 
     def command_entry(type)
       @commands.fetch(type) { raise UnknownMessageType, "No handler handles the command #{type}" }
@@ -176,9 +254,35 @@ module Ledger
       )
 
       before_entity_write&.call(entity_stream)
-      new_version = message_store.write(messages + [handled], entity_stream,
-                                        expected_version: version.nil? ? -1 : version)
+      written = messages + [handled]
+      new_version = write_events(written, entity_stream, version, store.category)
       publish(command.id, entity_stream, new_version)
+    end
+
+    # Writes the events of a command. The inline views of the category apply them in the same
+    # transaction: when a view fails, no event is written.
+    def write_events(messages, entity_stream, version, category)
+      inline = views.select { |view_class| view_class.inline? && view_class.reads?(category) }
+      write = -> { message_store.write(messages, entity_stream, expected_version: version.nil? ? -1 : version) }
+      return write.call if inline.empty?
+
+      message_store.transaction do
+        new_version = write.call
+        stored = stored_form(messages, entity_stream, version)
+        inline.each { |view_class| stored.each { |message| apply_view(view_class, message) } }
+        new_version
+      end
+    end
+
+    # The messages as a read gives them, before the commit. They have no global position.
+    def stored_form(messages, entity_stream, version)
+      time = clock.call
+      start = version.nil? ? 0 : version + 1
+      messages.each_with_index.map do |message, index|
+        MessageData.new(id: message.id, type: message.type, stream_name: entity_stream, position: start + index,
+                        data: JSON.parse(JSON.generate(message.data)),
+                        metadata: JSON.parse(JSON.generate(message.metadata)), time: time)
+      end
     end
 
     # Check 3. Gives the rejection when another command holds the business key, or nil.

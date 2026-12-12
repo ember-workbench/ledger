@@ -15,6 +15,7 @@ import secrets
 import threading
 import time as clock
 import uuid
+from collections import Counter
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -23,9 +24,11 @@ from typing import Any
 import yaml
 
 from .. import stream_name as streams
+from ..cloud_events import to_cloud_event
 from ..consumer import Consumer
 from ..contract import contract
 from ..errors import ConfigurationError, DuplicateMessageIdError, ExpectedVersionError
+from ..host import Host
 from ..message_data import MessageData
 from ..message_store import MessageStore, capabilities
 from ..projection import Projection
@@ -309,6 +312,7 @@ class RuntimeRunner:
         self.runtime_factory = runtime
         self.projection = projection
         self.runtime: Runtime | None = None
+        self.host: Host
 
     @staticmethod
     def cases() -> list[dict[str, Any]]:
@@ -317,6 +321,7 @@ class RuntimeRunner:
     def run(self, case: dict[str, Any]) -> None:
         self.store.clear()  # type: ignore[attr-defined]
         self.runtime = self.runtime_factory(self.store)
+        self.host = Host(self.runtime)
         variables: dict[tuple[str, str], str] = {}
         for number, raw in enumerate(case["steps"], start=1):
             self._run_step(raw, variables, f"step {number}")
@@ -353,7 +358,7 @@ class RuntimeRunner:
         if operation == "result":
             return self._result_hash(runtime.result(args["id"]))
         if operation == "entity":
-            entity, version, info = self._new_store().fetch(
+            entity, version, info = self._new_store(args.get("category")).fetch(
                 args["id"], use_cache=False, schema_version=args.get("schema_version")
             )
             return {**entity.to_data(), "version": version, "snapshot_used": info.snapshot_used}
@@ -389,7 +394,33 @@ class RuntimeRunner:
                 "events": sorted(event["type"] for event in built["events"]),
                 "presenters": sorted(presenter["name"] for presenter in built["presenters"]),
             }
+        if operation == "run_host":
+            return self._run_host()
+        if operation == "rewind":
+            self.host.rewind(args["name"])
+            return None
+        if operation == "view":
+            reader: Any = runtime.view_named(args["name"])
+            return reader.read(args["id"])
+        if operation == "rebuild_view":
+            return {"applied": runtime.rebuild_view(args["name"])}
+        if operation == "clock":
+            at = datetime.fromisoformat(str(args["at"]).replace("Z", "+00:00"))
+            return runtime.tick(args["name"], at)
+        if operation == "cloud_event":
+            batch = self.store.read_stream(args["stream"], position=args["position"], batch_size=1)
+            return to_cloud_event(batch[0], source=args["source"]) if batch else None
         raise Failure(f"The runtime suite has no operation {operation}")
+
+    def _run_host(self) -> dict[str, int]:
+        """Runs the consumers until a run reads no message."""
+        totals: Counter[str] = Counter()
+        for _round in range(50):
+            counts = self.host.consume()
+            if sum(counts.values()) == 0:
+                break
+            totals.update(counts)
+        return {key: totals[key] for key in ("handled", "skipped", "applied", "processed", "ignored", "unfinished")}
 
     def _send(self, args: dict[str, Any]) -> dict[str, Any]:
         runtime = self.runtime
@@ -406,6 +437,10 @@ class RuntimeRunner:
         try:
             result = runtime.send_command(args["type"], data=args.get("data") or {}, id=args.get("id"), mode=args.get("mode"))
             return self._result_hash(result)
+        except Failure:
+            raise
+        except Exception as error:  # noqa: BLE001 - the suite checks that a send can fail
+            return {"status": "error", "error": str(error)}
         finally:
             runtime.before_entity_write = None
 
@@ -419,5 +454,8 @@ class RuntimeRunner:
             "attempts": result.attempts,
         }
 
-    def _new_store(self) -> EntityStore:
-        return EntityStore(self.store, self.projection, "account")
+    def _new_store(self, category: str | None = None) -> EntityStore:
+        if category is None:
+            return EntityStore(self.store, self.projection, "account")
+        assert self.runtime is not None
+        return EntityStore(self.store, self.runtime.store_for(category).projection, category)

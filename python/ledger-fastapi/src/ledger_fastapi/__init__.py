@@ -32,15 +32,18 @@ from scribe_fastapi import Registry, RunContext, Scribe, ScribeError, current_co
 from sqlalchemy.orm import Session
 
 from ledger_core import (
+    Clock,
     Command,
     Handler,
     Host,
     MessageStore,
     NullPublisher,
     Presenter,
+    Process,
     Publisher,
     Result,
     Runtime,
+    View,
     camelize,
     command_topic,
     contract,
@@ -88,6 +91,9 @@ class Ledger:
         handlers: Iterable[type[Handler]],
         get_user: Callable[..., Any],
         presenters: Iterable[Presenter] = (),
+        views: Iterable[type[View]] = (),
+        processes: Iterable[type[Process]] = (),
+        clocks: Iterable[type[Clock]] = (),
         user_id: Callable[[Any], str | None] = default_user_id,
         publisher: Publisher | None = None,
         store: MessageStore | None = None,
@@ -99,6 +105,9 @@ class Ledger:
             self.store,
             handlers=handlers,
             presenters=presenters,
+            views=views,
+            processes=processes,
+            clocks=clocks,
             publisher=AfterCommitPublisher(self.store, publisher or NullPublisher()),
             max_attempts=max_attempts,
         )
@@ -265,8 +274,14 @@ class Ledger:
     # --- Processes -----------------------------------------------------------------------------
 
     def host(self, name: str = "host", group_member: int | None = None, group_size: int | None = None) -> Host:
-        """The consumers of the command streams. Run them in their own process."""
+        """The consumers (commands, async views, processes) and the clocks. Run them in their own
+        process."""
         return Host(self.runtime, name=name, group_member=group_member, group_size=group_size)
+
+    def rebuild_view(self, name: str) -> int:
+        """Clears a view and applies each event again, in one transaction. Gives the count of the
+        events applied."""
+        return self.runtime.rebuild_view(name)
 
     def contract(self) -> dict[str, Any]:
         return contract(self.runtime, f"ledger-fastapi {__version__}")

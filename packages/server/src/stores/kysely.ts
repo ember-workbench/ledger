@@ -45,7 +45,11 @@ export class KyselyStore implements MessageStore {
 
   async transaction<T>(fn: (writer: MessageWriter) => Promise<T>): Promise<T> {
     return this.db.transaction().execute((trx) =>
-      fn({ write: (messages, streamName, options = {}) => this.#write(trx, messages, streamName, options.expectedVersion) }),
+      fn({
+        db: trx,
+        write: (messages, streamName, options = {}) => this.#write(trx, messages, streamName, options.expectedVersion),
+        readCategory: (category, options = {}) => this.#readCategory(trx, category, options),
+      }),
     )
   }
 
@@ -60,7 +64,11 @@ export class KyselyStore implements MessageStore {
   }
 
   async readCategory(category: string, options: ReadCategoryOptions = {}) {
-    let query = this.#select()
+    return this.#readCategory(this.db, category, options)
+  }
+
+  async #readCategory(db: Kysely<any>, category: string, options: ReadCategoryOptions) {
+    let query = this.#select(db)
       .where('category', '=', category)
       .where('global_position', '>=', options.position ?? 1)
     if (options.correlation != null) query = query.where('correlation', '=', options.correlation)
@@ -98,9 +106,9 @@ export class KyselyStore implements MessageStore {
     await this.db.deleteFrom(this.table).execute()
   }
 
-  #select() {
+  #select(db: Kysely<any> = this.db) {
     const time = this.dialect === 'sqlite' ? sql<string>`time` : this.dialect === 'mysql' ? sql<string>`CAST(time AS CHAR)` : sql<string>`CAST(time AS TEXT)`
-    return this.db.selectFrom(this.table).select([...COLUMNS, time.as('time_text')])
+    return db.selectFrom(this.table).select([...COLUMNS, time.as('time_text')])
   }
 
   #row(row: Record<string, any>): MessageData {

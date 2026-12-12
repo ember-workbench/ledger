@@ -35,6 +35,7 @@ export class MemoryStore implements MessageStore {
         staged.push(write)
         return position
       },
+      readCategory: (category, options) => this.readCategory(category, options),
     }
     const result = await fn(writer)
     this.#commit(staged)

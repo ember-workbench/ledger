@@ -3,6 +3,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parse } from 'yaml'
+import { toCloudEvent } from '../cloud-events.js'
 import { contract } from '../contract.js'
 import { Consumer } from '../consumer.js'
 import { DuplicateMessageIdError, ExpectedVersionError } from '../errors.js'
@@ -11,6 +12,7 @@ import type { MessageStore } from '../message-store.js'
 import type { Projection } from '../projection.js'
 import type { Result } from '../result.js'
 import type { Runtime } from '../runtime.js'
+import { Host } from '../host.js'
 import { EntityStore } from '../store.js'
 import { groupHash } from '../stream-name.js'
 
@@ -260,13 +262,20 @@ export class StoreRunner {
 }
 
 /** Runs the runtime suite on the account fixture. Each case starts with an empty store. */
+export interface RuntimeRunnerOptions {
+  /** Reads the row of an account in a view of the fixture: the row with `exists: true`, or `{ exists: false }`. */
+  readView?: (name: string, id: string) => Record<string, unknown>
+}
+
 export class RuntimeRunner {
   #runtime!: Runtime
+  #host!: Host
 
   constructor(
     readonly store: MessageStore,
     readonly buildRuntime: (store: MessageStore) => Runtime,
     readonly projection: Projection<any>,
+    readonly options: RuntimeRunnerOptions = {},
   ) {}
 
   cases(): Case[] {
@@ -277,6 +286,7 @@ export class RuntimeRunner {
     if (!this.store.clear) throw new ConformanceFailure('The store needs clear() for the runtime suite')
     await this.store.clear()
     this.#runtime = this.buildRuntime(this.store)
+    this.#host = new Host(this.#runtime)
     const vars = new Map<string, string>()
     for (const [index, raw] of kase.steps.entries()) await this.runStep(raw, vars, `step ${index + 1}`)
   }
@@ -317,8 +327,9 @@ export class RuntimeRunner {
       case 'result':
         return resultHash(await runtime.result(args['id']))
       case 'entity': {
-        const fetched = await this.entityStore().fetch(args['id'], { useCache: false, schemaVersion: args['schema_version'] })
-        return { ...this.projection.entity.shape.dump(fetched.entity), version: fetched.version, snapshot_used: fetched.snapshotUsed }
+        const store = this.entityStore(args['category'])
+        const fetched = await store.fetch(args['id'], { useCache: false, schemaVersion: args['schema_version'] })
+        return { ...store.projection.entity.shape.dump(fetched.entity), version: fetched.version, snapshot_used: fetched.snapshotUsed }
       }
       case 'present':
         return runtime.present(args['name'], args['id'])
@@ -357,13 +368,42 @@ export class RuntimeRunner {
           presenters: exported.presenters.map((item) => item.name).sort(),
         }
       }
+      case 'run_host':
+        return this.runHost()
+      case 'rewind':
+        await this.#host.rewind(args['name'])
+        return null
+      case 'view':
+        if (!this.options.readView) throw new ConformanceFailure('The runner needs readView for the view operation')
+        runtime.viewNamed(args['name'])
+        return this.options.readView(args['name'], args['id'])
+      case 'rebuild_view':
+        return { applied: await runtime.rebuildView(args['name']) }
+      case 'clock':
+        return runtime.tick(args['name'], new Date(args['at']))
+      case 'cloud_event': {
+        const [message] = await this.store.readStream(args['stream'], { position: args['position'], batchSize: 1 })
+        return message ? toCloudEvent(message, { source: args['source'] }) : null
+      }
       default:
         throw new ConformanceFailure(`The runtime suite has no operation ${operation}`)
     }
   }
 
-  private entityStore() {
-    return new EntityStore(this.store, this.projection, 'account')
+  /** Runs the consumers until a run reads no message. */
+  private async runHost() {
+    const totals: Record<string, number> = {}
+    for (let round = 0; round < 50; round += 1) {
+      const counts = await this.#host.consume()
+      if (Object.values(counts).reduce((sum, value) => sum + value, 0) === 0) break
+      for (const [key, value] of Object.entries(counts)) totals[key] = (totals[key] ?? 0) + value
+    }
+    return Object.fromEntries(['handled', 'skipped', 'applied', 'processed', 'ignored', 'unfinished'].map((key) => [key, totals[key] ?? 0]))
+  }
+
+  private entityStore(category?: string): EntityStore<any> {
+    if (!category) return new EntityStore(this.store, this.projection, 'account')
+    return new EntityStore(this.store, this.#runtime.storeFor(category).projection, category)
   }
 
   private async send(args: Record<string, any>) {
@@ -378,6 +418,9 @@ export class RuntimeRunner {
     }
     try {
       return resultHash(await runtime.sendCommand(args['type'], { data: args['data'] ?? {}, id: args['id'], mode: args['mode'] }))
+    } catch (error) {
+      if (error instanceof ConformanceFailure) throw error
+      return { status: 'error', error: (error as Error).message }
     } finally {
       runtime.beforeEntityWrite = null
     }

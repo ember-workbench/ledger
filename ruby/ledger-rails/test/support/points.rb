@@ -118,6 +118,33 @@ module Points
     end
   end
 
+  # An inline view in a table of the app. It writes in the transaction of the events.
+  class BalanceRow < ActiveRecord::Base
+    self.table_name = "points_balances"
+  end
+
+  class Balances < Ledger::View
+    view_name :points_balances
+    reads :points
+    mode :inline
+
+    def self.clear = BalanceRow.delete_all
+
+    def self.change(event)
+      row = BalanceRow.find_by!(account_id: event.account_id)
+      return if row.version >= event.position
+
+      row.update!(balance: yield(row.balance), version: event.position)
+    end
+
+    apply Opened do |opened|
+      BalanceRow.find_or_create_by!(account_id: opened.account_id) { |row| row.assign_attributes(balance: 0, version: 0) }
+    end
+
+    apply(Credited) { |credited| Balances.change(credited) { |balance| balance + credited.points } }
+    apply(Debited) { |debited| Balances.change(debited) { |balance| balance - debited.points } }
+  end
+
   PRESENTER = Ledger::Presenter.new(:points_account, category: :points,
                                                      fields: { balance: :integer, status: :string },
                                                      allowed: ->(user, _id) { user == "alice" }) do |account, _at|

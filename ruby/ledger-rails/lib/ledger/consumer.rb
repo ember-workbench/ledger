@@ -9,14 +9,15 @@ module Ledger
   #   consumer.run_once { |message| runtime.consume_command(message) }
   #
   # When the block gives :unfinished, the consumer stops before that message, so the next run
-  # gives it again.
+  # gives it again. `correlation:` reads only the messages with a `correlationStreamName` of
+  # that category.
   class Consumer
     POSITION_TYPE = "ledger.position"
 
     attr_reader :message_store, :category, :name, :batch_size, :position_interval
 
     def initialize(message_store:, category:, name: "default", batch_size: 100, position_interval: 100,
-                   group_member: nil, group_size: nil)
+                   group_member: nil, group_size: nil, correlation: nil)
       @message_store = message_store
       @category = category
       @name = name
@@ -24,6 +25,7 @@ module Ledger
       @position_interval = position_interval
       @group_member = group_member
       @group_size = group_size
+      @correlation = correlation
     end
 
     def position_stream = StreamName.build(category, name, type: "position")
@@ -41,7 +43,7 @@ module Ledger
       since_write = 0
       loop do
         batch = message_store.read_category(category, position: next_position, batch_size: batch_size,
-                                                      consumer_group_member: @group_member,
+                                                      correlation: @correlation, consumer_group_member: @group_member,
                                                       consumer_group_size: @group_size)
         batch.each do |message|
           outcome = yield(message)
@@ -62,6 +64,12 @@ module Ledger
       end
       write_position(next_position - 1) if since_write.positive?
       counts
+    end
+
+    # Moves the consumer to a position: the next read starts after `global_position`. Zero reads
+    # the category again from the start.
+    def seek(global_position)
+      write_position(global_position)
     end
 
     private

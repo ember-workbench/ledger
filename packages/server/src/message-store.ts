@@ -18,6 +18,10 @@ export interface MessageWriter {
    * DuplicateMessageIdError.
    */
   write(messages: NewMessage[], streamName: string, options?: { expectedVersion?: number | null }): Promise<number>
+  /** In a transaction: the transaction of the adapter, for example the Kysely `Transaction`. */
+  readonly db?: unknown
+  /** In a transaction: reads a category through the transaction. */
+  readCategory?(category: string, options?: ReadCategoryOptions): Promise<MessageData[]>
 }
 
 export interface MessageStore extends MessageWriter {
@@ -28,7 +32,10 @@ export interface MessageStore extends MessageWriter {
   streamVersion(streamName: string): Promise<number | null>
   messageById(id: string): Promise<MessageData | null>
   readByCausation(id: string): Promise<MessageData[]>
-  /** Runs the function in a transaction. The writes of the writer commit together, or none. */
+  /**
+   * Runs the function in a transaction. The writes of the writer commit together, or none. In
+   * the function, use the writer, not the store: on SQLite the store waits for the transaction.
+   */
   transaction?<T>(fn: (writer: MessageWriter) => Promise<T>): Promise<T>
   /** Removes each message. For tests. */
   clear?(): Promise<void>

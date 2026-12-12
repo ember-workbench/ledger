@@ -5,8 +5,8 @@ Two suites in YAML. Each language has a runner that reads these files.
 - **The store suite** (`store/`) checks a store adapter. A store adapter that passes it is
   supported.
 - **The runtime suite** (`runtime/`) checks a server package: the command runtime, the
-  idempotence checks, the store with snapshots, and consumers. It uses the account fixture
-  (`runtime/fixture.md`). Each server package has the fixture in its tests.
+  idempotence checks, the store with snapshots, consumers, views, processes and clocks. It uses
+  the account fixture (`runtime/fixture.md`). Each server package has the fixture in its tests.
 
 ## The stored form of a message
 
@@ -51,6 +51,38 @@ The metadata keys:
 - The **consumer group** of a stream: `hash` is the first 8 bytes of the MD5 of the cardinal ID,
   read as a signed 64-bit big-endian integer. The member is `abs(hash) % group_size`. This is the
   `hash_64` function of Message DB.
+
+## Deterministic IDs
+
+A process and a clock give each command a version 5 UUID, so a second run sends the same ID and
+the runtime replays it. The namespace is `5d34d73d-8361-5ddc-a555-1b104520fee1` (the version 5
+UUID of the URL `https://ember-workbench.dev/ledger`). The names:
+
+- A process: `process/<process name>/<event ID>/<key>`. The default key is the index of the
+  command in the block of the event, from 0.
+- A clock: `clock/<clock name>/<start of the interval in Unix seconds>/<key>`. The default key is
+  `<command type>/<entity ID>`.
+
+## The CloudEvents form
+
+The CloudEvents export gives a message in the form of CloudEvents 1.0 in JSON, for other
+systems.
+
+| Attribute              | Value                                                       |
+| ---------------------- | ----------------------------------------------------------- |
+| `specversion`          | `1.0`                                                       |
+| `id`                   | The message ID                                              |
+| `source`               | Given by the app, for example the URL of its Ledger mount   |
+| `type`                 | The message type                                            |
+| `subject`              | The stream name                                             |
+| `time`                 | The time of the message, RFC 3339 in UTC                    |
+| `datacontenttype`      | `application/json`                                          |
+| `data`                 | The data                                                    |
+| `ledgerposition`       | The position, as a string                                   |
+| `ledgerglobalposition` | The global position, as a string                            |
+| `ledgerschemaversion`  | The schema version, as a string, when it is not 1           |
+| `ledgercausationid`    | The `causationMessageId` metadata, when the message has it  |
+| `ledgercorrelation`    | The `correlationStreamName` metadata, when the message has it |
 
 ## The YAML format
 

@@ -1,5 +1,5 @@
-# The runtime conformance suite. It runs on the account fixture (fixture.md). See ../README.md for
-# the format.
+# The runtime conformance suite. It runs on the account fixture (fixture.md). See ../README.md
+# for the format. The cases of views, processes and clocks are in processes.yaml.
 #
 # The operations:
 #   send:      { id, type, data, mode?, interfere? }  Sends one command through the runtime.
@@ -16,6 +16,17 @@
 #              full stream with no snapshot. Gives { equal, snapshot_used }.
 #   causation: { stream, position }  Reads the causation metadata of one message.
 #   contract:  {}                  Exports the contract.
+#   run_host:  {}                  Runs the consumers of a host (commands, async views,
+#              processes) until a run reads no message. Gives the sum of the counts of the
+#              outcomes: handled, skipped, applied, processed, ignored, unfinished.
+#   rewind:    { name }            Moves the consumers with the name back to the start.
+#   view:      { name, id }        Reads the row of an account in a view of the fixture.
+#   rebuild_view: { name }         Rebuilds a view. Gives { applied }.
+#   clock:     { name, at }        Runs a clock at the time `at`. Gives { sent, replayed }.
+#   cloud_event: { stream, position, source }  Gives the CloudEvents form of one message.
+#
+# entity takes a category (the default is account). A send that raises an error gives
+# { status: error }.
 #
 # The runner starts each case with an empty message store, so the consumers of a case see only
 # the messages of that case. An entity read gives the fields of the account, and also version
@@ -256,6 +267,6 @@ cases:
     steps:
       - contract: {}
         expect:
-          commands: [account.open, account.deposit, account.withdraw, account.close, account.touch]
-          events: [AccountOpened, Deposited, Withdrawn, AccountClosed, OpenRejected, DepositRejected, WithdrawalRejected, CloseRejected]
+          commands: [account.open, account.deposit, account.withdraw, account.close, account.touch, transfer.start, transfer.complete, transfer.fail]
+          events: [AccountOpened, Deposited, Withdrawn, AccountClosed, OpenRejected, DepositRejected, WithdrawalRejected, CloseRejected, TransferStarted, TransferCompleted, TransferFailed]
           presenters: [account]

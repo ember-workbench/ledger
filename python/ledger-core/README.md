@@ -16,8 +16,55 @@ result = runtime.send_command("points.credit", data={"accountId": "a1", "creditI
 result.status  # "accepted", "rejected", "pending" or "unfinished"
 ```
 
-`Host(runtime).run()` runs the consumers of the command streams. They handle the async commands,
-and finish the direct commands that a request did not finish.
+`Host(runtime).run()` runs the host: its consumers handle the async commands, finish the direct
+commands that a request did not finish, and run the async views and the processes. It also runs
+the clocks.
+
+## Views, processes and clocks
+
+```python
+from ledger_core import Clock, Process, Source, View, apply, on
+
+
+class Balances(View):
+    view_name = "balances"
+    reads = ("account",)
+    mode = "inline"  # in the transaction of the events. The default is "async": in the host.
+
+    @apply(Deposited)
+    def deposited(self, deposited: Deposited) -> None: ...
+
+    @classmethod
+    def clear(cls) -> None: ...
+
+
+class TransferProcess(Process):
+    process_name = "transfer"
+    reads = [Source("transfer"), Source("account", correlation="transfer")]
+
+    @on(TransferStarted)
+    def started(self, started: TransferStarted) -> None:
+        self.send_command(Withdraw(account_id=started.source_id, withdrawal_id=started.transfer_id, amount=started.amount))
+
+
+class ExpiryClock(Clock):
+    clock_name = "expiry"
+    every = 300
+
+    def tick(self, now: datetime) -> None: ...
+
+
+runtime = Runtime(store, handlers=[...], views=[Balances], processes=[TransferProcess], clocks=[ExpiryClock])
+runtime.rebuild_view("balances")
+```
+
+See [docs/views-and-processes.md](../../docs/views-and-processes.md). `to_cloud_event(message,
+source)` gives the CloudEvents form of a message.
+
+## Testing
+
+`ledger_core.testing` has `handle`, `project`, `FixedClock`, `controls` and `Harness`. See
+[docs/testing.md](../../docs/testing.md).
 
 ## Stores
 

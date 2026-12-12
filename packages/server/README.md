@@ -18,10 +18,11 @@ Kysely is necessary only for the SQL store. Scribe is necessary only for `@ledge
 
 | Import                          | Contents                                                          |
 | ------------------------------- | ----------------------------------------------------------------- |
-| `@ledger-ts/server`             | Messages, entities, projections, handlers, the runtime, consumers |
+| `@ledger-ts/server`             | Messages, entities, projections, handlers, views, processes, clocks, the runtime, the host |
 | `@ledger-ts/server/kysely`      | `KyselyStore`, `createLedgerTables`, `dropLedgerTables`           |
 | `@ledger-ts/server/scribe`      | `scribeCommands`, `ledgerFetch`                                   |
 | `@ledger-ts/server/conformance` | `StoreRunner` and `RuntimeRunner`, to test a store of your own    |
+| `@ledger-ts/server/testing`     | `handle`, `project`, `controls`, `FixedClock`, `Harness`          |
 
 ## Classes
 
@@ -99,11 +100,36 @@ const ledger = ledgerFetch({ scribe, runtime, user, userId: (user) => user?.id ?
 // Mount `ledger` as a fetch handler: Hono, Next.js route handlers, or any server with fetch.
 ```
 
-Run the consumers in their own process: `new Host(runtime).run()`. They handle the async
-commands, and finish the direct commands that a request did not finish.
+Run the host in its own process: `new Host(runtime).run()`. Its consumers handle the async
+commands, finish the direct commands that a request did not finish, and run the async views and
+the processes. It also runs the clocks.
 
 Use `authorizeTopic(options, user, room, action)` in the Dovetail `authorize` hook. It answers for
 the `ledger.*` rooms and gives `null` for other rooms.
+
+## Views, processes and clocks
+
+```ts
+import { defineClock, defineProcess, view } from '@ledger-ts/server'
+
+export const balances = view({ name: 'balances', reads: ['points'], mode: 'inline', clear })
+  .apply(Credited, async (credited, { transaction }) => {
+    const db = transaction?.db as Kysely<AppTables>   // the transaction of the events
+    await db.updateTable('balances') /* ... */ .execute()
+  })
+
+export const transfers = defineProcess({ name: 'transfer', reads: ['transfer', { category: 'points', correlation: 'transfer' }] })
+  .on(TransferStarted, (started, p) => p.sendCommand(Debit.create({ /* ... */ })))
+
+export const expiry = defineClock({ name: 'expiry', every: 300, tick: async (now, c) => { /* c.sendCommand(...) */ } })
+
+const runtime = new Runtime({ messageStore, handlers, views: [balances], processes: [transfers], clocks: [expiry] })
+await runtime.rebuildView('balances')
+```
+
+An inline view needs a store with `transaction`. See
+[docs/views-and-processes.md](../../docs/views-and-processes.md). `toCloudEvent(message, { source })`
+gives the CloudEvents form of a message. For the test kit, see [docs/testing.md](../../docs/testing.md).
 
 ## Stores
 

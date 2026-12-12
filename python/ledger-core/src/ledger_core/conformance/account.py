@@ -5,17 +5,22 @@ Import this module only in tests: it registers the message types of the fixture.
 
 from __future__ import annotations
 
+import threading
+from collections.abc import Callable
 from datetime import datetime
 from typing import Any
 
+from ..clock import Clock
 from ..entity import Entity
 from ..fields import field
 from ..handler import Handler, handle
 from ..message import Command, Event, Rejection, Reservation
 from ..message_store import MessageStore
 from ..presenter import Presenter
+from ..process import Process, Source, on
 from ..projection import Projection, apply
 from ..runtime import Runtime
+from ..view import View
 
 
 class Account(Entity):
@@ -215,6 +220,263 @@ class AccountHandler(Handler):
         return None
 
 
+# The transfer component
+
+
+class Transfer(Entity):
+    id = field.string()
+    source_id = field.string()
+    target_id = field.string()
+    amount = field.integer(default=0)
+    status = field.string()
+    reason = field.string()
+
+    def is_started(self) -> bool:
+        return bool(self.status == "started")
+
+
+class TransferStarted(Event):
+    type = "TransferStarted"
+    transfer_id = field.string(required=True)
+    source_id = field.string(required=True)
+    target_id = field.string(required=True)
+    amount = field.integer(required=True)
+
+
+class TransferCompleted(Event):
+    type = "TransferCompleted"
+    transfer_id = field.string(required=True)
+
+
+class TransferFailed(Event):
+    type = "TransferFailed"
+    transfer_id = field.string(required=True)
+    reason = field.string(required=True)
+
+
+class StartTransfer(Command):
+    type = "transfer.start"
+    id_field = "transfer_id"
+
+    transfer_id = field.string(required=True)
+    source_id = field.string(required=True)
+    target_id = field.string(required=True)
+    amount = field.integer(required=True)
+
+
+class CompleteTransfer(Command):
+    type = "transfer.complete"
+    id_field = "transfer_id"
+
+    transfer_id = field.string(required=True)
+
+
+class FailTransfer(Command):
+    type = "transfer.fail"
+    id_field = "transfer_id"
+
+    transfer_id = field.string(required=True)
+    reason = field.string(required=True)
+
+
+class TransferProjection(Projection):
+    entity_class = Transfer
+
+    @apply(TransferStarted)
+    def started(self, transfer: Transfer, started: TransferStarted) -> None:
+        transfer.id = started.transfer_id
+        transfer.source_id = started.source_id
+        transfer.target_id = started.target_id
+        transfer.amount = started.amount
+        transfer.status = "started"
+
+    @apply(TransferCompleted)
+    def completed(self, transfer: Transfer, _completed: TransferCompleted) -> None:
+        transfer.status = "completed"
+
+    @apply(TransferFailed)
+    def failed(self, transfer: Transfer, failed: TransferFailed) -> None:
+        transfer.status = "failed"
+        transfer.reason = failed.reason
+
+
+class TransferHandler(Handler):
+    category = "transfer"
+    projection = TransferProjection
+
+    @handle(StartTransfer)
+    def start(self, command: StartTransfer, transfer: Transfer) -> None:
+        if transfer.status is None:
+            self.write(TransferStarted.follow(command))
+
+    @handle(CompleteTransfer)
+    def complete(self, command: CompleteTransfer, transfer: Transfer) -> None:
+        if transfer.is_started():
+            self.write(TransferCompleted.follow(command))
+
+    @handle(FailTransfer)
+    def fail(self, command: FailTransfer, transfer: Transfer) -> None:
+        if transfer.is_started():
+            self.write(TransferFailed.follow(command))
+
+
+# The views. The rows are in memory.
+
+
+class Rows:
+    def __init__(self) -> None:
+        self._rows: dict[str, dict[str, Any]] = {}
+        self._lock = threading.Lock()
+
+    def clear(self) -> None:
+        with self._lock:
+            self._rows.clear()
+
+    def read(self, row_id: str) -> dict[str, Any]:
+        with self._lock:
+            row = self._rows.get(row_id)
+            return {**row, "exists": True} if row else {"exists": False}
+
+    def all(self) -> dict[str, dict[str, Any]]:
+        with self._lock:
+            return {key: dict(row) for key, row in self._rows.items()}
+
+    def change(
+        self, row_id: str, event: Any, change: Callable[[dict[str, Any]], None], start: dict[str, Any] | None = None
+    ) -> None:
+        """Changes a row with the event, unless the row has the event already."""
+        with self._lock:
+            row = self._rows.get(row_id)
+            if row is None and start is not None:
+                row = self._rows[row_id] = dict(start)
+            if row is None or row["version"] >= event.position:
+                return
+            change(row)
+            row["version"] = event.position
+
+
+def _add(key: str, amount: int) -> Callable[[dict[str, Any]], None]:
+    def change(row: dict[str, Any]) -> None:
+        row[key] += amount
+
+    return change
+
+
+def _set(key: str, value: Any) -> Callable[[dict[str, Any]], None]:
+    def change(row: dict[str, Any]) -> None:
+        row[key] = value
+
+    return change
+
+
+class AccountBalances(View):
+    view_name = "account_balances"
+    reads = ("account",)
+    mode = "inline"
+
+    ROWS = Rows()
+
+    @classmethod
+    def clear(cls) -> None:
+        cls.ROWS.clear()
+
+    @classmethod
+    def read(cls, account_id: str) -> dict[str, Any]:
+        return cls.ROWS.read(account_id)
+
+    @classmethod
+    def open_ids(cls) -> list[str]:
+        return sorted(key for key, row in cls.ROWS.all().items() if row["status"] == "open")
+
+    @apply(AccountOpened)
+    def opened(self, opened: AccountOpened) -> None:
+        self.ROWS.change(opened.account_id, opened, lambda row: None, start={"balance": 0, "status": "open", "version": -1})
+
+    @apply(Deposited)
+    def deposited(self, deposited: Deposited) -> None:
+        if deposited.amount == 13:
+            raise RuntimeError("The view fails on a deposit of 13")
+        self.ROWS.change(deposited.account_id, deposited, _add("balance", deposited.amount))
+
+    @apply(Withdrawn)
+    def withdrawn(self, withdrawn: Withdrawn) -> None:
+        self.ROWS.change(withdrawn.account_id, withdrawn, _add("balance", -withdrawn.amount))
+
+    @apply(AccountClosed)
+    def closed(self, closed: AccountClosed) -> None:
+        self.ROWS.change(closed.account_id, closed, _set("status", "closed"))
+
+
+class AccountActivity(View):
+    view_name = "account_activity"
+    reads = ("account",)
+
+    ROWS = Rows()
+    START = {"deposits": 0, "withdrawals": 0, "version": -1}
+
+    @classmethod
+    def clear(cls) -> None:
+        cls.ROWS.clear()
+
+    @classmethod
+    def read(cls, account_id: str) -> dict[str, Any]:
+        return cls.ROWS.read(account_id)
+
+    @apply(Deposited)
+    def deposited(self, deposited: Deposited) -> None:
+        self.ROWS.change(deposited.account_id, deposited, _add("deposits", 1), start=self.START)
+
+    @apply(Withdrawn)
+    def withdrawn(self, withdrawn: Withdrawn) -> None:
+        self.ROWS.change(withdrawn.account_id, withdrawn, _add("withdrawals", 1), start=self.START)
+
+
+# The process
+
+
+class TransferProcess(Process):
+    process_name = "transfer"
+    reads = [Source("transfer"), Source("account", correlation="transfer")]
+
+    @on(TransferStarted)
+    def started(self, started: TransferStarted) -> None:
+        self.send_command(Withdraw(account_id=started.source_id, withdrawal_id=started.transfer_id, amount=started.amount))
+
+    @on(Withdrawn)
+    def withdrawn(self, withdrawn: Withdrawn) -> None:
+        transfer = self.fetch("transfer", self.correlation_id)
+        self.send_command(Deposit(account_id=transfer.target_id, deposit_id=transfer.id, amount=withdrawn.amount))
+
+    @on(WithdrawalRejected)
+    def withdrawal_rejected(self, rejected: WithdrawalRejected) -> None:
+        self.send_command(FailTransfer(transfer_id=self.correlation_id, reason=rejected.reason))
+
+    @on(Deposited)
+    def deposited(self, deposited: Deposited) -> None:
+        if deposited.deposit_id == self.correlation_id:
+            self.send_command(CompleteTransfer(transfer_id=self.correlation_id))
+
+    @on(DepositRejected)
+    def deposit_rejected(self, rejected: DepositRejected) -> None:
+        if rejected.deposit_id != self.correlation_id:
+            return
+        transfer = self.fetch("transfer", self.correlation_id)
+        self.send_command(Deposit(account_id=transfer.source_id, deposit_id=f"{transfer.id}+refund", amount=transfer.amount))
+        self.send_command(FailTransfer(transfer_id=transfer.id, reason=rejected.reason))
+
+
+# The clock
+
+
+class TouchClock(Clock):
+    clock_name = "touch"
+    every = 60
+
+    def tick(self, now: datetime) -> None:
+        for account_id in AccountBalances.open_ids():
+            self.send_command(Touch(account_id=account_id))
+
+
 def _present(account: Account, _at: datetime) -> dict[str, Any]:
     return {"balance": account.balance, "status": account.status}
 
@@ -223,4 +485,15 @@ PRESENTER = Presenter("account", category="account", fields={"balance": "integer
 
 
 def runtime(message_store: MessageStore, **options: Any) -> Runtime:
-    return Runtime(message_store, handlers=[AccountHandler], presenters=[PRESENTER], **options)
+    """A runtime with empty views."""
+    AccountBalances.clear()
+    AccountActivity.clear()
+    return Runtime(
+        message_store,
+        handlers=[AccountHandler, TransferHandler],
+        presenters=[PRESENTER],
+        views=[AccountBalances, AccountActivity],
+        processes=[TransferProcess],
+        clocks=[TouchClock],
+        **options,
+    )

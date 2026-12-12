@@ -21,7 +21,8 @@ class Consumer:
         consumer.run_once(runtime.consume_command)
 
     When the function gives "unfinished", the consumer stops before that message, so the next
-    run gives it again."""
+    run gives it again. `correlation` reads only the messages with a `correlationStreamName` of
+    that category."""
 
     def __init__(
         self,
@@ -32,6 +33,7 @@ class Consumer:
         position_interval: int = 100,
         group_member: int | None = None,
         group_size: int | None = None,
+        correlation: str | None = None,
     ) -> None:
         self.message_store = message_store
         self.category = category
@@ -40,6 +42,7 @@ class Consumer:
         self.position_interval = position_interval
         self.group_member = group_member
         self.group_size = group_size
+        self.correlation = correlation
 
     @property
     def position_stream(self) -> str:
@@ -60,6 +63,7 @@ class Consumer:
                 self.category,
                 position=next_position,
                 batch_size=self.batch_size,
+                correlation=self.correlation,
                 consumer_group_member=self.group_member,
                 consumer_group_size=self.group_size,
             )
@@ -80,6 +84,11 @@ class Consumer:
         if since_write > 0:
             self._write_position(next_position - 1)
         return counts
+
+    def seek(self, global_position: int) -> None:
+        """Moves the consumer to a position: the next read starts after `global_position`. Zero
+        reads the category again from the start."""
+        self._write_position(global_position)
 
     def _write_position(self, global_position: int) -> None:
         self.message_store.write([MessageData(type=POSITION_TYPE, data={"position": global_position})], self.position_stream)

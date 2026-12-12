@@ -1,14 +1,19 @@
 import { Cache } from './cache.js'
+import type { Clock } from './clock.js'
+import { ClockContext } from './clock.js'
+import { Consumer } from './consumer.js'
 import { ConfigurationError, DuplicateMessageIdError, ExpectedVersionError, UnknownMessageTypeError } from './errors.js'
 import type { Handler } from './handler.js'
-import type { JsonObject, MessageData, NewMessage } from './message-data.js'
+import { jsonCopy, type JsonObject, type MessageData, type NewMessage } from './message-data.js'
 import { followMetadata, toNewMessage, type CommandType, type Message } from './message.js'
-import type { MessageStore } from './message-store.js'
+import type { MessageStore, MessageWriter } from './message-store.js'
 import type { Presenter } from './presenter.js'
+import type { Process } from './process.js'
 import { commandTopic, entityTopic, nullPublisher, type Publisher } from './publisher.js'
 import { newResult, resultJson, type Result } from './result.js'
 import { EntityStore, SNAPSHOT_TYPE } from './store.js'
 import { categoryOf, commandStream, entityCategory, idOf, streamName } from './stream-name.js'
+import type { View } from './view.js'
 
 export const HANDLED_TYPE = 'ledger.handled'
 export const RESERVED_TYPE = 'ledger.reserved'
@@ -20,6 +25,9 @@ export interface RuntimeOptions {
   messageStore: MessageStore
   handlers: Handler<any>[]
   presenters?: Presenter[]
+  views?: View[]
+  processes?: Process[]
+  clocks?: Clock[]
   publisher?: Publisher
   clock?: () => Date
   maxAttempts?: number
@@ -55,6 +63,9 @@ export class Runtime {
   readonly messageStore: MessageStore
   readonly handlers: Handler<any>[]
   readonly presenters: Map<string, Presenter>
+  readonly views: View[]
+  readonly processes: Process[]
+  readonly clocks: Clock[]
   readonly publisher: Publisher
   readonly clock: () => Date
   readonly maxAttempts: number
@@ -70,6 +81,9 @@ export class Runtime {
     this.messageStore = options.messageStore
     this.handlers = options.handlers
     this.presenters = new Map((options.presenters ?? []).map((presenter) => [presenter.name, presenter]))
+    this.views = options.views ?? []
+    this.processes = options.processes ?? []
+    this.clocks = options.clocks ?? []
     this.publisher = options.publisher ?? nullPublisher
     this.clock = options.clock ?? (() => new Date())
     this.maxAttempts = options.maxAttempts ?? 3
@@ -77,6 +91,9 @@ export class Runtime {
     this.snapshots = options.snapshots ?? true
     for (const handler of this.handlers) {
       for (const [type, [commandType]] of handler.handlers) this.#commands.set(type, [handler, commandType])
+    }
+    if (this.views.some((item) => item.inline) && typeof this.messageStore.transaction !== 'function') {
+      throw new ConfigurationError('Inline views need a message store with transactions')
     }
   }
 
@@ -157,6 +174,80 @@ export class Runtime {
     return presenter.present(entity, this.clock())
   }
 
+  /** Applies one message to a view. Gives `applied`, or `ignored` when the view has no function for its type. */
+  async applyView(view: View, message: MessageData, transaction: MessageWriter | null = null): Promise<'applied' | 'ignored'> {
+    return (await view.call(message, { runtime: this, transaction })) ? 'applied' : 'ignored'
+  }
+
+  /** Gives one message to a process. Gives `processed`, or `ignored` when the process has no function for its type. */
+  async runProcess(process: Process, message: MessageData): Promise<'processed' | 'ignored'> {
+    return (await process.call(this, message)) ? 'processed' : 'ignored'
+  }
+
+  /** Runs a clock for the interval that has the time `now`. Gives the counts of the commands sent and replayed. */
+  async tick(clock: Clock | string, now: Date = this.clock()): Promise<{ sent: number; replayed: number }> {
+    const found = typeof clock === 'string' ? this.clockNamed(clock) : clock
+    const context = new ClockContext(this, found, found.slot(now))
+    await found.tick(context.now, context)
+    return { sent: context.results.length, replayed: context.results.filter((result) => result.replayed).length }
+  }
+
+  /**
+   * Clears a view and applies each event of its categories again, in order. For an async view,
+   * the position of its consumer moves to the last message, so the host goes on from there.
+   * Gives the count of the events that a function took.
+   *
+   * The rebuild runs in one transaction when the message store has transactions. Run it when no
+   * command is handled: events that a transaction commits during the rebuild can be missing from
+   * the view.
+   */
+  async rebuildView(name: string): Promise<number> {
+    const found = this.viewNamed(name)
+    if (typeof this.messageStore.transaction === 'function') {
+      return this.messageStore.transaction((writer) => this.#rebuild(found, writer))
+    }
+    return this.#rebuild(found, null)
+  }
+
+  viewNamed(name: string): View {
+    return this.#named(this.views, name, 'view')
+  }
+
+  processNamed(name: string): Process {
+    return this.#named(this.processes, name, 'process')
+  }
+
+  clockNamed(name: string): Clock {
+    return this.#named(this.clocks, name, 'clock')
+  }
+
+  #named<T extends { name: string }>(items: T[], name: string, kind: string): T {
+    const found = items.find((item) => item.name === name)
+    if (!found) throw new ConfigurationError(`No ${kind} is named ${name}`)
+    return found
+  }
+
+  async #rebuild(found: View, writer: MessageWriter | null): Promise<number> {
+    await found.clear({ runtime: this, transaction: writer })
+    let applied = 0
+    for (const category of found.reads) {
+      let last = 0
+      let position = 1
+      for (;;) {
+        const options = { position, batchSize: 1000 }
+        const batch = writer?.readCategory ? await writer.readCategory(category, options) : await this.messageStore.readCategory(category, options)
+        for (const message of batch) if ((await this.applyView(found, message, writer)) === 'applied') applied += 1
+        if (batch.length > 0) last = batch[batch.length - 1]!.globalPosition
+        if (batch.length < 1000) break
+        position = last + 1
+      }
+      if (!found.inline) {
+        await new Consumer({ messageStore: this.messageStore, category, name: found.name }).seek(last, writer ?? this.messageStore)
+      }
+    }
+    return applied
+  }
+
   #entry(type: string): [Handler<any>, CommandType<any>] {
     const entry = this.#commands.get(type)
     if (!entry) throw new UnknownMessageTypeError(`No handler handles the command ${type}`)
@@ -215,8 +306,40 @@ export class Runtime {
       metadata: followMetadata(command),
     })
     await this.beforeEntityWrite?.(entityStream)
-    const newVersion = await this.messageStore.write(messages, entityStream, { expectedVersion: version ?? -1 })
+    const newVersion = await this.#writeEvents(messages, entityStream, version, store.category)
     await this.#publish(command.id ?? '', entityStream, newVersion)
+  }
+
+  /**
+   * Writes the events of a command. The inline views of the category apply them in the same
+   * transaction: when a view fails, no event is written.
+   */
+  async #writeEvents(messages: NewMessage[], entityStream: string, version: number | null, category: string): Promise<number> {
+    const inline = this.views.filter((item) => item.inline && item.reads.includes(category))
+    const options = { expectedVersion: version ?? -1 }
+    if (inline.length === 0 || !this.messageStore.transaction) return this.messageStore.write(messages, entityStream, options)
+    return this.messageStore.transaction(async (writer) => {
+      const newVersion = await writer.write(messages, entityStream, options)
+      const stored = this.#storedForm(messages, entityStream, version)
+      for (const item of inline) for (const message of stored) await this.applyView(item, message, writer)
+      return newVersion
+    })
+  }
+
+  /** The messages as a read gives them, before the commit. They have no global position (0). */
+  #storedForm(messages: NewMessage[], entityStream: string, version: number | null): MessageData[] {
+    const time = this.clock()
+    const start = version === null ? 0 : version + 1
+    return messages.map((message, index) => ({
+      id: message.id ?? '',
+      type: message.type,
+      streamName: entityStream,
+      position: start + index,
+      globalPosition: 0,
+      data: jsonCopy(message.data ?? {}),
+      metadata: jsonCopy(message.metadata ?? {}),
+      time,
+    }))
   }
 
   /** Check 3. Gives the rejection when another command holds the business key, or null. */

@@ -12,6 +12,7 @@ import pytest
 from django.core.management import call_command
 from django.db import transaction
 from django.test import Client
+from ledger_django_testapp.models import PointsBalance
 from ledger_django_testapp.support import PUBLISHER
 from scribe_django.models import CommandChange, CommandLog, CommandRun
 
@@ -27,6 +28,7 @@ def clean() -> None:
     for model in (CommandChange, CommandLog, CommandRun):
         model.objects.all().delete()
     PUBLISHER.publications.clear()
+    PointsBalance.objects.all().delete()
 
 
 @pytest.fixture
@@ -264,6 +266,35 @@ def test_the_consume_command_reads_each_category_once(client: Client) -> None:
     assert "handled: 1" in out.text
     entity, _version, _info = ledger_django.runtime().store_for("points").fetch("a1")
     assert entity.balance == 6
+
+
+def test_an_inline_view_writes_in_the_transaction_of_the_events(client: Client) -> None:
+    open_account(client, "a5")
+    run_command(client, "points.credit", {"creditId": "r5", "points": 30}, {"points_account": "a5"})
+    row = PointsBalance.objects.get(account_id="a5")
+    assert (row.balance, row.version) == (30, 2)
+
+    runtime = ledger_django.runtime()
+    with pytest.raises(RuntimeError), transaction.atomic():
+        runtime.send_command("points.open", data={"accountId": "a6", "owner": "alice"})
+        assert PointsBalance.objects.filter(account_id="a6").exists()
+        raise RuntimeError("roll back")
+    assert not PointsBalance.objects.filter(account_id="a6").exists()
+
+
+def test_the_rebuild_command_rebuilds_a_view(client: Client) -> None:
+    open_account(client, "a7")
+    run_command(client, "points.credit", {"creditId": "r7", "points": 12}, {"points_account": "a7"})
+    PointsBalance.objects.update(balance=999)
+    out = _Output()
+    call_command("ledger_rebuild", "points_balances", stdout=out)
+    assert "2 events applied to points_balances" in out.text
+    assert PointsBalance.objects.get(account_id="a7").balance == 12
+
+
+def test_the_host_has_the_command_consumers() -> None:
+    host = Host(ledger_django.runtime())
+    assert [consumer.category for consumer, _handle in host.consumers] == ["points:command"]
 
 
 class _Output:

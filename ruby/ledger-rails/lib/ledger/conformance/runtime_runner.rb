@@ -25,6 +25,7 @@ module Ledger
       def run(kase)
         store.clear!
         @runtime = @runtime_factory.call(store)
+        @host = Host.new(@runtime)
         vars = {}
         kase.fetch("steps").each_with_index { |raw, index| run_step(raw, vars, "step #{index + 1}") }
       end
@@ -60,7 +61,7 @@ module Ledger
         when "send" then send_command(args)
         when "consume" then consume(args.fetch("category"))
         when "result" then result_hash(@runtime.result(args.fetch("id")))
-        when "entity" then entity(args.fetch("id"), schema_version: args["schema_version"])
+        when "entity" then entity(args.fetch("id"), category: args["category"], schema_version: args["schema_version"])
         when "present" then @runtime.present(args.fetch("name"), args.fetch("id"))
         when "stream" then stream(args.fetch("name"))
         when "write_raw"
@@ -70,6 +71,12 @@ module Ledger
         when "compare_entity" then compare_entity(args.fetch("id"))
         when "causation" then causation(args.fetch("stream"), args.fetch("position"))
         when "contract" then contract
+        when "run_host" then run_host
+        when "rewind" then @host.rewind(args.fetch("name")) && nil
+        when "view" then @runtime.view_named(args.fetch("name")).read(args.fetch("id"))
+        when "rebuild_view" then { "applied" => @runtime.rebuild_view(args.fetch("name")) }
+        when "clock" then @runtime.tick(args.fetch("name"), Time.iso8601(args.fetch("at"))).transform_keys(&:to_s)
+        when "cloud_event" then cloud_event(args)
         else raise Failure, "The runtime suite has no operation #{operation}"
         end
       end
@@ -85,7 +92,13 @@ module Ledger
             store.write([MessageData.new(type: "ledger.test.interference", data: {})], stream)
           end
         end
-        result = @runtime.send_command(args.fetch("type"), data: args["data"] || {}, id: args["id"], mode: args["mode"])
+        result = begin
+          @runtime.send_command(args.fetch("type"), data: args["data"] || {}, id: args["id"], mode: args["mode"])
+        rescue Failure
+          raise
+        rescue StandardError => e
+          return { "status" => "error", "error" => e.message }
+        end
         result_hash(result)
       ensure
         @runtime.before_entity_write = nil
@@ -102,12 +115,14 @@ module Ledger
         { "handled" => counts[:handled], "skipped" => counts[:skipped], "unfinished" => counts[:unfinished] }
       end
 
-      def new_store = Store.new(message_store: store, projection: projection, category: projection_category)
+      def new_store(category = nil)
+        return Store.new(message_store: store, projection: projection, category: "account") if category.nil?
 
-      def projection_category = "account"
+        Store.new(message_store: store, projection: @runtime.store_for(category).projection, category: category)
+      end
 
-      def entity(id, schema_version: nil)
-        entity, version, info = new_store.fetch(id, use_cache: false, schema_version: schema_version)
+      def entity(id, category: nil, schema_version: nil)
+        entity, version, info = new_store(category).fetch(id, use_cache: false, schema_version: schema_version)
         entity.to_data.merge("version" => version, "snapshot_used" => info.snapshot_used)
       end
 
@@ -133,6 +148,23 @@ module Ledger
 
       def causation(stream, position)
         store.read_stream(stream, position: position, batch_size: 1).first&.metadata || {}
+      end
+
+      # Runs the consumers until a run reads no message.
+      def run_host
+        totals = Hash.new(0)
+        50.times do
+          counts = @host.consume
+          break if counts.values.sum.zero?
+
+          counts.each { |key, value| totals[key.to_s] += value }
+        end
+        %w[handled skipped applied processed ignored unfinished].to_h { |key| [key, totals[key]] }
+      end
+
+      def cloud_event(args)
+        message = store.read_stream(args.fetch("stream"), position: args.fetch("position"), batch_size: 1).first
+        CloudEvents.from(message, source: args.fetch("source"))
       end
 
       # The contract lists are compared as sets: the runner sorts both sides.

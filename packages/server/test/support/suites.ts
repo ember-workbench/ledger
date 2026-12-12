@@ -1,7 +1,7 @@
 import { it } from 'vitest'
 import { RuntimeRunner, StoreRunner } from '../../src/conformance/index.js'
 import type { MessageStore } from '../../src/index.js'
-import { accountProjection, accountRuntime } from './account.js'
+import { accountProjection, accountRuntime, readView } from './account.js'
 
 /** One test for each case of the store suite. */
 export function storeSuite(store: () => MessageStore) {
@@ -18,7 +18,7 @@ export function storeSuite(store: () => MessageStore) {
 export function runtimeSuite(store: () => MessageStore) {
   for (const kase of new RuntimeRunner(null as never, accountRuntime, accountProjection).cases()) {
     it(`runtime: ${kase.name}`, async () => {
-      await new RuntimeRunner(store(), accountRuntime, accountProjection).run(kase)
+      await new RuntimeRunner(store(), accountRuntime, accountProjection, { readView }).run(kase)
     })
   }
 }

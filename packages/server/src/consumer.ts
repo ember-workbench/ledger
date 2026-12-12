@@ -1,5 +1,5 @@
 import type { MessageData } from './message-data.js'
-import type { MessageStore } from './message-store.js'
+import type { MessageStore, MessageWriter } from './message-store.js'
 import { streamName } from './stream-name.js'
 
 export const POSITION_TYPE = 'ledger.position'
@@ -12,6 +12,8 @@ export interface ConsumerOptions {
   positionInterval?: number
   groupMember?: number | null
   groupSize?: number | null
+  /** Reads only the messages with a `correlationStreamName` of this category. */
+  correlation?: string | null
 }
 
 /**
@@ -28,6 +30,7 @@ export class Consumer {
   readonly positionInterval: number
   readonly groupMember: number | null
   readonly groupSize: number | null
+  readonly correlation: string | null
 
   constructor(options: ConsumerOptions) {
     this.messageStore = options.messageStore
@@ -37,6 +40,7 @@ export class Consumer {
     this.positionInterval = options.positionInterval ?? 100
     this.groupMember = options.groupMember ?? null
     this.groupSize = options.groupSize ?? null
+    this.correlation = options.correlation ?? null
   }
 
   get positionStream(): string {
@@ -58,6 +62,7 @@ export class Consumer {
       const batch = await this.messageStore.readCategory(this.category, {
         position: next,
         batchSize: this.batchSize,
+        correlation: this.correlation,
         consumerGroupMember: this.groupMember,
         consumerGroupSize: this.groupSize,
       })
@@ -79,6 +84,14 @@ export class Consumer {
     }
     if (sinceWrite > 0) await this.#writePosition(next - 1)
     return counts
+  }
+
+  /**
+   * Moves the consumer to a position: the next read starts after `globalPosition`. Zero reads the
+   * category again from the start. `writer` writes the position in a transaction.
+   */
+  async seek(globalPosition: number, writer: MessageWriter = this.messageStore): Promise<void> {
+    await writer.write([{ type: POSITION_TYPE, data: { position: globalPosition } }], this.positionStream)
   }
 
   async #writePosition(globalPosition: number): Promise<void> {

@@ -1,0 +1,189 @@
+# The runtime cases of views, processes, clocks and the CloudEvents form. The operations are in
+# runtime.yaml.
+suite: runtime
+cases:
+  - name: an inline view changes with the events of a command
+    steps:
+      - send: { id: $id.c1, type: account.open, data: { accountId: $id.a, customerId: "x" } }
+        expect: { status: accepted }
+      - send: { id: $id.c2, type: account.deposit, data: { accountId: $id.a, depositId: $id.d1, amount: 100 } }
+        expect: { status: accepted }
+      - send: { id: $id.c3, type: account.withdraw, data: { accountId: $id.a, withdrawalId: "w1", amount: 30 } }
+        expect: { status: accepted }
+      - view: { name: account_balances, id: $id.a }
+        expect: { exists: true, balance: 70, status: open, version: 4 }
+
+  - name: a failing inline view writes no events
+    steps:
+      - send: { id: $id.c1, type: account.open, data: { accountId: $id.a, customerId: "x" } }
+        expect: { status: accepted }
+      - send: { id: $id.c2, type: account.deposit, data: { accountId: $id.a, depositId: $id.d1, amount: 13 } }
+        expect: { status: error }
+      - stream: { name: "account-$id.a" }
+        expect: { types: [AccountOpened, ledger.handled] }
+      - view: { name: account_balances, id: $id.a }
+        expect: { balance: 0, version: 0 }
+      - result: { id: $id.c2 }
+        expect: { status: pending }
+
+  - name: an async view changes when the host runs
+    steps:
+      - send: { id: $id.c1, type: account.open, data: { accountId: $id.a, customerId: "x" } }
+        expect: { status: accepted }
+      - send: { id: $id.c2, type: account.deposit, data: { accountId: $id.a, depositId: $id.d1, amount: 100 } }
+        expect: { status: accepted }
+      - send: { id: $id.c3, type: account.withdraw, data: { accountId: $id.a, withdrawalId: "w1", amount: 30 } }
+        expect: { status: accepted }
+      - view: { name: account_activity, id: $id.a }
+        expect: { exists: false }
+      - run_host: {}
+        expect: { applied: 2 }
+      - view: { name: account_activity, id: $id.a }
+        expect: { exists: true, deposits: 1, withdrawals: 1 }
+      - run_host: {}
+        expect: { applied: 0 }
+
+  - name: a view that gets its events again does not change
+    steps:
+      - send: { id: $id.c1, type: account.open, data: { accountId: $id.a, customerId: "x" } }
+        expect: { status: accepted }
+      - send: { id: $id.c2, type: account.deposit, data: { accountId: $id.a, depositId: $id.d1, amount: 100 } }
+        expect: { status: accepted }
+      - send: { id: $id.c3, type: account.deposit, data: { accountId: $id.a, depositId: $id.d2, amount: 50 } }
+        expect: { status: accepted }
+      - send: { id: $id.c4, type: account.withdraw, data: { accountId: $id.a, withdrawalId: "w1", amount: 30 } }
+        expect: { status: accepted }
+      - run_host: {}
+        expect: { applied: 3 }
+      - rewind: { name: account_activity }
+      - run_host: {}
+        expect: { applied: 3 }
+      - view: { name: account_activity, id: $id.a }
+        expect: { deposits: 2, withdrawals: 1 }
+
+  - name: a rebuild applies each event again and moves the consumer to the end
+    steps:
+      - send: { id: $id.c1, type: account.open, data: { accountId: $id.a, customerId: "x" } }
+        expect: { status: accepted }
+      - send: { id: $id.c2, type: account.deposit, data: { accountId: $id.a, depositId: $id.d1, amount: 100 } }
+        expect: { status: accepted }
+      - send: { id: $id.c3, type: account.withdraw, data: { accountId: $id.a, withdrawalId: "w1", amount: 30 } }
+        expect: { status: accepted }
+      - rebuild_view: { name: account_activity }
+        expect: { applied: 2 }
+      - view: { name: account_activity, id: $id.a }
+        expect: { deposits: 1, withdrawals: 1 }
+      - run_host: {}
+        expect: { applied: 0 }
+      - rebuild_view: { name: account_balances }
+        expect: { applied: 3 }
+      - view: { name: account_balances, id: $id.a }
+        expect: { balance: 70, status: open }
+
+  - name: a process moves an amount between two accounts
+    steps:
+      - send: { id: $id.c1, type: account.open, data: { accountId: $id.a, customerId: "x" } }
+        expect: { status: accepted }
+      - send: { id: $id.c2, type: account.deposit, data: { accountId: $id.a, depositId: $id.d1, amount: 100 } }
+        expect: { status: accepted }
+      - send: { id: $id.c3, type: account.open, data: { accountId: $id.b, customerId: "y" } }
+        expect: { status: accepted }
+      - send: { id: $id.c4, type: transfer.start, data: { transferId: $id.t, sourceId: $id.a, targetId: $id.b, amount: 30 } }
+        expect: { status: accepted, events: [TransferStarted] }
+      - run_host: {}
+        expect: { processed: 3 }
+      - entity: { id: $id.a }
+        expect: { balance: 70 }
+      - entity: { id: $id.b }
+        expect: { balance: 30 }
+      - entity: { id: $id.t, category: transfer }
+        expect: { status: completed, amount: 30 }
+      - causation: { stream: "account-$id.a", position: 4 }
+        expect: { correlationStreamName: "transfer-$id.t" }
+
+  - name: a process fails a transfer when the withdrawal is rejected
+    steps:
+      - send: { id: $id.c1, type: account.open, data: { accountId: $id.a, customerId: "x" } }
+        expect: { status: accepted }
+      - send: { id: $id.c2, type: account.open, data: { accountId: $id.b, customerId: "y" } }
+        expect: { status: accepted }
+      - send: { id: $id.c3, type: transfer.start, data: { transferId: $id.t, sourceId: $id.a, targetId: $id.b, amount: 30 } }
+        expect: { status: accepted }
+      - run_host: {}
+      - entity: { id: $id.t, category: transfer }
+        expect: { status: failed, reason: insufficient_funds }
+      - entity: { id: $id.b }
+        expect: { balance: 0 }
+
+  - name: a process gives the amount back when the deposit is rejected
+    steps:
+      - send: { id: $id.c1, type: account.open, data: { accountId: $id.a, customerId: "x" } }
+        expect: { status: accepted }
+      - send: { id: $id.c2, type: account.deposit, data: { accountId: $id.a, depositId: $id.d1, amount: 100 } }
+        expect: { status: accepted }
+      - send: { id: $id.c3, type: transfer.start, data: { transferId: $id.t, sourceId: $id.a, targetId: $id.b, amount: 30 } }
+        expect: { status: accepted }
+      - run_host: {}
+      - entity: { id: $id.t, category: transfer }
+        expect: { status: failed, reason: not_open }
+      - entity: { id: $id.a }
+        expect: { balance: 100 }
+      - stream: { name: "account-$id.a" }
+        expect: { types: [AccountOpened, ledger.handled, Deposited, ledger.handled, Withdrawn, ledger.handled, Deposited, ledger.handled] }
+
+  - name: a process that gets its events again sends nothing new
+    steps:
+      - send: { id: $id.c1, type: account.open, data: { accountId: $id.a, customerId: "x" } }
+        expect: { status: accepted }
+      - send: { id: $id.c2, type: account.deposit, data: { accountId: $id.a, depositId: $id.d1, amount: 100 } }
+        expect: { status: accepted }
+      - send: { id: $id.c3, type: account.open, data: { accountId: $id.b, customerId: "y" } }
+        expect: { status: accepted }
+      - send: { id: $id.c4, type: transfer.start, data: { transferId: $id.t, sourceId: $id.a, targetId: $id.b, amount: 30 } }
+        expect: { status: accepted }
+      - run_host: {}
+      - rewind: { name: transfer }
+      - run_host: {}
+        expect: { processed: 3 }
+      - stream: { name: "account-$id.a" }
+        expect: { types: [AccountOpened, ledger.handled, Deposited, ledger.handled, Withdrawn, ledger.handled] }
+      - stream: { name: "account-$id.b" }
+        expect: { types: [AccountOpened, ledger.handled, Deposited, ledger.handled] }
+      - stream: { name: "transfer-$id.t" }
+        expect: { types: [TransferStarted, ledger.handled, TransferCompleted, ledger.handled] }
+
+  - name: a clock sends its commands one time in each interval
+    steps:
+      - send: { id: $id.c1, type: account.open, data: { accountId: $id.a, customerId: "x" } }
+        expect: { status: accepted }
+      - send: { id: $id.c2, type: account.open, data: { accountId: $id.b, customerId: "y" } }
+        expect: { status: accepted }
+      - send: { id: $id.c3, type: account.open, data: { accountId: $id.c, customerId: "z" } }
+        expect: { status: accepted }
+      - send: { id: $id.c4, type: account.close, data: { accountId: $id.c } }
+        expect: { status: accepted }
+      - clock: { name: touch, at: "2026-01-01T00:00:10Z" }
+        expect: { sent: 2, replayed: 0 }
+      - clock: { name: touch, at: "2026-01-01T00:00:50Z" }
+        expect: { sent: 2, replayed: 2 }
+      - clock: { name: touch, at: "2026-01-01T00:01:05Z" }
+        expect: { sent: 2, replayed: 0 }
+      - stream: { name: "account-$id.a" }
+        expect: { types: [AccountOpened, ledger.handled, ledger.handled, ledger.handled] }
+      - stream: { name: "account-$id.c" }
+        expect: { types: [AccountOpened, ledger.handled, AccountClosed, ledger.handled] }
+
+  - name: the CloudEvents form of an event
+    steps:
+      - send: { id: $id.c1, type: account.open, data: { accountId: $id.a, customerId: "x" } }
+        expect: { status: accepted }
+      - cloud_event: { stream: "account-$id.a", position: 0, source: "https://example.com/ledger" }
+        expect:
+          specversion: "1.0"
+          source: https://example.com/ledger
+          type: AccountOpened
+          subject: "account-$id.a"
+          datacontenttype: application/json
+          data: { accountId: $id.a, customerId: "x" }
+          ledgerposition: "0"
+          ledgercausationid: $id.c1
