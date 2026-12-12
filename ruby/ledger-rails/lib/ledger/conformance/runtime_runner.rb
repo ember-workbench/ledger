@@ -1,0 +1,149 @@
+# frozen_string_literal: true
+
+module Ledger
+  module Conformance
+    # Runs the runtime suite on the account fixture (conformance/runtime/fixture.md).
+    #
+    #   runner = Ledger::Conformance::RuntimeRunner.new(
+    #     store: Ledger::Stores::Memory.new,
+    #     runtime: ->(store) { Ledger::Runtime.new(message_store: store, handlers: [...], presenters: [...]) },
+    #     projection: AccountFixture::Projection
+    #   )
+    #
+    # The store must respond to `clear!`: each case starts with an empty message store.
+    class RuntimeRunner
+      attr_reader :store, :projection
+
+      def initialize(store:, runtime:, projection:)
+        @store = store
+        @runtime_factory = runtime
+        @projection = projection
+      end
+
+      def cases = Conformance.load_cases("runtime")
+
+      def run(kase)
+        store.clear!
+        @runtime = @runtime_factory.call(store)
+        vars = {}
+        kase.fetch("steps").each_with_index { |raw, index| run_step(raw, vars, "step #{index + 1}") }
+      end
+
+      private
+
+      def run_step(raw, vars, label, index = nil)
+        if raw.key?("repeat")
+          repeat = raw["repeat"]
+          Integer(repeat.fetch("times")).times do |n|
+            run_step(repeat.fetch("step"), vars, "#{label} (repeat #{n})", n)
+          end
+          return
+        end
+
+        step = Placeholders.substitute(raw, vars, index)
+        operation, arguments = step.find { |key, _| key != "expect" }
+        actual = perform(operation, arguments || {})
+        expect = step["expect"]
+        return unless expect
+
+        expect = expect.dup
+        expect = expect.transform_values { |value| value.is_a?(Array) ? value.sort : value } if operation == "contract"
+        if expect.key?("count_at_least")
+          minimum = expect.delete("count_at_least")
+          raise Failure, "#{label} (#{operation}): expected at least #{minimum}, got #{actual['count']}" if actual["count"] < minimum
+        end
+        Matching.check!(expect, actual, "#{label} (#{operation})")
+      end
+
+      def perform(operation, args)
+        case operation
+        when "send" then send_command(args)
+        when "consume" then consume(args.fetch("category"))
+        when "result" then result_hash(@runtime.result(args.fetch("id")))
+        when "entity" then entity(args.fetch("id"), schema_version: args["schema_version"])
+        when "present" then @runtime.present(args.fetch("name"), args.fetch("id"))
+        when "stream" then stream(args.fetch("name"))
+        when "write_raw"
+          store.write([MessageData.new(type: args.fetch("type"), data: args["data"] || {},
+                                       metadata: args["metadata"] || {})], args.fetch("stream"))
+          nil
+        when "compare_entity" then compare_entity(args.fetch("id"))
+        when "causation" then causation(args.fetch("stream"), args.fetch("position"))
+        when "contract" then contract
+        else raise Failure, "The runtime suite has no operation #{operation}"
+        end
+      end
+
+      def send_command(args)
+        interfere = args["interfere"].to_i
+        if interfere.positive?
+          remaining = interfere
+          @runtime.before_entity_write = lambda do |stream|
+            next unless remaining.positive?
+
+            remaining -= 1
+            store.write([MessageData.new(type: "ledger.test.interference", data: {})], stream)
+          end
+        end
+        result = @runtime.send_command(args.fetch("type"), data: args["data"] || {}, id: args["id"], mode: args["mode"])
+        result_hash(result)
+      ensure
+        @runtime.before_entity_write = nil
+      end
+
+      def result_hash(result)
+        { "status" => result.status.to_s, "events" => result.events.map(&:type), "reason" => result.reason,
+          "replayed" => result.replayed, "attempts" => result.attempts }
+      end
+
+      def consume(category)
+        consumer = Consumer.new(message_store: store, category: category, name: "conformance")
+        counts = consumer.run_once { |message| @runtime.consume_command(message) }
+        { "handled" => counts[:handled], "skipped" => counts[:skipped], "unfinished" => counts[:unfinished] }
+      end
+
+      def new_store = Store.new(message_store: store, projection: projection, category: projection_category)
+
+      def projection_category = "account"
+
+      def entity(id, schema_version: nil)
+        entity, version, info = new_store.fetch(id, use_cache: false, schema_version: schema_version)
+        entity.to_data.merge("version" => version, "snapshot_used" => info.snapshot_used)
+      end
+
+      def compare_entity(id)
+        with_snapshots, _version, info = new_store.fetch(id, use_cache: false)
+        full, = new_store.fetch(id, use_cache: false, snapshots: false)
+        equal = with_snapshots.to_data == full.to_data && with_snapshots.command_position == full.command_position
+        { "equal" => equal, "snapshot_used" => info.snapshot_used }
+      end
+
+      def stream(name)
+        messages = []
+        position = 0
+        loop do
+          batch = store.read_stream(name, position: position, batch_size: 500)
+          messages.concat(batch)
+          break if batch.size < 500
+
+          position = batch.last.position + 1
+        end
+        { "types" => messages.map(&:type), "count" => messages.size }
+      end
+
+      def causation(stream, position)
+        store.read_stream(stream, position: position, batch_size: 1).first&.metadata || {}
+      end
+
+      # The contract lists are compared as sets: the runner sorts both sides.
+      def contract
+        contract = Contract.new(@runtime).to_h
+        {
+          "commands" => contract["commands"].map { |command| command["type"] }.sort,
+          "events" => contract["events"].map { |event| event["type"] }.sort,
+          "presenters" => contract["presenters"].map { |presenter| presenter["name"] }.sort
+        }
+      end
+    end
+  end
+end
