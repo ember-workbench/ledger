@@ -1,9 +1,9 @@
 [project]
 name = "rewards-demo"
 version = "0.1.0"
-description = "The rewards registry of the Ledger demo, on Django."
+description = "The rewards registry of the Ledger demo, and its Django server."
 requires-python = ">=3.11"
-dependencies = ["ledger-core", "pyyaml>=6.0"]
+dependencies = ["ledger-core", "ledger-django", "django>=5.2", "pyyaml>=6.0"]
 
 [dependency-groups]
 dev = ["pytest>=8.3", "ruff>=0.8"]
@@ -13,6 +13,7 @@ package = false
 
 [tool.uv.sources]
 ledger-core = { path = "../../../python/ledger-core", editable = true }
+ledger-django = { path = "../../../python/ledger-django", editable = true }
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -27,4 +28,4 @@ target-version = "py311"
 select = ["E", "F", "I", "UP", "B", "BLE"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["rewards"]
+known-first-party = ["rewards", "demo"]

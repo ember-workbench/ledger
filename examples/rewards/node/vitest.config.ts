@@ -10,6 +10,7 @@ export default defineConfig({
       { find: /^@ledger-ts\/server$/, replacement: server('index.ts') },
       { find: /^@ledger-ts\/server\/conformance$/, replacement: server('conformance/index.ts') },
       { find: /^@ledger-ts\/server\/testing$/, replacement: server('testing.ts') },
+      { find: /^@ledger-ts\/server\/scribe$/, replacement: server('scribe.ts') },
     ],
   },
   test: {

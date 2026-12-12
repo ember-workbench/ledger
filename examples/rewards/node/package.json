@@ -4,19 +4,23 @@
   "description": "The rewards registry of the Ledger demo, on @ledger-ts/server.",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./server": "./src/server.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "start": "tsx src/main.ts"
   },
   "dependencies": {
     "@ledger-ts/server": "workspace:*",
-    "yaml": "^2.9.1"
+    "yaml": "^2.9.1",
+    "@scribe-ts/server": "^1.1.0"
   },
   "devDependencies": {
     "@types/node": "^22.19.0",
     "typescript": "^7.0.2",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "tsx": "^4.21.0"
   }
 }

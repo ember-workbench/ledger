@@ -5,15 +5,17 @@ from __future__ import annotations
 import json
 import re
 import uuid
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 import jsonschema
 import pytest
+from django.conf import settings
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.db import transaction
-from django.test import Client
+from django.test import Client, override_settings
 from ledger_django_testapp.models import PointsBalance
 from ledger_django_testapp.support import PUBLISHER
 from scribe_django.models import CommandChange, CommandLog, CommandRun
@@ -353,3 +355,19 @@ class _Output:
 
     def flush(self) -> None:
         pass
+
+
+def test_the_clock_setting_gives_the_time_of_the_runtime() -> None:
+    moment = datetime(2026, 3, 1, 10, tzinfo=UTC)
+    with override_settings(LEDGER={**settings.LEDGER, "CLOCK": lambda: moment}):
+        ledger_django.reset()
+        try:
+            runtime = ledger_django.runtime()
+            assert runtime.clock() == moment
+            result = runtime.send_command("points.open", data={"accountId": "c1", "owner": "alice"})
+            command = runtime.message_store.message_by_id(result.command_id)
+            assert command is not None
+            assert command.metadata["commandTime"] == "2026-03-01T10:00:00.000Z"
+        finally:
+            ledger_django.reset()
+    ledger_django.reset()

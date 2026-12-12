@@ -344,6 +344,17 @@ class RailsTest < ActionDispatch::IntegrationTest
     assert_equal "points-a1", server.on("ledger.entity.points-a1").first.dig("data", "id")
   end
 
+  def test_the_clock_setting_gives_the_time_of_the_runtime
+    time = Time.utc(2026, 3, 1, 10)
+    Ledger::Rails.configure { |config| config.clock = -> { time } }
+    assert_equal time, Ledger::Rails.runtime.clock.call
+    result = Ledger::Rails.runtime.send_command("points.open", data: { "accountId" => "c1", "owner" => "alice" })
+    assert_equal "2026-03-01T10:00:00.000Z",
+                 Ledger::Rails.runtime.message_store.message_by_id(result.command_id).metadata["commandTime"]
+  ensure
+    Ledger::Rails.configure { |config| config.clock = nil }
+  end
+
   def test_the_scribe_catalog_has_the_ledger_commands
     get "/scribe/commands", headers: { "X-User" => "alice" }
     commands = JSON.parse(response.body)["data"].to_h { |command| [command["id"], command["attributes"]] }

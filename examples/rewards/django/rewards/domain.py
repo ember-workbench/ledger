@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -334,12 +335,72 @@ class AccountCommand(Command):
     account_id = field.string(required=True)
 
 
-class OpenAccount(AccountCommand):
+# The policies of the demo. Over HTTP, the ID of the account comes from the Scribe context
+# `points_account`.
+
+
+@dataclass(frozen=True)
+class DemoUser:
+    """A user of the demo. A member has the ID of the member; the admin has `admin=True`."""
+
+    id: str
+    admin: bool = False
+
+
+def member_of(account_id: str) -> str:
+    """The member of an account ID `<member>+<program>`."""
+    return account_id.split("+", 1)[0]
+
+
+def is_admin(user: Any) -> bool:
+    return getattr(user, "admin", False) is True
+
+
+def member_or_admin(user: Any, context: dict[str, str]) -> bool:
+    """The admin, or the member of the account in the context. The Scribe catalog asks with no
+    context: then any user can see the command. A run always has the context, because the
+    account is a need of the command."""
+    if is_admin(user):
+        return True
+    if user is None:
+        return False
+    account = context.get("points_account")
+    return account is None or member_of(account) == str(user.id)
+
+
+def admin_only(user: Any, context: dict[str, str]) -> bool:
+    return is_admin(user)
+
+
+def internal_only(user: Any, context: dict[str, str]) -> bool:
+    """A command that only a process or a clock sends. HTTP cannot send it."""
+    return False
+
+
+class MemberCommand(AccountCommand):
+    """A command that the member of the account or the admin sends."""
+
+    entity_from = "points_account"
+    allowed = staticmethod(member_or_admin)  # type: ignore[assignment]
+
+
+class AdminCommand(AccountCommand):
+    """A command that only the admin sends."""
+
+    entity_from = "points_account"
+    allowed = staticmethod(admin_only)  # type: ignore[assignment]
+
+
+class InternalCommand(AccountCommand):
+    allowed = staticmethod(internal_only)  # type: ignore[assignment]
+
+
+class OpenAccount(MemberCommand):
     type = "points.open_account"
     title = "Open a points account"
 
 
-class Earn(AccountCommand):
+class Earn(MemberCommand):
     type = "points.earn"
     title = "Earn points"
     mode = "async"
@@ -353,7 +414,7 @@ class Earn(AccountCommand):
     available_time = field.string()
 
 
-class Redeem(AccountCommand):
+class Redeem(MemberCommand):
     type = "points.redeem"
     title = "Redeem points"
     rejects = [Rejection(RedemptionRejected, [*STATUS_REASONS, "invalid_points", "duplicate_redemption", "insufficient_points"])]
@@ -362,7 +423,7 @@ class Redeem(AccountCommand):
     points = field.integer(required=True)
 
 
-class Reserve(AccountCommand):
+class Reserve(MemberCommand):
     type = "points.reserve"
     title = "Hold points"
     rejects = [Rejection(ReservationRejected, [*STATUS_REASONS, "invalid_points", "duplicate_hold", "insufficient_points"])]
@@ -372,7 +433,7 @@ class Reserve(AccountCommand):
     end_time = field.string(required=True)
 
 
-class Capture(AccountCommand):
+class Capture(MemberCommand):
     type = "points.capture"
     title = "Capture a hold"
     rejects = [Rejection(CaptureRejected, ["not_open", "closed", "no_hold", "hold_ended"])]
@@ -380,14 +441,14 @@ class Capture(AccountCommand):
     hold_id = field.string(required=True)
 
 
-class Release(AccountCommand):
+class Release(MemberCommand):
     type = "points.release"
     title = "Release a hold"
 
     hold_id = field.string(required=True)
 
 
-class ReverseEarn(AccountCommand):
+class ReverseEarn(AdminCommand):
     type = "points.reverse_earn"
     title = "Reverse an earn"
     mode = "async"
@@ -396,7 +457,7 @@ class ReverseEarn(AccountCommand):
     reference = field.string(required=True)
 
 
-class Refund(AccountCommand):
+class Refund(AdminCommand):
     type = "points.refund"
     title = "Refund a redemption"
     mode = "async"
@@ -405,7 +466,7 @@ class Refund(AccountCommand):
     redemption_id = field.string(required=True)
 
 
-class Adjust(AccountCommand):
+class Adjust(AdminCommand):
     type = "points.adjust"
     title = "Adjust points"
     rejects = [
@@ -418,34 +479,35 @@ class Adjust(AccountCommand):
     expiry_time = field.string()
 
 
-class Expire(AccountCommand):
+class Expire(InternalCommand):
     type = "points.expire"
     mode = "async"
 
 
-class ExtendExpiry(AccountCommand):
+class ExtendExpiry(AdminCommand):
     type = "points.extend_expiry"
+    title = "Extend the expiry of the lots"
     mode = "async"
 
     expiry_time = field.string(required=True)
 
 
-class SuspendAccount(AccountCommand):
+class SuspendAccount(AdminCommand):
     type = "points.suspend_account"
     title = "Suspend an account"
 
 
-class ReinstateAccount(AccountCommand):
+class ReinstateAccount(AdminCommand):
     type = "points.reinstate_account"
     title = "Reinstate an account"
 
 
-class CloseAccount(AccountCommand):
+class CloseAccount(AdminCommand):
     type = "points.close_account"
     title = "Close an account"
 
 
-class SendTransfer(AccountCommand):
+class SendTransfer(InternalCommand):
     type = "points.send_transfer"
     rejects = [Rejection(TransferDeclined, [*STATUS_REASONS, "insufficient_points"])]
 
@@ -453,7 +515,7 @@ class SendTransfer(AccountCommand):
     points = field.integer(required=True)
 
 
-class ReceiveTransfer(AccountCommand):
+class ReceiveTransfer(InternalCommand):
     type = "points.receive_transfer"
     rejects = [Rejection(TransferRefused, ["not_open", "closed"])]
 
@@ -461,7 +523,7 @@ class ReceiveTransfer(AccountCommand):
     lots = field.value(Allocation, array=True, default=list)
 
 
-class ReturnTransfer(AccountCommand):
+class ReturnTransfer(InternalCommand):
     type = "points.return_transfer"
 
     transfer_id = field.string(required=True)
@@ -481,6 +543,7 @@ class Transfer(TransferCommand):
     type = "points.transfer"
     title = "Transfer points"
     mode = "async"
+    allowed = staticmethod(admin_only)  # type: ignore[assignment]
     rejects = [Rejection(TransferFailed, ["invalid_points", "same_account"])]
 
     source_id = field.string(required=True)
@@ -490,10 +553,12 @@ class Transfer(TransferCommand):
 
 class CompleteTransfer(TransferCommand):
     type = "points.complete_transfer"
+    allowed = staticmethod(internal_only)  # type: ignore[assignment]
 
 
 class FailTransfer(TransferCommand):
     type = "points.fail_transfer"
+    allowed = staticmethod(internal_only)  # type: ignore[assignment]
     reason = field.string(required=True)
 
 

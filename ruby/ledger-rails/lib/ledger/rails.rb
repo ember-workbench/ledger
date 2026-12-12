@@ -44,7 +44,8 @@ module Ledger
           processes: config.process_classes,
           clocks: config.clock_classes,
           publisher: AfterCommitPublisher.new(config.publisher),
-          max_attempts: config.max_attempts
+          max_attempts: config.max_attempts,
+          **(config.clock ? { clock: config.clock } : {})
         )
       end
 

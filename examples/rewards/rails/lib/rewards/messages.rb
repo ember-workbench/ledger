@@ -213,17 +213,33 @@ module Rewards
     category :points_account
     id_field :account_id
     attribute :account_id, :string, required: true
+
+    # A command that the member of the account or the admin sends.
+    def self.for_member
+      entity_from :points_account
+      allowed(&Policies::MEMBER_OR_ADMIN)
+    end
+
+    # A command that only the admin sends.
+    def self.for_admin
+      entity_from :points_account
+      allowed(&Policies::ADMIN_ONLY)
+    end
+
+    def self.internal = allowed(&Policies::INTERNAL_ONLY)
   end
 
   STATUS_REASONS = %i[not_open closed suspended].freeze
 
   class OpenAccount < AccountCommand
     type "points.open_account"
+    for_member
     title "Open a points account"
   end
 
   class Earn < AccountCommand
     type "points.earn"
+    for_member
     title "Earn points"
     mode :async
     reserve :earn_reference, field: :reference, rejection: EarnRejected
@@ -238,6 +254,7 @@ module Rewards
 
   class Redeem < AccountCommand
     type "points.redeem"
+    for_member
     title "Redeem points"
     rejects RedemptionRejected, reasons: STATUS_REASONS + %i[invalid_points duplicate_redemption insufficient_points]
 
@@ -247,6 +264,7 @@ module Rewards
 
   class Reserve < AccountCommand
     type "points.reserve"
+    for_member
     title "Hold points"
     rejects ReservationRejected, reasons: STATUS_REASONS + %i[invalid_points duplicate_hold insufficient_points]
 
@@ -257,6 +275,7 @@ module Rewards
 
   class Capture < AccountCommand
     type "points.capture"
+    for_member
     title "Capture a hold"
     rejects CaptureRejected, reasons: %i[not_open closed no_hold hold_ended]
 
@@ -265,6 +284,7 @@ module Rewards
 
   class Release < AccountCommand
     type "points.release"
+    for_member
     title "Release a hold"
 
     attribute :hold_id, :string, required: true
@@ -272,6 +292,7 @@ module Rewards
 
   class ReverseEarn < AccountCommand
     type "points.reverse_earn"
+    for_admin
     title "Reverse an earn"
     mode :async
     rejects ReversalRejected, reasons: %i[not_open closed no_earn]
@@ -281,6 +302,7 @@ module Rewards
 
   class Refund < AccountCommand
     type "points.refund"
+    for_admin
     title "Refund a redemption"
     mode :async
     rejects RefundRejected, reasons: %i[not_open closed no_redemption already_refunded]
@@ -290,6 +312,7 @@ module Rewards
 
   class Adjust < AccountCommand
     type "points.adjust"
+    for_admin
     title "Adjust points"
     rejects AdjustmentRejected, reasons: %i[not_open closed invalid_points duplicate_adjustment insufficient_points]
 
@@ -301,11 +324,14 @@ module Rewards
 
   class Expire < AccountCommand
     type "points.expire"
+    internal
     mode :async
   end
 
   class ExtendExpiry < AccountCommand
     type "points.extend_expiry"
+    for_admin
+    title "Extend the expiry of the lots"
     mode :async
 
     attribute :expiry_time, :string, required: true
@@ -313,21 +339,25 @@ module Rewards
 
   class SuspendAccount < AccountCommand
     type "points.suspend_account"
+    for_admin
     title "Suspend an account"
   end
 
   class ReinstateAccount < AccountCommand
     type "points.reinstate_account"
+    for_admin
     title "Reinstate an account"
   end
 
   class CloseAccount < AccountCommand
     type "points.close_account"
+    for_admin
     title "Close an account"
   end
 
   class SendTransfer < AccountCommand
     type "points.send_transfer"
+    internal
     rejects TransferDeclined, reasons: STATUS_REASONS + %i[insufficient_points]
 
     attribute :transfer_id, :string, required: true
@@ -336,6 +366,7 @@ module Rewards
 
   class ReceiveTransfer < AccountCommand
     type "points.receive_transfer"
+    internal
     rejects TransferRefused, reasons: %i[not_open closed]
 
     attribute :transfer_id, :string, required: true
@@ -344,6 +375,7 @@ module Rewards
 
   class ReturnTransfer < AccountCommand
     type "points.return_transfer"
+    internal
 
     attribute :transfer_id, :string, required: true
     attribute :lots, Allocation, array: true, default: -> { [] }
@@ -358,6 +390,7 @@ module Rewards
 
   class Transfer < TransferCommand
     type "points.transfer"
+    allowed(&Policies::ADMIN_ONLY)
     title "Transfer points"
     mode :async
     rejects TransferFailed, reasons: %i[invalid_points same_account]
@@ -369,10 +402,12 @@ module Rewards
 
   class CompleteTransfer < TransferCommand
     type "points.complete_transfer"
+    allowed(&Policies::INTERNAL_ONLY)
   end
 
   class FailTransfer < TransferCommand
     type "points.fail_transfer"
+    allowed(&Policies::INTERNAL_ONLY)
     attribute :reason, :string, required: true
   end
 end

@@ -19,6 +19,7 @@ module Rewards
 end
 
 require_relative "rewards/values"
+require_relative "rewards/policies"
 require_relative "rewards/messages"
 require_relative "rewards/account"
 require_relative "rewards/transfer"

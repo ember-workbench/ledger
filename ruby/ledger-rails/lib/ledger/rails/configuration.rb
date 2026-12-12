@@ -28,6 +28,9 @@ module Ledger
       # The policy of the inspect routes: a proc of the user. The default allows no user. The
       # routes show each message and entity, so allow only admins.
       attr_accessor :inspect_allowed
+      # The clock of the runtime: a proc that gives the time. The default is the system clock.
+      # The time of a command comes from it.
+      attr_accessor :clock
 
       def initialize
         @handlers = []
@@ -43,6 +46,7 @@ module Ledger
         @max_attempts = 3
         @poll_interval = 0.1
         @inspect_allowed = ->(_user) { false }
+        @clock = nil
       end
 
       def handler_classes = constants(handlers)

@@ -15,6 +15,7 @@ LEDGER = {
     "MAX_ATTEMPTS": 3,         # the attempts of a handler after version conflicts
     "POLL_INTERVAL": 0.1,      # the host waits this many seconds after a read with no messages
     "INSPECT_ALLOWED": None,   # inspect_allowed(user) -> bool, for the inspect routes. Default: no user
+    "CLOCK": None,             # clock() -> datetime, the time of the runtime. Default: now, in UTC
 }
 ```
 
@@ -25,6 +26,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any
 
 from django.conf import settings
@@ -68,6 +70,7 @@ class Settings:
     max_attempts: int
     poll_interval: float
     inspect_allowed: Callable[[Any], bool]
+    clock: Callable[[], datetime] | None = None
 
 
 def ledger_settings() -> Settings:
@@ -101,6 +104,7 @@ def ledger_settings() -> Settings:
         max_attempts=int(options.get("MAX_ATTEMPTS", 3)),
         poll_interval=float(options.get("POLL_INTERVAL", 0.1)),
         inspect_allowed=_load(options.get("INSPECT_ALLOWED")) or _nobody,
+        clock=_load(options.get("CLOCK")),
     )
 
 

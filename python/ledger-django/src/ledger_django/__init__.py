@@ -39,6 +39,7 @@ def runtime() -> Runtime:
             from .publishers import AfterCommitPublisher
 
             options = ledger_settings()
+            extra: dict[str, Any] = {"clock": options.clock} if options.clock else {}
             _runtime = Runtime(
                 options.store(),
                 handlers=options.handlers,
@@ -48,6 +49,7 @@ def runtime() -> Runtime:
                 clocks=options.clocks,
                 publisher=AfterCommitPublisher(options.publisher, using=options.database),
                 max_attempts=options.max_attempts,
+                **extra,
             )
         return _runtime
 

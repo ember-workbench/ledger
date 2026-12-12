@@ -137,6 +137,7 @@ topic.
 | `MAX_ATTEMPTS`  | `3`                           | The attempts of a handler after version conflicts.     |
 | `POLL_INTERVAL` | `0.1`                         | The seconds that `ledger_consume` waits after an empty read. |
 | `INSPECT_ALLOWED` | no user                     | `inspect_allowed(user)`: the policy of the inspect routes. |
+| `CLOCK`         | now, in UTC                   | `clock()`: the time of the runtime. The time of a command comes from it. |
 
 ## Views
 

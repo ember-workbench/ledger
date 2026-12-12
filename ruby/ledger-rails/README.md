@@ -140,6 +140,12 @@ runner.cases.each { |kase| runner.run(kase) if runner.supported?(kase) }
 
 See [docs/cli.md](../../docs/cli.md).
 
+## The clock
+
+`config.clock = -> { Time.now.utc }` sets the clock of the runtime. The time of a command comes
+from it, so a handler that reads `time` gets it. The default is the system clock. A demo or a
+staging app can move the time with it.
+
 ## Inspect
 
 `config.inspect_allowed = ->(user) { user&.admin? }` opens the inspect routes to the users that

@@ -218,6 +218,25 @@ The process `rewards_transfer` reads `pointsTransfer`, and `pointsAccount` with 
 - `points.complete_transfer` gives `TransferCompleted`, and `points.fail_transfer` gives
   `TransferFailed`, when the transfer has started. Else no events.
 
+## The policies of the demo
+
+A user of the demo is a member (`{ id: "m1" }`) or the admin (`{ id: "admin", admin: true }`).
+Over HTTP, the ID of an account comes from the Scribe context `points_account`, not from the
+arguments.
+
+| Policy          | Commands                                                                                     |
+| --------------- | -------------------------------------------------------------------------------------------- |
+| member or admin | `open_account`, `earn`, `redeem`, `reserve`, `capture`, `release`                            |
+| admin           | `reverse_earn`, `refund`, `adjust`, `extend_expiry`, `suspend_account`, `reinstate_account`, `close_account`, `transfer` |
+| none (internal) | `expire` (the clock), `send_transfer`, `receive_transfer`, `return_transfer`, `complete_transfer`, `fail_transfer` (the process) |
+
+"Member or admin" allows the member of the account in the context. The Scribe catalog asks with
+no context: then any user sees the command. A run always has the context, because the account is
+a need. A process and a clock send their commands to the runtime, so a policy does not stop them.
+
+In a real app the shop server sends `points.earn`. The demo lets the member send it from the
+checkout page.
+
 ## The rule of the totals
 
 For each account, after each event:
@@ -258,7 +277,10 @@ checks this rule.
   expired and the forfeited points. `outstanding` is the sum of the balances of the program at
   the end of the month.
 
-The demo keeps the rows in memory and rebuilds the views at start.
+The demo keeps the rows in memory and rebuilds the views at start. So the host runs in the
+process of the HTTP routes. A row in memory does not roll back with a transaction: after a
+version conflict, an inline view can keep a change. A real app keeps the rows in tables of its
+database.
 
 ## The expiry clock
 

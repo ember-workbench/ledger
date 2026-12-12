@@ -13,6 +13,7 @@ import {
   type DataOf,
   type HandlerContext,
   type Message,
+  type Policy,
 } from '@ledger-ts/server'
 
 /** The term of a lot that comes back from a refund after its expiry time. */
@@ -226,9 +227,42 @@ export const TransferFailed = event('TransferFailed', { transferId: field.string
 // The commands of an account
 
 const STATUS_REASONS = ['not_open', 'closed', 'suspended']
-const onAccount = { category: 'pointsAccount', idField: 'accountId' } as const
 
-export const OpenAccount = command('points.open_account', { accountId: accountId() }, { ...onAccount, title: 'Open a points account' })
+// The policies of the demo. A user is `{ id }`, and an admin has `admin: true`. Over HTTP, the ID
+// of the account comes from the Scribe context `points_account`.
+
+/** A user of the demo. */
+export interface DemoUser {
+  id: string
+  admin?: boolean
+}
+
+/** The member of an account ID `<member>+<program>`. */
+export const memberOf = (accountId: string): string => accountId.split('+')[0] ?? ''
+
+export const isAdmin = (user: unknown): boolean => (user as DemoUser | null)?.admin === true
+
+/**
+ * The admin, or the member of the account in the context. The Scribe catalog asks with no
+ * context: then any user can see the command. A run always has the context, because the account
+ * is a need of the command.
+ */
+export const memberOrAdmin: Policy = (user, context) => {
+  if (isAdmin(user)) return true
+  if (user == null) return false
+  const account = context['points_account']
+  return account === undefined || memberOf(account) === (user as DemoUser).id
+}
+export const adminOnly: Policy = (user) => isAdmin(user)
+/** A command that only a process or a clock sends. HTTP cannot send it. */
+export const internalOnly: Policy = () => false
+
+const onAccount = { category: 'pointsAccount', idField: 'accountId' } as const
+const forMember = { ...onAccount, entityFrom: 'points_account', allowed: memberOrAdmin } as const
+const forAdmin = { ...onAccount, entityFrom: 'points_account', allowed: adminOnly } as const
+const internal = { ...onAccount, allowed: internalOnly } as const
+
+export const OpenAccount = command('points.open_account', { accountId: accountId() }, { ...forMember, title: 'Open a points account' })
 
 export const Earn = command(
   'points.earn',
@@ -241,7 +275,7 @@ export const Earn = command(
     availableTime: field.string(),
   },
   {
-    ...onAccount,
+    ...forMember,
     title: 'Earn points',
     mode: 'async',
     reserve: { category: 'earnReference', field: 'reference', rejection: EarnRejected },
@@ -253,7 +287,7 @@ export const Redeem = command(
   'points.redeem',
   { accountId: accountId(), redemptionId: field.string({ required: true }), points: field.integer({ required: true }) },
   {
-    ...onAccount,
+    ...forMember,
     title: 'Redeem points',
     rejects: [{ event: RedemptionRejected, reasons: [...STATUS_REASONS, 'invalid_points', 'duplicate_redemption', 'insufficient_points'] }],
   },
@@ -268,7 +302,7 @@ export const Reserve = command(
     endTime: field.string({ required: true }),
   },
   {
-    ...onAccount,
+    ...forMember,
     title: 'Hold points',
     rejects: [{ event: ReservationRejected, reasons: [...STATUS_REASONS, 'invalid_points', 'duplicate_hold', 'insufficient_points'] }],
   },
@@ -278,7 +312,7 @@ export const Capture = command(
   'points.capture',
   { accountId: accountId(), holdId: field.string({ required: true }) },
   {
-    ...onAccount,
+    ...forMember,
     title: 'Capture a hold',
     rejects: [{ event: CaptureRejected, reasons: ['not_open', 'closed', 'no_hold', 'hold_ended'] }],
   },
@@ -287,14 +321,14 @@ export const Capture = command(
 export const Release = command(
   'points.release',
   { accountId: accountId(), holdId: field.string({ required: true }) },
-  { ...onAccount, title: 'Release a hold' },
+  { ...forMember, title: 'Release a hold' },
 )
 
 export const ReverseEarn = command(
   'points.reverse_earn',
   { accountId: accountId(), reference: field.string({ required: true }) },
   {
-    ...onAccount,
+    ...forAdmin,
     title: 'Reverse an earn',
     mode: 'async',
     rejects: [{ event: ReversalRejected, reasons: ['not_open', 'closed', 'no_earn'] }],
@@ -305,7 +339,7 @@ export const Refund = command(
   'points.refund',
   { accountId: accountId(), redemptionId: field.string({ required: true }) },
   {
-    ...onAccount,
+    ...forAdmin,
     title: 'Refund a redemption',
     mode: 'async',
     rejects: [{ event: RefundRejected, reasons: ['not_open', 'closed', 'no_redemption', 'already_refunded'] }],
@@ -322,7 +356,7 @@ export const Adjust = command(
     expiryTime: field.string(),
   },
   {
-    ...onAccount,
+    ...forAdmin,
     title: 'Adjust points',
     rejects: [
       { event: AdjustmentRejected, reasons: ['not_open', 'closed', 'invalid_points', 'duplicate_adjustment', 'insufficient_points'] },
@@ -330,39 +364,40 @@ export const Adjust = command(
   },
 )
 
-export const Expire = command('points.expire', { accountId: accountId() }, { ...onAccount, mode: 'async' })
+export const Expire = command('points.expire', { accountId: accountId() }, { ...internal, mode: 'async' })
 export const ExtendExpiry = command(
   'points.extend_expiry',
   { accountId: accountId(), expiryTime: field.string({ required: true }) },
-  { ...onAccount, mode: 'async' },
+  { ...forAdmin, title: 'Extend the expiry of the lots', mode: 'async' },
 )
-export const SuspendAccount = command('points.suspend_account', { accountId: accountId() }, { ...onAccount, title: 'Suspend an account' })
+export const SuspendAccount = command('points.suspend_account', { accountId: accountId() }, { ...forAdmin, title: 'Suspend an account' })
 export const ReinstateAccount = command(
   'points.reinstate_account',
   { accountId: accountId() },
-  { ...onAccount, title: 'Reinstate an account' },
+  { ...forAdmin, title: 'Reinstate an account' },
 )
-export const CloseAccount = command('points.close_account', { accountId: accountId() }, { ...onAccount, title: 'Close an account' })
+export const CloseAccount = command('points.close_account', { accountId: accountId() }, { ...forAdmin, title: 'Close an account' })
 
 export const SendTransfer = command(
   'points.send_transfer',
   { accountId: accountId(), transferId: field.string({ required: true }), points: field.integer({ required: true }) },
-  { ...onAccount, rejects: [{ event: TransferDeclined, reasons: [...STATUS_REASONS, 'insufficient_points'] }] },
+  { ...internal, rejects: [{ event: TransferDeclined, reasons: [...STATUS_REASONS, 'insufficient_points'] }] },
 )
 export const ReceiveTransfer = command(
   'points.receive_transfer',
   { accountId: accountId(), transferId: field.string({ required: true }), lots: allocations() },
-  { ...onAccount, rejects: [{ event: TransferRefused, reasons: ['not_open', 'closed'] }] },
+  { ...internal, rejects: [{ event: TransferRefused, reasons: ['not_open', 'closed'] }] },
 )
 export const ReturnTransfer = command(
   'points.return_transfer',
   { accountId: accountId(), transferId: field.string({ required: true }), lots: allocations() },
-  onAccount,
+  internal,
 )
 
 // The commands of a transfer
 
 const onTransfer = { category: 'pointsTransfer', idField: 'transferId' } as const
+const transferInternal = { ...onTransfer, allowed: internalOnly } as const
 
 export const Transfer = command(
   'points.transfer',
@@ -374,13 +409,18 @@ export const Transfer = command(
   },
   {
     ...onTransfer,
+    allowed: adminOnly,
     title: 'Transfer points',
     mode: 'async',
     rejects: [{ event: TransferFailed, reasons: ['invalid_points', 'same_account'] }],
   },
 )
-export const CompleteTransfer = command('points.complete_transfer', { transferId: field.string({ required: true }) }, onTransfer)
-export const FailTransfer = command('points.fail_transfer', { transferId: field.string({ required: true }), reason: reason() }, onTransfer)
+export const CompleteTransfer = command('points.complete_transfer', { transferId: field.string({ required: true }) }, transferInternal)
+export const FailTransfer = command(
+  'points.fail_transfer',
+  { transferId: field.string({ required: true }), reason: reason() },
+  transferInternal,
+)
 
 // The account
 
