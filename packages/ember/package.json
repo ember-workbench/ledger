@@ -29,6 +29,10 @@
       "types": "./dist/codegen/index.d.ts",
       "default": "./dist/codegen/index.js"
     },
+    "./components/ledger-inspector": {
+      "types": "./dist/components/ledger-inspector.d.ts",
+      "default": "./dist/components/ledger-inspector.js"
+    },
     "./addon-main.js": "./addon-main.cjs",
     "./package.json": "./package.json"
   },
@@ -59,11 +63,13 @@
     "@scribe-ts/commands-client": "^1.1.0"
   },
   "peerDependencies": {
-    "ember-source": ">= 6.12.0"
+    "ember-source": ">= 6.12.0",
+    "@glimmer/component": ">= 2.0.0"
   },
   "devDependencies": {
     "@dovetail-ts/core": "^2.0.1",
     "@dovetail-ts/server": "^2.0.1",
+    "@glimmer/component": "^2.2.1",
     "@ledger-ts/server": "workspace:*",
     "@scribe-ts/server": "^1.1.0",
     "@types/node": "^22.19.0",

@@ -1,6 +1,9 @@
 # frozen_string_literal: true
 
 namespace :ledger do
+  tools = -> { Ledger::Tools.new(Ledger::Rails.runtime) }
+  finish = ->(status) { exit(status) unless status.zero? }
+
   desc "Run the consumers (commands, async views, processes) and the clocks until the process stops"
   task consume: :environment do
     host = Ledger::Rails::Host.new
@@ -10,14 +13,47 @@ namespace :ledger do
 
   desc "Clear a view and apply each event again: ledger:rebuild[account_balances]"
   task :rebuild, [:name] => :environment do |_task, args|
-    count = Ledger::Rails.runtime.rebuild_view(args.fetch(:name))
-    puts "ledger: #{count} events applied to #{args[:name]}"
+    finish.call(tools.call.rebuild(args.fetch(:name)))
   end
 
   desc "Write ledger-contract.json, for Millwork codegen. CONTRACT=<path> sets the file"
   task contract: :environment do
-    path = ENV.fetch("CONTRACT", "ledger-contract.json")
-    File.write(path, "#{Ledger::Contract.new(Ledger::Rails.runtime).to_json}\n")
-    puts "Wrote #{path}"
+    finish.call(tools.call.contract(ENV.fetch("CONTRACT", "ledger-contract.json")))
+  end
+
+  desc "List the streams of a category: ledger:streams[account]"
+  task :streams, [:category] => :environment do |_task, args|
+    finish.call(tools.call.streams(args.fetch(:category)))
+  end
+
+  desc "Print the messages of a stream or a category as JSON lines: ledger:read[account-1,0,100]"
+  task :read, %i[name position limit] => :environment do |_task, args|
+    finish.call(tools.call.read(args.fetch(:name), position: args[:position], limit: args[:limit]))
+  end
+
+  desc "Print the entity after each message of a stream as JSON lines: ledger:replay[account-1]"
+  task :replay, [:stream] => :environment do |_task, args|
+    finish.call(tools.call.replay(args.fetch(:stream)))
+  end
+
+  desc "Move the consumers with a name back to the start. Stop the host first: ledger:rewind[account_balances]"
+  task :rewind, [:name] => :environment do |_task, args|
+    finish.call(tools.call.rewind(args.fetch(:name), host: Ledger::Rails::Host.new))
+  end
+
+  namespace :snapshots do
+    desc "Make the store ignore the snapshots of a category, or of one entity: ledger:snapshots:drop[account,1]"
+    task :drop, %i[category id] => :environment do |_task, args|
+      finish.call(tools.call.drop_snapshots(args.fetch(:category), args[:id]))
+    end
+  end
+
+  desc "Run the store conformance suite on the database. It writes test streams: CONFIRM=yes"
+  task conformance: :environment do
+    unless ENV["CONFIRM"] == "yes"
+      warn "ledger: the suite writes streams in new test categories. Use a test database, and set CONFIRM=yes"
+      exit 1
+    end
+    finish.call(tools.call.conformance)
   end
 end

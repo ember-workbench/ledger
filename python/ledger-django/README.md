@@ -136,6 +136,7 @@ topic.
 | `USER_ID`       | the `ACTOR` of Scribe         | `user_id(user)`: the user of a command.                |
 | `MAX_ATTEMPTS`  | `3`                           | The attempts of a handler after version conflicts.     |
 | `POLL_INTERVAL` | `0.1`                         | The seconds that `ledger_consume` waits after an empty read. |
+| `INSPECT_ALLOWED` | no user                     | `inspect_allowed(user)`: the policy of the inspect routes. |
 
 ## Views
 
@@ -150,7 +151,15 @@ events. An async view runs in `ledger_consume`. See
 | ---------------------------------------- | ------------------------------------------------------ |
 | `ledger_consume`                         | Runs the host: the consumers of the command streams, the async views, the processes and the clocks. `--once` reads one time. `--group-member` and `--group-size` make a consumer group. |
 | `ledger_rebuild <view>`                  | Clears the view, applies each event again and moves the consumer of the view to the end. |
+| `ledger_streams <category>`              | Lists the streams of a category.                       |
+| `ledger_read <name>`                     | Prints the messages of a stream, or of a category, as JSON lines. `--position` and `--limit`. |
+| `ledger_replay <stream>`                 | Prints the entity after each message of a stream.      |
+| `ledger_rewind <name>`                   | Moves the consumers with the name back to the start. Stop the host first. |
+| `ledger_snapshots_drop <category> [id]`  | Makes the store ignore the snapshots of a category, or of one entity. |
+| `ledger_conformance --yes`               | Runs the store suite on the database. Use a test database. |
 | `ledger_contract --output <path>`        | Writes `ledger-contract.json` for `ledger-ember-types`. |
+
+See [docs/cli.md](../../docs/cli.md) for the commands and the inspect routes.
 
 ## Tests
 

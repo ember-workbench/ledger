@@ -11,7 +11,7 @@ require "ledger/rails"
 require "json_schemer"
 require_relative "support/points"
 
-ENV["DATABASE_URL"] = "sqlite3:#{File.join(Dir.mktmpdir('ledger-rails'), 'app.sqlite3')}"
+ENV["DATABASE_URL"] = "sqlite3:#{File.join(Dir.mktmpdir('ledger-rails'), 'app.sqlite3')}?timeout=10000"
 
 module LedgerDummy
   class Application < Rails::Application
@@ -38,6 +38,7 @@ Ledger::Rails.configure do |config|
   config.presenters = ["Points::PRESENTER"]
   config.views = ["Points::Balances"]
   config.publisher = LedgerDummy::PUBLISHER
+  config.inspect_allowed = ->(user) { user == "admin" }
 end
 
 Rails.application.initialize!
@@ -245,12 +246,74 @@ class RailsTest < ActionDispatch::IntegrationTest
     run_command("points.credit", arguments: { creditId: "r7", points: 12 }, context: { points_account: "a7" })
     Points::BalanceRow.update_all(balance: 999)
 
-    require "rake"
-    Rails.application.load_tasks if Rake::Task.tasks.none? { |task| task.name == "ledger:rebuild" }
+    load_ledger_tasks
     assert_output(/2 events applied to points_balances/) do
       Rake::Task["ledger:rebuild"].execute(Rake::TaskArguments.new([:name], ["points_balances"]))
     end
     assert_equal 12, Points::BalanceRow.find_by!(account_id: "a7").balance
+  end
+
+  def test_the_inspection_tasks_read_the_streams
+    open_account("a8")
+    run_command("points.credit", arguments: { creditId: "r8", points: 5 }, context: { points_account: "a8" })
+    load_ledger_tasks
+
+    assert_output(/points-a8\s+3\s+ledger.handled/) do
+      Rake::Task["ledger:streams"].execute(Rake::TaskArguments.new([:category], ["points"]))
+    end
+    output, = capture_io do
+      Rake::Task["ledger:read"].execute(Rake::TaskArguments.new(%i[name position limit], ["points-a8", "2"]))
+    end
+    assert_equal %w[points.credited ledger.handled], output.lines.map { |line| JSON.parse(line)["type"] }
+    output, = capture_io do
+      Rake::Task["ledger:replay"].execute(Rake::TaskArguments.new([:stream], ["points-a8"]))
+    end
+    assert_equal 5, JSON.parse(output.lines.last)["entity"]["balance"]
+  end
+
+  def test_the_conformance_task_needs_a_confirmation
+    load_ledger_tasks
+    ENV.delete("CONFIRM")
+    error = assert_raises(SystemExit) do
+      capture_io { Rake::Task["ledger:conformance"].execute }
+    end
+    assert_equal 1, error.status
+  ensure
+    ENV.delete("CONFIRM")
+  end
+
+  def test_each_task_has_one_action
+    load_ledger_tasks
+    tasks = Rake::Task.tasks.select { |task| task.name.start_with?("ledger:") }
+    assert_includes tasks.map(&:name), "ledger:snapshots:drop"
+    tasks.each { |task| assert_equal 1, task.actions.size, task.name }
+  end
+
+  def test_the_inspect_routes_are_for_the_allowed_users
+    open_account("a9")
+    run_command("points.credit", arguments: { creditId: "r9", points: 4 }, context: { points_account: "a9" })
+
+    get "/ledger/inspect/streams/points-a9", headers: { "X-User" => "alice" }
+    assert_response 403
+
+    get "/ledger/inspect/streams/points-a9", params: { position: "2" }, headers: { "X-User" => "admin" }
+    assert_response 200
+    body = JSON.parse(response.body)
+    assert_equal %w[points.credited ledger.handled], body["messages"].map { |message| message["type"] }
+    assert_equal "2", body["messages"].first["position"]
+    assert_equal [0, 0, 4, 4], body["entities"].map { |row| row["entity"]["balance"] }
+
+    get "/ledger/inspect/streams/points:command-a9", headers: { "X-User" => "admin" }
+    body = JSON.parse(response.body)
+    assert_equal %w[points.open points.credit], body["messages"].map { |message| message["type"] }
+    assert_nil body["entities"]
+
+    get "/ledger/inspect/categories/points", headers: { "X-User" => "admin" }
+    assert_equal [{ "streamName" => "points-a9", "version" => "3" }],
+                 JSON.parse(response.body)["streams"].map { |row| row.slice("streamName", "version") }
+
+    get "/ledger/inspect/streams/points-a9", params: { limit: "x" }, headers: { "X-User" => "admin" }
+    assert_response 400
   end
 
   def test_the_host_is_a_ledger_host
@@ -293,11 +356,10 @@ class RailsTest < ActionDispatch::IntegrationTest
   end
 
   def test_the_contract_task_writes_the_contract
-    require "rake"
-    Rails.application.load_tasks if Rake::Task.tasks.none? { |task| task.name == "ledger:contract" }
+    load_ledger_tasks
     path = File.join(Dir.mktmpdir("ledger-contract"), "ledger-contract.json")
     ENV["CONTRACT"] = path
-    assert_output(/Wrote/) { Rake::Task["ledger:contract"].execute }
+    assert_output(/ledger: wrote/) { Rake::Task["ledger:contract"].execute }
     assert_equal 3, JSON.parse(File.read(path))["commands"].size
   ensure
     ENV.delete("CONTRACT")
@@ -313,5 +375,10 @@ class RailsTest < ActionDispatch::IntegrationTest
     assert_equal "points_account", credit["entityFrom"]
     assert_nil contract["commands"].find { |command| command["type"] == "points.open" }["entityFrom"]
     assert_equal "async", contract["commands"].find { |command| command["type"] == "points.debit" }["mode"]
+  end
+
+  def load_ledger_tasks
+    require "rake"
+    Rails.application.load_tasks if Rake::Task.tasks.none? { |task| task.name == "ledger:contract" }
   end
 end

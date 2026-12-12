@@ -92,6 +92,16 @@ export default class WalletCard extends Component<{ Args: { accountId: string } 
   after each reconnect. It stops when its parent is destroyed.
 - Each request and each wait is a test waiter, so `await settled()` waits for them.
 
+## The inspector
+
+```ts
+import LedgerInspector from '@ledger-ts/ember/components/ledger-inspector'
+```
+
+`<LedgerInspector />` shows the streams of the entities that the page watches. Select a stream
+to read its messages, and the entity after each message. The server decides who can use it: see
+[docs/cli.md](../../docs/cli.md).
+
 ## Tests
 
 `@ledger-ts/ember/test-support` has `FakeLedger`, a fake server that runs in the browser:
@@ -120,3 +130,4 @@ ledger.presenter(Wallet, 'a1', { available: 30 })
 | `@ledger-ts/ember/client`       | `LedgerClient`, `dovetailTopics`, the refs. No Ember imports |
 | `@ledger-ts/ember/test-support` | `FakeLedger`, `MemoryTopics`                                 |
 | `@ledger-ts/ember/codegen`      | `generateTypes(contract)`                                    |
+| `@ledger-ts/ember/components/ledger-inspector` | `<LedgerInspector>`                           |

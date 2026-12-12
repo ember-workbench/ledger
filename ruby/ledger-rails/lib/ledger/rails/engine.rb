@@ -15,9 +15,8 @@ module Ledger
         Ledger::Rails.register_scribe_commands
       end
 
-      rake_tasks do
-        load File.expand_path("../../tasks/ledger.rake", __dir__)
-      end
+      # Rails loads lib/tasks/ledger.rake of the engine. Do not load it here: each task would run
+      # two times.
     end
   end
 end

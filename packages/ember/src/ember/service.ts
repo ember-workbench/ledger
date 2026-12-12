@@ -1,4 +1,5 @@
 import Service from '@ember/service'
+import { trackedObject } from '@ember/reactive/collections'
 import { waitForPromise } from '@ember/test-waiters'
 import { createCommandsClient } from '@scribe-ts/commands-client'
 import { type CommandsLike, LedgerClient, type LedgerClientOptions, type RunOptions } from '../client/client.js'
@@ -20,15 +21,35 @@ export interface LedgerServiceConfig extends Omit<LedgerClientOptions, 'commands
  */
 export default class LedgerService extends Service {
   #client: LedgerClient | null = null
+  #stopWatching: (() => void) | null = null
+  readonly #page = trackedObject<{ streams: string[] }>({ streams: [] })
 
   configure(config: LedgerServiceConfig): LedgerClient {
     const { commands, scribeUrl, ...options } = config
+    this.#stopWatching?.()
     this.#client = new LedgerClient({
       ...options,
       commands: commands ?? createCommandsClient({ baseUrl: scribeUrl ?? '/scribe', ...(options.fetch ? { fetch: options.fetch } : {}) }),
       track: (promise) => waitForPromise(promise),
     })
+    this.#page.streams = []
+    // A watch starts during a render. The tracked list changes after the render, in a microtask.
+    let queued = false
+    const client = this.#client
+    this.#stopWatching = client.onWatchedStreams(() => {
+      if (queued) return
+      queued = true
+      queueMicrotask(() => {
+        queued = false
+        if (this.#client === client) this.#page.streams = client.watchedStreams
+      })
+    })
     return this.#client
+  }
+
+  /** The streams of the entities that the page watches. Tracked: `<LedgerInspector>` shows them. */
+  get streamsOnPage(): string[] {
+    return this.#page.streams
   }
 
   get client(): LedgerClient {

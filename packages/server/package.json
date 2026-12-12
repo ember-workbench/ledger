@@ -27,7 +27,18 @@
       "types": "./dist/testing.d.ts",
       "default": "./dist/testing.js"
     },
+    "./tools": {
+      "types": "./dist/tools.d.ts",
+      "default": "./dist/tools.js"
+    },
+    "./cli": {
+      "types": "./dist/cli.d.ts",
+      "default": "./dist/cli.js"
+    },
     "./package.json": "./package.json"
+  },
+  "bin": {
+    "ledger-ts": "./dist/bin.js"
   },
   "files": [
     "dist",

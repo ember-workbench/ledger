@@ -33,7 +33,7 @@ describe('Scribe and the Ledger routes', () => {
     publisher = new MemoryPublisher()
     runtime = new Runtime({ messageStore: store, handlers: [pointsHandler], presenters: [pointsPresenter], publisher })
     const scribe = createServer({ store: memoryStore(), user, commands: scribeCommands({ runtime }) })
-    fetch = ledgerFetch({ scribe, runtime, user, userId })
+    fetch = ledgerFetch({ scribe, runtime, user, userId, inspectAllowed: (value) => userId(value) === 'admin' })
   })
 
   async function run(
@@ -58,6 +58,26 @@ describe('Scribe and the Ledger routes', () => {
   }
 
   const open = (id = 'a1') => run('points.open', { arguments: { accountId: id, owner: 'alice' } })
+
+  it('serves the inspect routes to the allowed users', async () => {
+    await open('a9')
+    await run('points.credit', { arguments: { creditId: 'r9', points: 4 }, context: { points_account: 'a9' } })
+
+    expect((await get('/ledger/inspect/streams/points-a9', 'alice')).status).toBe(403)
+    let { status, body } = await get('/ledger/inspect/streams/points-a9?position=2', 'admin')
+    expect(status).toBe(200)
+    expect(body.messages.map((message: any) => message.type)).toEqual(['points.credited', 'ledger.handled'])
+    expect(body.messages[0].position).toBe('2')
+    expect(body.entities.map((row: any) => row.entity.balance)).toEqual([0, 0, 4, 4])
+
+    ;({ body } = await get('/ledger/inspect/streams/points:command-a9', 'admin'))
+    expect(body.messages.map((message: any) => message.type)).toEqual(['points.open', 'points.credit'])
+    expect(body.entities).toBeNull()
+
+    ;({ body } = await get('/ledger/inspect/categories/points', 'admin'))
+    expect(body.streams.map((row: any) => [row.streamName, row.version])).toEqual([['points-a9', '3']])
+    expect((await get('/ledger/inspect/streams/points-a9?limit=x', 'admin')).status).toBe(400)
+  })
 
   it('answers 201 with the result for a direct command', async () => {
     const clientId = randomUUID()

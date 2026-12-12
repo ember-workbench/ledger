@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
+import { Inspector } from './inspector.js'
 import type { CommandType } from './message.js'
 import { commandTopic, entityTopic } from './publisher.js'
 import { resultJson, type Result } from './result.js'
@@ -29,6 +30,11 @@ export interface LedgerHttpOptions {
   userId(user: unknown): string | null
   /** The mount path of the Ledger routes. The default is `/ledger`. */
   mount?: string
+  /**
+   * The policy of the inspect routes. The default allows no user: the routes show each message
+   * and entity, so allow only admins.
+   */
+  inspectAllowed?(user: unknown): boolean | Promise<boolean>
 }
 
 /** The body of a run or of a result: the result, the topic and the location. */
@@ -77,6 +83,8 @@ const error = (status: number, code: string, title: string) => json(status, { er
  *
  *   GET <mount>/commands/:id            the result of a command (only for its user)
  *   GET <mount>/presenters/:name/:id    a presenter of an entity (its `allowed` policy decides)
+ *   GET <mount>/inspect/categories/:category   the streams of a category (`inspectAllowed` decides)
+ *   GET <mount>/inspect/streams/:name          the messages of a stream, with the entity after each
  *
  * Gives null for a request that is not a Ledger route.
  */
@@ -105,6 +113,18 @@ export function ledgerRoutes(options: LedgerHttpOptions) {
         version: fetched.version === null ? null : String(fetched.version),
         data: presenter.present(fetched.entity, options.runtime.clock()),
       })
+    }
+    if (parts[0] === 'inspect' && parts.length === 3 && parts[2]) {
+      if (!options.inspectAllowed || !(await options.inspectAllowed(user))) return error(403, 'forbidden', 'Not allowed')
+      const inspector = new Inspector(options.runtime)
+      if (parts[1] === 'categories') return json(200, await inspector.categoryDocument(parts[2]))
+      if (parts[1] !== 'streams') return null
+      if (!parts[2].includes('-')) return error(404, 'not-found', 'Not found')
+      const query = new URL(request.url).searchParams
+      const position = query.get('position') ? Number(query.get('position')) : null
+      const limit = query.get('limit') ? Number(query.get('limit')) : 100
+      if ((position !== null && !Number.isInteger(position)) || !Number.isInteger(limit)) return error(400, 'bad-request', 'Not a number')
+      return json(200, await inspector.streamDocument(parts[2], { position, limit: Math.min(Math.max(limit, 1), 1000) }))
     }
     return null
   }

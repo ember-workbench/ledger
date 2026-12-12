@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import uuid
 from pathlib import Path
 from typing import Any
@@ -10,6 +11,7 @@ from typing import Any
 import jsonschema
 import pytest
 from django.core.management import call_command
+from django.core.management.base import CommandError
 from django.db import transaction
 from django.test import Client
 from ledger_django_testapp.models import PointsBalance
@@ -290,6 +292,51 @@ def test_the_rebuild_command_rebuilds_a_view(client: Client) -> None:
     call_command("ledger_rebuild", "points_balances", stdout=out)
     assert "2 events applied to points_balances" in out.text
     assert PointsBalance.objects.get(account_id="a7").balance == 12
+
+
+def test_the_inspection_commands_read_the_streams(client: Client) -> None:
+    open_account(client, "a8")
+    run_command(client, "points.credit", {"creditId": "r8", "points": 5}, {"points_account": "a8"})
+
+    out = _Output()
+    call_command("ledger_streams", "points", stdout=out)
+    assert re.search(r"points-a8\s+3\s+ledger.handled", out.text)
+    out = _Output()
+    call_command("ledger_read", "points-a8", position=2, stdout=out)
+    assert [json.loads(line)["type"] for line in out.text.splitlines()] == ["points.credited", "ledger.handled"]
+    out = _Output()
+    call_command("ledger_replay", "points-a8", stdout=out)
+    assert json.loads(out.text.splitlines()[-1])["entity"]["balance"] == 5
+    out = _Output()
+    call_command("ledger_snapshots_drop", "points", "a8", stdout=out)
+    assert out.text == "ledger: dropped the snapshots of 0 entities\n"
+
+
+def test_the_conformance_command_runs_the_store_suite() -> None:
+    with pytest.raises(CommandError):
+        call_command("ledger_conformance", stdout=_Output())
+    out = _Output()
+    call_command("ledger_conformance", yes=True, stdout=out)
+    assert re.search(r"^ledger: \d+ passed, 0 failed", out.text, re.M), out.text
+
+
+def test_the_inspect_routes_are_for_the_allowed_users(client: Client) -> None:
+    open_account(client, "a9")
+    run_command(client, "points.credit", {"creditId": "r9", "points": 4}, {"points_account": "a9"})
+
+    assert client.get("/ledger/inspect/streams/points-a9", headers={"X-User": "alice"}).status_code == 403
+    body = client.get("/ledger/inspect/streams/points-a9?position=2", headers={"X-User": "admin"}).json()
+    assert [message["type"] for message in body["messages"]] == ["points.credited", "ledger.handled"]
+    assert body["messages"][0]["position"] == "2"
+    assert [row["entity"]["balance"] for row in body["entities"]] == [0, 0, 4, 4]
+
+    body = client.get("/ledger/inspect/streams/points:command-a9", headers={"X-User": "admin"}).json()
+    assert [message["type"] for message in body["messages"]] == ["points.open", "points.credit"]
+    assert body["entities"] is None
+
+    body = client.get("/ledger/inspect/categories/points", headers={"X-User": "admin"}).json()
+    assert [(row["streamName"], row["version"]) for row in body["streams"]] == [("points-a9", "3")]
+    assert client.get("/ledger/inspect/streams/points-a9?limit=x", headers={"X-User": "admin"}).status_code == 400
 
 
 def test_the_host_has_the_command_consumers() -> None:

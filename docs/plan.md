@@ -2,10 +2,35 @@
 
 Event sourcing on the server, in classes, for Ember apps.
 
-Status: Draft. Date: 2026-12-12. Revision 9: the changes from the build of phases 7 to 9, views,
-processes, clocks and testing kits (see "Changes in revision 9"). Revision 8: the changes from the
+Status: Draft. Date: 2026-12-12. Revision 10: the changes from the build of phase 10, the tooling
+(see "Changes in revision 10"). Revision 9: the changes from the build of phases 7 to 9, views,
+processes, clocks and testing kits. Revision 8: the changes from the
 build of phase 4, Python. Revision 7: the changes from the build of phase 3, Ember. Revision 6: the changes from the build of phase 5, Node. Revision 5: the changes from the build of phases 0 to 2. Revision 4: two command modes (201 and 202), and the rewards registry is
 the example of the demo site only.
+
+## Changes in revision 10
+
+These changes come from the build of the tooling. The text below has them.
+
+- **Each server package has the same commands**: host, streams, read, replay, rebuild, rewind,
+  snapshot drop, contract and conformance. Rails has rake tasks, Django has management commands,
+  FastAPI has `ledger-fastapi`, and Node has `npx ledger-ts`. See [cli.md](cli.md).
+- **An inspector class in each language** gives the streams of a category, the messages of a
+  stream, and the entity after each message (a replay with no cache and no snapshot). The CLI and
+  the inspect routes use it. `conformance/runtime/inspector.yaml` checks it.
+- **A snapshot drop does not delete a message.** It writes `ledger.snapshot_dropped` to the
+  snapshot stream, so the message store stays append only. The store reads the full stream, then
+  writes a new snapshot.
+- **`conformance` asks for a confirmation**, because it writes test streams to the database of the
+  app.
+- **The inspect routes have their own policy**, `inspect_allowed`. The default allows no user.
+- **`<LedgerInspector>` has its own entry point**, `@ledger-ts/ember/components/ledger-inspector`,
+  because its template compiles in the build of the app. `InspectorModel` has its state and has
+  the tests. The service gives `streamsOnPage`: the streams of the entities that the page watches.
+- **The Event Modeling chart moves to phase 15**, with the Spline change. The contract does not
+  say which events a command writes, so a chart from the contract would not be complete.
+- **The intake skill is `skills/ledger-intake/SKILL.md`.**
+- **A fix:** the Rails engine loaded `ledger.rake` two times, so each task ran two times.
 
 ## Changes in revision 9
 
@@ -951,7 +976,7 @@ harness and the property tests. The end-to-end set and the Jig stories move to p
 The CLI in each language: streams, read, replay, rebuild, snapshot drop, contract, conformance.
 `<LedgerInspector>` in Ember: the streams of a page and an entity at each version, through an
 admin endpoint. The Event Modeling chart from the contract, drawn with Spline. A Skillsaw skill
-that runs an intake like this one for a new component.
+that runs an intake like this one for a new component. (Done, without the chart, which moves to phase 15.)
 
 ### Phase 11: The demo
 
@@ -985,6 +1010,8 @@ Each is a branch in its own repo:
 - **Dovetail:** the command and entity topics.
 - **Benchdog:** a policy adapter for Ledger commands.
 - **Lattice:** the statement grid of the demo.
+- **Spline:** the Event Modeling chart from the contract. The contract first needs the events that
+  each command writes, and the commands that each process sends.
 - **Formwright:** forms from the arguments schema of a command.
 - **Real Enums:** the reason codes.
 - The family footer and links in each repo.

@@ -49,4 +49,5 @@ LEDGER = {
     "PRESENTERS": ["ledger_core.conformance.points.PRESENTER"],
     "VIEWS": ["ledger_django_testapp.views.Balances"],
     "PUBLISHER": "ledger_django_testapp.support.PUBLISHER",
+    "INSPECT_ALLOWED": "ledger_django_testapp.support.inspect_allowed",
 }

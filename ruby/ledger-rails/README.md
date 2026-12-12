@@ -123,8 +123,22 @@ runner.cases.each { |kase| runner.run(kase) if runner.supported?(kase) }
 
 ## Tasks
 
-| Task                         | Does                                                       |
-| ---------------------------- | ---------------------------------------------------------- |
-| `bin/rails ledger:consume`   | Runs the host: the consumers and the clocks.               |
-| `bin/rails "ledger:rebuild[name]"` | Clears a view and applies each event again.          |
-| `bin/rails ledger:contract`  | Writes `ledger-contract.json` for Millwork codegen. `CONTRACT=<path>` sets the file. |
+| Task                                     | Does                                                       |
+| ---------------------------------------- | ---------------------------------------------------------- |
+| `bin/rails ledger:consume`               | Runs the host: the consumers and the clocks.               |
+| `bin/rails "ledger:streams[account]"`    | Lists the streams of a category.                           |
+| `bin/rails "ledger:read[account-1]"`     | Prints the messages of a stream, or of a category, as JSON lines. |
+| `bin/rails "ledger:replay[account-1]"`   | Prints the entity after each message of a stream.          |
+| `bin/rails "ledger:rebuild[name]"`       | Clears a view and applies each event again.                |
+| `bin/rails "ledger:rewind[name]"`        | Moves the consumers with the name back to the start. Stop the host first. |
+| `bin/rails "ledger:snapshots:drop[account]"` | Makes the store ignore the snapshots of a category, or of one entity. |
+| `bin/rails ledger:contract`              | Writes `ledger-contract.json` for Millwork codegen. `CONTRACT=<path>` sets the file. |
+| `CONFIRM=yes bin/rails ledger:conformance` | Runs the store suite on the database. Use a test database. |
+
+See [docs/cli.md](../../docs/cli.md).
+
+## Inspect
+
+`config.inspect_allowed = ->(user) { user&.admin? }` opens the inspect routes to the users that
+the policy allows. The default allows no user. `<LedgerInspector>` of `@ledger-ts/ember` reads
+them. See [docs/cli.md](../../docs/cli.md).

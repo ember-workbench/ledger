@@ -29,6 +29,7 @@ from ..consumer import Consumer
 from ..contract import contract
 from ..errors import ConfigurationError, DuplicateMessageIdError, ExpectedVersionError
 from ..host import Host
+from ..inspector import Inspector
 from ..message_data import MessageData
 from ..message_store import MessageStore, capabilities
 from ..projection import Projection
@@ -338,6 +339,9 @@ class RuntimeRunner:
         expect = step.get("expect")
         if not expect:
             return
+        if isinstance(expect, list):
+            check(expect, actual, f"{label} ({operation})")
+            return
         expect = dict(expect)
         if operation == "contract":
             expect = {key: sorted(value) if isinstance(value, list) else value for key, value in expect.items()}
@@ -407,6 +411,14 @@ class RuntimeRunner:
         if operation == "clock":
             at = datetime.fromisoformat(str(args["at"]).replace("Z", "+00:00"))
             return runtime.tick(args["name"], at)
+        if operation == "streams":
+            return Inspector(runtime).streams(args["category"])
+        if operation == "read":
+            return Inspector(runtime).read(args["name"], position=args.get("position"), limit=args.get("limit", 100))
+        if operation == "replay":
+            return Inspector(runtime).replay(args["stream"])
+        if operation == "drop_snapshots":
+            return {"dropped": Inspector(runtime).drop_snapshots(args["category"], args.get("id"))}
         if operation == "cloud_event":
             batch = self.store.read_stream(args["stream"], position=args["position"], batch_size=1)
             return to_cloud_event(batch[0], source=args["source"]) if batch else None

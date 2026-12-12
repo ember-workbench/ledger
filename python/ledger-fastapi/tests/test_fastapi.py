@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import uuid
 from collections.abc import Iterator
 from pathlib import Path
@@ -19,7 +20,7 @@ from scribe_fastapi.models import CommandRun
 from sqlalchemy import BigInteger, Integer, String, delete, select, update
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
 
-from ledger_core import MemoryPublisher, View, apply
+from ledger_core import ConfigurationError, MemoryPublisher, View, apply
 from ledger_core.conformance import points, root
 from ledger_fastapi import Ledger, SqlAlchemyStore
 from ledger_fastapi.cli import main
@@ -96,6 +97,7 @@ ledger = Ledger(
     views=[Balances],
     get_user=current_user,
     publisher=PUBLISHER,
+    inspect_allowed=lambda user: user == "admin",
 )
 scribe = Scribe(
     session_factory=SESSIONS, get_user=current_user, actor=lambda user: "" if user is None else str(user), registry=Registry()
@@ -323,7 +325,7 @@ def test_the_scribe_catalog_has_the_ledger_commands(client: TestClient) -> None:
 def test_the_command_line_writes_the_contract(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     path = tmp_path / "ledger-contract.json"
     assert main(["contract", "test_fastapi:ledger", "--output", str(path)]) == 0
-    assert "Wrote" in capsys.readouterr().out
+    assert "ledger: wrote" in capsys.readouterr().out
     contract = json.loads(path.read_text("utf-8"))
     schema = json.loads((root() / "contract.schema.json").read_text("utf-8"))
     jsonschema.Draft202012Validator(schema).validate(contract)
@@ -385,3 +387,47 @@ def test_the_command_line_rebuilds_a_view(client: TestClient, capsys: pytest.Cap
     assert main(["rebuild", "test_fastapi:ledger", "points_balances"]) == 0
     assert "2 events applied to points_balances" in capsys.readouterr().out
     assert balance_row("a7") == (12, 2)
+
+
+def test_the_command_line_reads_the_streams(client: TestClient, capsys: pytest.CaptureFixture[str]) -> None:
+    open_account(client, "a8")
+    run_command(client, "points.credit", {"creditId": "r8", "points": 5}, {"points_account": "a8"})
+    capsys.readouterr()
+
+    assert main(["streams", "test_fastapi:ledger", "points"]) == 0
+    assert re.search(r"points-a8\s+3\s+ledger.handled", capsys.readouterr().out)
+    assert main(["read", "test_fastapi:ledger", "points-a8", "--position", "2"]) == 0
+    assert [json.loads(line)["type"] for line in capsys.readouterr().out.splitlines()] == ["points.credited", "ledger.handled"]
+    assert main(["replay", "test_fastapi:ledger", "points-a8"]) == 0
+    assert json.loads(capsys.readouterr().out.splitlines()[-1])["entity"]["balance"] == 5
+    assert main(["snapshots-drop", "test_fastapi:ledger", "points"]) == 0
+    assert capsys.readouterr().out == "ledger: dropped the snapshots of 0 entities\n"
+    with pytest.raises(ConfigurationError):  # an inline view has no consumer
+        main(["rewind", "test_fastapi:ledger", "points_balances"])
+
+
+def test_the_command_line_runs_the_store_suite(capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["conformance", "test_fastapi:ledger"]) == 1
+    assert "--yes" in capsys.readouterr().out
+    assert main(["conformance", "test_fastapi:ledger", "--yes"]) == 0
+    assert re.search(r"^ledger: \d+ passed, 0 failed", capsys.readouterr().out, re.M)
+
+
+def test_the_inspect_routes_are_for_the_allowed_users(client: TestClient) -> None:
+    open_account(client, "a9")
+    run_command(client, "points.credit", {"creditId": "r9", "points": 4}, {"points_account": "a9"})
+
+    assert get(client, "/ledger/inspect/streams/points-a9", "alice")[0] == 403
+    status, body = get(client, "/ledger/inspect/streams/points-a9?position=2", "admin")
+    assert status == 200
+    assert [message["type"] for message in body["messages"]] == ["points.credited", "ledger.handled"]
+    assert body["messages"][0]["position"] == "2"
+    assert [row["entity"]["balance"] for row in body["entities"]] == [0, 0, 4, 4]
+
+    _status, body = get(client, "/ledger/inspect/streams/points:command-a9", "admin")
+    assert [message["type"] for message in body["messages"]] == ["points.open", "points.credit"]
+    assert body["entities"] is None
+
+    _status, body = get(client, "/ledger/inspect/categories/points", "admin")
+    assert [(row["streamName"], row["version"]) for row in body["streams"]] == [("points-a9", "3")]
+    assert get(client, "/ledger/inspect/streams/points-a9?limit=x", "admin")[0] == 400

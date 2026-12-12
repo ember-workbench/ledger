@@ -84,3 +84,34 @@ export function eventData<M, K extends keyof M & string>(result: LedgerResult, t
   const event = result.events.find((candidate) => candidate.type === type)
   return event ? (event.data as M[K]) : null
 }
+
+/** One message, as the inspect routes give it. Positions are strings. */
+export interface InspectedMessage {
+  id: string
+  type: string
+  streamName: string
+  position: string
+  globalPosition: string
+  time: string | null
+  data: Record<string, unknown>
+  metadata: Record<string, unknown>
+}
+
+/** The entity of a stream after one message. */
+export interface InspectedEntity {
+  position: string
+  type: string
+  entity: Record<string, unknown>
+}
+
+export interface InspectedStream {
+  streamName: string
+  messages: InspectedMessage[]
+  /** Null when the stream is not the stream of an entity, for example a command stream. */
+  entities: InspectedEntity[] | null
+}
+
+export interface InspectedCategory {
+  category: string
+  streams: { streamName: string; version: string; type: string; time: string | null }[]
+}

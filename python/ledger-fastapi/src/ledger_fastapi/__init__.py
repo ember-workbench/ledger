@@ -36,6 +36,7 @@ from ledger_core import (
     Command,
     Handler,
     Host,
+    Inspector,
     MessageStore,
     NullPublisher,
     Presenter,
@@ -99,6 +100,7 @@ class Ledger:
         store: MessageStore | None = None,
         table_name: str = "ledger_messages",
         max_attempts: int = 3,
+        inspect_allowed: Callable[[Any], bool] | None = None,
     ) -> None:
         self.store: MessageStore = store if store is not None else SqlAlchemyStore(session_factory, table_name)
         self.runtime = Runtime(
@@ -113,6 +115,9 @@ class Ledger:
         )
         self.get_user = get_user
         self.user_id = user_id
+        # The policy of the inspect routes. The default allows no user: the routes show each
+        # message and entity, so allow only admins.
+        self.inspect_allowed: Callable[[Any], bool] = inspect_allowed or (lambda _user: False)
         self.prefix = "/ledger"
         self.router = self._router()
 
@@ -247,7 +252,36 @@ class Ledger:
             """A presenter of one entity, with the version of the entity stream."""
             return await run_in_threadpool(self._presenter, user, name, id)
 
+        @router.get("/inspect/categories/{category}")
+        async def inspect_category(category: str, user: Any = user_dependency) -> JSONResponse:
+            """The streams of a category, for <LedgerInspector>."""
+            return await run_in_threadpool(self._inspect_category, user, category)
+
+        @router.get("/inspect/streams/{name}")
+        async def inspect_stream(
+            name: str, position: str | None = None, limit: str | None = None, user: Any = user_dependency
+        ) -> JSONResponse:
+            """The messages of a stream, with the entity after each message."""
+            return await run_in_threadpool(self._inspect_stream, user, name, position, limit)
+
         return router
+
+    def _inspect_category(self, user: Any, category: str) -> JSONResponse:
+        if not self.inspect_allowed(user):
+            return _error(403, "forbidden", "Not allowed")
+        return JSONResponse(Inspector(self.runtime).category_document(category))
+
+    def _inspect_stream(self, user: Any, name: str, position: str | None, limit: str | None) -> JSONResponse:
+        if not self.inspect_allowed(user):
+            return _error(403, "forbidden", "Not allowed")
+        if "-" not in name:
+            return _error(404, "not-found", "Not found")
+        try:
+            first = int(position) if position else None
+            count = min(max(int(limit or 100), 1), 1000)
+        except ValueError:
+            return _error(400, "bad-request", "Not a number")
+        return JSONResponse(Inspector(self.runtime).stream_document(name, position=first, limit=count))
 
     def _command(self, user: Any, id: str) -> JSONResponse:
         if not self.command_allowed(user, id):

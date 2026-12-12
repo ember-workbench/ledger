@@ -13,6 +13,7 @@ import type { Projection } from '../projection.js'
 import type { Result } from '../result.js'
 import type { Runtime } from '../runtime.js'
 import { Host } from '../host.js'
+import { Inspector } from '../inspector.js'
 import { EntityStore } from '../store.js'
 import { groupHash } from '../stream-name.js'
 
@@ -302,6 +303,7 @@ export class RuntimeRunner {
     const actual = (await this.perform(operation as string, (args as Record<string, any>) ?? {})) as Record<string, any>
     let expect = step['expect']
     if (!expect) return
+    if (Array.isArray(expect)) return check(expect, actual, `${label} (${operation})`)
     expect = { ...expect }
     if (operation === 'contract') {
       for (const key of Object.keys(expect)) if (Array.isArray(expect[key])) expect[key] = [...expect[key]].sort()
@@ -381,6 +383,14 @@ export class RuntimeRunner {
         return { applied: await runtime.rebuildView(args['name']) }
       case 'clock':
         return runtime.tick(args['name'], new Date(args['at']))
+      case 'streams':
+        return new Inspector(runtime).streams(args['category'])
+      case 'read':
+        return new Inspector(runtime).read(args['name'], { position: args['position'], limit: args['limit'] ?? 100 })
+      case 'replay':
+        return new Inspector(runtime).replay(args['stream'])
+      case 'drop_snapshots':
+        return { dropped: await new Inspector(runtime).dropSnapshots(args['category'], args['id']) }
       case 'cloud_event': {
         const [message] = await this.store.readStream(args['stream'], { position: args['position'], batchSize: 1 })
         return message ? toCloudEvent(message, { source: args['source'] }) : null

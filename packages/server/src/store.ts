@@ -88,6 +88,31 @@ export class EntityStore<D> {
     }
   }
 
+  /**
+   * The entity after each message of the stream, with no cache and no snapshot: a list of
+   * [message, entity] pairs. The entity is in its stored form. The inspector uses it.
+   */
+  async replay(id: string): Promise<[MessageData, Record<string, unknown>][]> {
+    const state: State<D> = {
+      entity: this.entityType.create(),
+      version: null,
+      commandPosition: -1,
+      snapshotVersion: null,
+      snapshotUsed: false,
+      lastId: null,
+    }
+    const pairs: [MessageData, Record<string, unknown>][] = []
+    for (;;) {
+      const position = state.version === null ? 0 : state.version + 1
+      const batch = await this.messageStore.readStream(this.streamName(id), { position, batchSize: this.batchSize })
+      for (const message of batch) {
+        this.applyMessages(id, state, [message])
+        pairs.push([message, this.entityType.shape.dump(state.entity) as Record<string, unknown>])
+      }
+      if (batch.length < this.batchSize) return pairs
+    }
+  }
+
   private async fromCache(
     id: string,
     entry: { entity: D; version: number; snapshotVersion: number | null; commandPosition: number; lastId: string },

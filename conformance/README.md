@@ -7,6 +7,7 @@ Two suites in YAML. Each language has a runner that reads these files.
 - **The runtime suite** (`runtime/`) checks a server package: the command runtime, the
   idempotence checks, the store with snapshots, consumers, views, processes and clocks. It uses
   the account fixture (`runtime/fixture.md`). Each server package has the fixture in its tests.
+  `runtime/inspector.yaml` checks the inspector of the CLI and the inspect routes.
 
 ## The stored form of a message
 

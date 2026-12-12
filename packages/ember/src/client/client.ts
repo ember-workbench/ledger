@@ -5,6 +5,8 @@ import {
   type ContextOf,
   commandTopic,
   type DataOf,
+  type InspectedCategory,
+  type InspectedStream,
   entityTopic,
   type LedgerEvent,
   type LedgerResult,
@@ -112,6 +114,8 @@ export class LedgerClient {
   readonly options: LedgerClientOptions
   readonly #fetch: RequestFetch
   readonly #track: <T>(promise: Promise<T>) => Promise<T>
+  readonly #watched = new Map<string, number>()
+  readonly #watchListeners = new Set<(streams: string[]) => void>()
 
   constructor(options: LedgerClientOptions) {
     this.options = options
@@ -181,7 +185,31 @@ export class LedgerClient {
     id: string,
     listener: (state: EntityState<DataOf<P>>) => void,
   ): EntityWatch<DataOf<P>> {
-    return new Watch(this, presenter, id, listener)
+    const stream = streamNameOf(presenter, id)
+    this.#watched.set(stream, (this.#watched.get(stream) ?? 0) + 1)
+    this.#changed()
+    return new Watch(this, presenter, id, listener, () => {
+      const count = (this.#watched.get(stream) ?? 1) - 1
+      if (count > 0) this.#watched.set(stream, count)
+      else this.#watched.delete(stream)
+      this.#changed()
+    })
+  }
+
+  /** The streams of the entities that the page watches, in the order of their first watch. */
+  get watchedStreams(): string[] {
+    return [...this.#watched.keys()]
+  }
+
+  /** Calls the listener after each change of `watchedStreams`. Gives the function that stops it. */
+  onWatchedStreams(listener: (streams: string[]) => void): () => void {
+    this.#watchListeners.add(listener)
+    return () => this.#watchListeners.delete(listener)
+  }
+
+  #changed(): void {
+    const streams = this.watchedStreams
+    for (const listener of this.#watchListeners) listener(streams)
   }
 
   #normalize(raw: unknown, commandId: string): LedgerResult {
@@ -200,6 +228,23 @@ export class LedgerClient {
       topic: typeof body['topic'] === 'string' ? body['topic'] : commandTopic(id),
       location: typeof body['location'] === 'string' ? body['location'] : `${this.options.baseUrl}/commands/${id}`,
     }
+  }
+
+  /**
+   * The messages of a stream, with the entity after each message when the stream is the stream
+   * of an entity. The `inspectAllowed` policy of the server decides (403).
+   */
+  inspectStream(streamName: string, options: { position?: number; limit?: number } = {}): Promise<InspectedStream> {
+    const query = new URLSearchParams()
+    if (options.position !== undefined) query.set('position', String(options.position))
+    if (options.limit !== undefined) query.set('limit', String(options.limit))
+    const suffix = query.size > 0 ? `?${query}` : ''
+    return this.#track(this.#get(`/inspect/streams/${encodeURIComponent(streamName)}${suffix}`)) as Promise<InspectedStream>
+  }
+
+  /** The streams of a category. The `inspectAllowed` policy of the server decides (403). */
+  inspectCategory(category: string): Promise<InspectedCategory> {
+    return this.#track(this.#get(`/inspect/categories/${encodeURIComponent(category)}`)) as Promise<InspectedCategory>
   }
 
   /** A relative base URL resolves against the page, as in the Scribe client. */
@@ -286,8 +331,17 @@ class Watch<D> implements EntityWatch<D> {
   #again = false
   #stopped = false
 
-  constructor(client: LedgerClient, presenter: PresenterRef<D>, id: string, listener: (state: EntityState<D>) => void) {
+  readonly #onStop: () => void
+
+  constructor(
+    client: LedgerClient,
+    presenter: PresenterRef<D>,
+    id: string,
+    listener: (state: EntityState<D>) => void,
+    onStop: () => void = () => undefined,
+  ) {
     this.#client = client
+    this.#onStop = onStop
     this.#presenter = presenter
     this.#id = id
     this.#listener = listener
@@ -335,7 +389,9 @@ class Watch<D> implements EntityWatch<D> {
   }
 
   stop(): void {
+    if (this.#stopped) return
     this.#stopped = true
     this.#unsubscribe?.()
+    this.#onStop()
   }
 }

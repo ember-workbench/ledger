@@ -32,6 +32,8 @@ module Ledger
 
       private
 
+      def inspector = Inspector.new(@runtime)
+
       def run_step(raw, vars, label, index = nil)
         if raw.key?("repeat")
           repeat = raw["repeat"]
@@ -49,7 +51,7 @@ module Ledger
 
         expect = expect.dup
         expect = expect.transform_values { |value| value.is_a?(Array) ? value.sort : value } if operation == "contract"
-        if expect.key?("count_at_least")
+        if expect.is_a?(Hash) && expect.key?("count_at_least")
           minimum = expect.delete("count_at_least")
           raise Failure, "#{label} (#{operation}): expected at least #{minimum}, got #{actual['count']}" if actual["count"] < minimum
         end
@@ -77,6 +79,10 @@ module Ledger
         when "rebuild_view" then { "applied" => @runtime.rebuild_view(args.fetch("name")) }
         when "clock" then @runtime.tick(args.fetch("name"), Time.iso8601(args.fetch("at"))).transform_keys(&:to_s)
         when "cloud_event" then cloud_event(args)
+        when "streams" then inspector.streams(args.fetch("category"))
+        when "read" then inspector.read(args.fetch("name"), position: args["position"], limit: args["limit"] || 100)
+        when "replay" then inspector.replay(args.fetch("stream"))
+        when "drop_snapshots" then { "dropped" => inspector.drop_snapshots(args.fetch("category"), args["id"]) }
         else raise Failure, "The runtime suite has no operation #{operation}"
         end
       end

@@ -76,6 +76,12 @@ another user, and for an unknown ID, the answer is `404`.
 
 The `allowed` policy of the presenter decides (`403`). A presenter with no policy is not served.
 
+## Inspect
+
+`GET /ledger/inspect/categories/<category>` and `GET /ledger/inspect/streams/<stream name>` give
+the streams of a category, and the messages of a stream with the entity after each message. The
+`inspect_allowed` policy decides (`403`). See [cli.md](cli.md).
+
 ## Topics
 
 Ledger publishes after the transaction of the write commits. Each topic is a Dovetail room, and

@@ -85,6 +85,21 @@ class EntityStore:
             self.cache.put(stream, entity, version, snapshot_version, last_id)
         return entity, version, FetchInfo(version, snapshot_used, snapshot_version)
 
+    def replay(self, entity_id: str) -> list[tuple[MessageData, Any]]:
+        """The entity after each message of the stream, with no cache and no snapshot: a list of
+        (message data, entity) pairs. The inspector uses it."""
+        entity = self.entity_class()
+        position = 0
+        pairs: list[tuple[MessageData, Any]] = []
+        while True:
+            batch = self.message_store.read_stream(self.stream_name(entity_id), position=position, batch_size=self.batch_size)
+            for message in batch:
+                self._apply_messages(entity, entity_id, [message], None, None)
+                pairs.append((message, entity.copy()))
+            if len(batch) < self.batch_size:
+                return pairs
+            position = batch[-1].position + 1  # type: ignore[operator]
+
     def _from_cache(self, entry: CacheEntry, entity_id: str) -> tuple[Any, ...] | None:
         batch = self.message_store.read_stream(self.stream_name(entity_id), position=entry.version, batch_size=self.batch_size)
         if not batch or batch[0].id != entry.last_id:

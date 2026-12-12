@@ -25,6 +25,9 @@ module Ledger
       attr_accessor :max_attempts
       # The consumer host: the time between two reads when a read gave no messages.
       attr_accessor :poll_interval
+      # The policy of the inspect routes: a proc of the user. The default allows no user. The
+      # routes show each message and entity, so allow only admins.
+      attr_accessor :inspect_allowed
 
       def initialize
         @handlers = []
@@ -39,6 +42,7 @@ module Ledger
         @mount_path = "/ledger"
         @max_attempts = 3
         @poll_interval = 0.1
+        @inspect_allowed = ->(_user) { false }
       end
 
       def handler_classes = constants(handlers)

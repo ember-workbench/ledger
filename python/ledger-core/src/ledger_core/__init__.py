@@ -16,6 +16,7 @@ from .fields import Field, Model, field
 from .handler import Handler, handle
 from .host import Host
 from .ids import uuid5
+from .inspector import Inspector
 from .message import Command, Event, Message, Rejection, Reservation, follow_metadata, registry
 from .message_data import MessageData
 from .message_store import MessageStore, capabilities, check_expected_version
@@ -52,6 +53,7 @@ __all__ = [
     "Field",
     "Handler",
     "Host",
+    "Inspector",
     "LedgerError",
     "MemoryPublisher",
     "MemoryStore",

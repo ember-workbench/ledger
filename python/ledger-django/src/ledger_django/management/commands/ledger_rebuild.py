@@ -6,7 +6,7 @@ from typing import Any
 
 from django.core.management.base import BaseCommand, CommandParser
 
-import ledger_django
+from ._tools import finish, tools
 
 
 class Command(BaseCommand):
@@ -16,5 +16,4 @@ class Command(BaseCommand):
         parser.add_argument("name", help="The view_name of the view.")
 
     def handle(self, *args: Any, **options: Any) -> None:
-        count = ledger_django.runtime().rebuild_view(options["name"])
-        self.stdout.write(f"ledger: {count} events applied to {options['name']}")
+        finish(tools(self).rebuild(options["name"]))

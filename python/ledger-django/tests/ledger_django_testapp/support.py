@@ -23,3 +23,7 @@ class UserHeaderMiddleware:
     def __call__(self, request: HttpRequest) -> HttpResponse:
         request.user = request.headers.get("X-User") or None  # type: ignore[assignment]
         return self.get_response(request)
+
+
+def inspect_allowed(user: Any) -> bool:
+    return user == "admin"

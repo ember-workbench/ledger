@@ -19,6 +19,7 @@ Status: 0.x, in development. The plan is [docs/plan.md](docs/plan.md).
 | `python/`                      | `ledger-core`, `ledger-django` and `ledger-fastapi` (a uv workspace). |
 | `packages/`                    | `@ledger-ts/server` and `@ledger-ts/ember` (phases 3 and 5).        |
 | `examples/`                    | The demo: a rewards points registry (phase 11).                     |
+| `skills/ledger-intake/`        | A skill that runs an intake for a new component, then writes its code and tests. |
 | `docs/`                        | The plan, the HTTP answers, the SQL table, views and processes, testing, and the Scribe changes. |
 
 ## The concepts

@@ -1,0 +1,98 @@
+# The runtime conformance suite: the inspector. It runs on the account fixture (fixture.md). The
+# CLI and the inspect endpoint use the inspector. See ../README.md for the format.
+#
+# The operations (with the operations of runtime.yaml):
+#   streams:        { category }        The streams of a category, in the order of their first
+#                   message. Each is { streamName, version, type, time }: type and time are of
+#                   the last message.
+#   read:           { name, position?, limit? }  The messages of a stream, or of a category when
+#                   the name has no "-". Each is { id, type, streamName, position,
+#                   globalPosition, time, data, metadata }.
+#   replay:         { stream }          The entity of an entity stream after each message. Each
+#                   is { position, type, entity }. It uses no cache and no snapshot.
+#   drop_snapshots: { category, id? }   Writes a ledger.snapshot_dropped message to each snapshot
+#                   stream of the category (or of one entity) that ends with a snapshot.
+#                   Gives { dropped }.
+#
+# Positions and versions are strings, as on the wire.
+suite: runtime
+cases:
+  - name: the streams of a category are in the order of their first message
+    steps:
+      - send: { id: $id.c1, type: account.open, data: { accountId: $id.a1, customerId: "x" } }
+        expect: { status: accepted }
+      - send: { id: $id.c2, type: account.open, data: { accountId: $id.a2, customerId: "y" } }
+        expect: { status: accepted }
+      - send: { id: $id.c3, type: account.deposit, data: { accountId: $id.a1, depositId: $id.d1, amount: 10 } }
+        expect: { status: accepted }
+      - streams: { category: account }
+        expect:
+          - { streamName: "account-$id.a1", version: "3", type: ledger.handled }
+          - { streamName: "account-$id.a2", version: "1", type: ledger.handled }
+      - streams: { category: "account:command" }
+        expect:
+          - { streamName: "account:command-$id.a1", version: "1", type: account.deposit }
+          - { streamName: "account:command-$id.a2", version: "0", type: account.open }
+
+  - name: a read gives the messages of a stream from a position
+    steps:
+      - send: { id: $id.c1, type: account.open, data: { accountId: $id.a, customerId: "x" } }
+        expect: { status: accepted }
+      - send: { id: $id.c2, type: account.deposit, data: { accountId: $id.a, depositId: $id.d1, amount: 10 } }
+        expect: { status: accepted }
+      - read: { name: "account-$id.a", position: 2 }
+        expect:
+          - { type: Deposited, streamName: "account-$id.a", position: "2", data: { amount: 10, depositId: $id.d1 } }
+          - { type: ledger.handled, position: "3" }
+      - read: { name: "account-$id.a", limit: 1 }
+        expect:
+          - { type: AccountOpened, position: "0", data: { customerId: "x" } }
+      - read: { name: "account:command" }
+        expect:
+          - { id: $id.c1, type: account.open }
+          - { id: $id.c2, type: account.deposit }
+
+  - name: a replay gives the entity after each message
+    steps:
+      - send: { id: $id.c1, type: account.open, data: { accountId: $id.a, customerId: "x" } }
+        expect: { status: accepted }
+      - send: { id: $id.c2, type: account.deposit, data: { accountId: $id.a, depositId: $id.d1, amount: 10 } }
+        expect: { status: accepted }
+      - send: { id: $id.c3, type: account.withdraw, data: { accountId: $id.a, withdrawalId: $id.w1, amount: 3 } }
+        expect: { status: accepted }
+      - replay: { stream: "account-$id.a" }
+        expect:
+          - { position: "0", type: AccountOpened, entity: { balance: 0, status: open, customerId: "x" } }
+          - { position: "1", type: ledger.handled, entity: { balance: 0 } }
+          - { position: "2", type: Deposited, entity: { balance: 10 } }
+          - { position: "3", type: ledger.handled, entity: { balance: 10 } }
+          - { position: "4", type: Withdrawn, entity: { balance: 7, status: open } }
+          - { position: "5", type: ledger.handled, entity: { balance: 7 } }
+
+  - name: a dropped snapshot is not used, and the next read writes a new snapshot
+    steps:
+      - send: { id: $id.open, type: account.open, data: { accountId: $id.a, customerId: "x" } }
+        expect: { status: accepted }
+      - repeat:
+          times: 12
+          step:
+            send: { id: "$id.deposit$n", type: account.deposit, data: { accountId: $id.a, depositId: "$id.ref$n", amount: 1 } }
+            expect: { status: accepted }
+      - entity: { id: $id.a }
+        expect: { balance: 12, snapshot_used: true }
+      - drop_snapshots: { category: account, id: $id.a }
+        expect: { dropped: 1 }
+      - stream: { name: "account:snapshot-$id.a" }
+        expect: { count_at_least: 2 }
+      - entity: { id: $id.a }
+        expect: { balance: 12, snapshot_used: false }
+      - entity: { id: $id.a }
+        expect: { balance: 12, snapshot_used: true }
+      - drop_snapshots: { category: account }
+        expect: { dropped: 1 }
+      - drop_snapshots: { category: account }
+        expect: { dropped: 0 }
+      - send: { id: $id.more, type: account.deposit, data: { accountId: $id.a, depositId: $id.last, amount: 1 } }
+        expect: { status: accepted }
+      - entity: { id: $id.a }
+        expect: { balance: 13 }

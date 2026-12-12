@@ -23,6 +23,7 @@ Kysely is necessary only for the SQL store. Scribe is necessary only for `@ledge
 | `@ledger-ts/server/scribe`      | `scribeCommands`, `ledgerFetch`                                   |
 | `@ledger-ts/server/conformance` | `StoreRunner` and `RuntimeRunner`, to test a store of your own    |
 | `@ledger-ts/server/testing`     | `handle`, `project`, `controls`, `FixedClock`, `Harness`          |
+| `@ledger-ts/server/tools`       | `Tools`: the commands of the CLI, for a runtime                   |
 
 ## Classes
 
@@ -104,6 +105,9 @@ Run the host in its own process: `new Host(runtime).run()`. Its consumers handle
 commands, finish the direct commands that a request did not finish, and run the async views and
 the processes. It also runs the clocks.
 
+`inspectAllowed: (user) => ...` in the options of `ledgerFetch` opens the inspect routes to the
+users that the policy allows. The default allows no user.
+
 Use `authorizeTopic(options, user, room, action)` in the Dovetail `authorize` hook. It answers for
 the `ledger.*` rooms and gives `null` for other rooms.
 
@@ -130,6 +134,12 @@ await runtime.rebuildView('balances')
 An inline view needs a store with `transaction`. See
 [docs/views-and-processes.md](../../docs/views-and-processes.md). `toCloudEvent(message, { source })`
 gives the CloudEvents form of a message. For the test kit, see [docs/testing.md](../../docs/testing.md).
+
+## Command line
+
+`npx ledger-ts <command> <module>`. The module exports the runtime as `runtime` or as the default
+export. The commands are `host`, `streams`, `read`, `replay`, `rebuild`, `rewind`,
+`snapshots-drop`, `contract` and `conformance`. See [docs/cli.md](../../docs/cli.md).
 
 ## Stores
 

@@ -47,6 +47,25 @@ module Ledger
       [entity, version, Info.new(version: version, snapshot_used: snapshot_used, snapshot_version: snapshot_version)]
     end
 
+    # The entity after each message of the stream, with no cache and no snapshot: a list of
+    # [message data, entity] pairs. The inspector uses it.
+    def replay(id)
+      entity = entity_class.new
+      position = 0
+      pairs = []
+      loop do
+        batch = message_store.read_stream(stream_name(id), position: position, batch_size: batch_size)
+        batch.each do |message_data|
+          apply_messages(entity, id, [message_data], nil, nil)
+          pairs << [message_data, entity.copy]
+        end
+        break if batch.size < batch_size
+
+        position = batch.last.position + 1
+      end
+      pairs
+    end
+
     private
 
     # Gives [entity, version, snapshot version, snapshot used, last ID], or nil when the entry is

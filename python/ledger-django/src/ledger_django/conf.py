@@ -14,6 +14,7 @@ LEDGER = {
     "USER_ID": None,           # user_id(user) -> str. Default: the ACTOR of Scribe
     "MAX_ATTEMPTS": 3,         # the attempts of a handler after version conflicts
     "POLL_INTERVAL": 0.1,      # the host waits this many seconds after a read with no messages
+    "INSPECT_ALLOWED": None,   # inspect_allowed(user) -> bool, for the inspect routes. Default: no user
 }
 ```
 
@@ -66,6 +67,7 @@ class Settings:
     user_id: Callable[[Any], str | None]
     max_attempts: int
     poll_interval: float
+    inspect_allowed: Callable[[Any], bool]
 
 
 def ledger_settings() -> Settings:
@@ -98,4 +100,9 @@ def ledger_settings() -> Settings:
         user_id=_load(options.get("USER_ID")) or default_user_id,
         max_attempts=int(options.get("MAX_ATTEMPTS", 3)),
         poll_interval=float(options.get("POLL_INTERVAL", 0.1)),
+        inspect_allowed=_load(options.get("INSPECT_ALLOWED")) or _nobody,
     )
+
+
+def _nobody(user: Any) -> bool:
+    return False

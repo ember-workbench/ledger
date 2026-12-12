@@ -6,6 +6,7 @@ from django.http import HttpRequest, JsonResponse
 from django.views.decorators.http import require_GET
 
 import ledger_django
+from ledger_core import Inspector
 from ledger_core import stream_name as streams
 
 from .conf import ledger_settings
@@ -45,3 +46,33 @@ def presenter(request: HttpRequest, name: str, id: str) -> JsonResponse:
             "data": found(entity, runtime.clock()),
         }
     )
+
+
+def _inspect_forbidden(request: HttpRequest) -> JsonResponse | None:
+    options = ledger_settings()
+    if options.inspect_allowed(options.current_user(request)):
+        return None
+    return _error(403, "forbidden", "Not allowed")
+
+
+@require_GET
+def inspect_category(request: HttpRequest, category: str) -> JsonResponse:
+    """The streams of a category, for <LedgerInspector>. The INSPECT_ALLOWED policy decides."""
+    return _inspect_forbidden(request) or JsonResponse(Inspector(ledger_django.runtime()).category_document(category))
+
+
+@require_GET
+def inspect_stream(request: HttpRequest, name: str) -> JsonResponse:
+    """The messages of a stream, with the entity after each message. The INSPECT_ALLOWED policy
+    decides."""
+    forbidden = _inspect_forbidden(request)
+    if forbidden:
+        return forbidden
+    if "-" not in name:
+        return _error(404, "not-found", "Not found")
+    try:
+        position = int(request.GET["position"]) if request.GET.get("position") else None
+        limit = min(max(int(request.GET.get("limit") or 100), 1), 1000)
+    except ValueError:
+        return _error(400, "bad-request", "Not a number")
+    return JsonResponse(Inspector(ledger_django.runtime()).stream_document(name, position=position, limit=limit))
