@@ -1,0 +1,10 @@
+.DS_Store
+*.gem
+*.sqlite3
+/ruby/**/Gemfile.lock
+/ruby/**/.bundle/
+/ruby/**/vendor/
+/ruby/**/tmp/
+node_modules/
+__pycache__/
+.venv/

@@ -1,0 +1,869 @@
+# Ledger: plan
+
+Event sourcing on the server, in classes, for Ember apps.
+
+Status: Draft. Date: 2026-12-12. Revision 4: two command modes (201 and 202), and the rewards
+registry is the example of the demo site only.
+
+## Summary
+
+Ledger is the event sourcing module of the Ember Workbench. The event sourcing runs on the
+server. The Ember app is a client.
+
+- **The server** has the classes: commands, events, entities, projections, handlers, stores and
+  consumers. The concepts come from the Eventide Project. Each language has its own code and its
+  own idioms: Ruby for Rails, Python for Django and FastAPI, and TypeScript for Node.
+- **Commands are Scribe commands.** A Ledger command is a Scribe command class. It gets the
+  Scribe command servers, the JSON Schema of its arguments, its policy and a place in the
+  command palette.
+- **Commands have two modes.** Direct mode handles the command in the request and returns
+  `201 Created` with the result. Async mode returns `202 Accepted` with a Dovetail topic. The
+  client waits on the topic for the result.
+- **Idempotence is built in.** Four checks run on each command. A handler cannot skip them.
+- **The Ember app** runs commands, reads entities through presenters, reads views through the API
+  of the app, and gets changes from Dovetail topics. It has no event sourcing logic.
+- **A contract** connects the server and the client. Each server exports a JSON file from its
+  classes. Millwork codegen reads the file and writes TypeScript classes for the Ember app.
+- **Stores** are adapters. A store adapter is supported when it passes the store conformance
+  suite. The suite is YAML, with a runner for Ruby, Python and TypeScript.
+
+The demo site uses one example: a rewards points registry with credits, debits and expiry. The
+example runs on Rails, Django and Node. It is not part of the library.
+
+Deliverables:
+
+- The repo `joegaudet/ledger` (public, MIT).
+- The `ledger-rails` gem, the `ledger-django` and `ledger-fastapi` Python packages, and the
+  `@ledger-ts/server` and `@ledger-ts/ember` npm packages.
+- The store conformance suite and the runtime conformance suite.
+- A site and a guide at `ember-workbench.dev/ledger`, with the rewards demo on three servers.
+- Changes in Scribe, Millwork, Dovetail, Benchdog, Lattice, Formwright, Real Enums, Harnessed,
+  Jig, Spline and Skillsaw.
+
+## Name and kind
+
+- **Name:** Ledger. A ledger board is the board that a carpenter bolts to a wall to carry the
+  joists of a deck. A ledger is also a record of debits and credits.
+- **Kind:** `library` (BRAND.md section 7). `@ledger-ts/ember` goes in the Ember app. The server
+  packages go beside it, as in Scribe and Benchdog.
+- **Colour:** a colour that is not in the table of BRAND.md section 3. Proposal: `#e879f9`.
+- **Open items:** check the names on npm, RubyGems and PyPI. `django-ledger` is an accounting
+  app on PyPI, so the Django package is `ledger-django`. The command-line tool `ledger` exists
+  (plain-text accounting), so the CLI is `ledger-ts` in Node and a Rake or management command in
+  Rails and Django.
+
+## Sources
+
+| Source                                      | What Ledger takes                                                                                                                   |
+| ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| Eventide Project                            | The concepts: messages, `follow`, entities, projections, stores with snapshots, handlers, consumers, controls, substitutes. No code |
+| Eventide workshop (Message DB and Eventide) | Idempotence by sequence, expected version, reservation streams, the account component (the runtime suite fixture)                   |
+| Message DB                                  | Stream names, categories, consumer groups and the store operations. A Message DB adapter comes after 1.0                            |
+| Scribe                                      | Command classes, command servers, arguments as JSON Schema, policies, the palette                                                   |
+| IETF Idempotency-Key draft, and Stripe      | The `Idempotency-Key` header, and the replay of the first response                                                                  |
+| Marten                                      | View lifecycles (inline and async), view rebuilds, the high water mark for SQL stores                                               |
+| Axon, and Greg Young on event versioning    | Upcasters, explicit type names, weak schema                                                                                         |
+| Event Modeling                              | The chart of commands, events and views, and given/when/then scenarios                                                              |
+| CloudEvents                                 | The export form for events that leave the system                                                                                    |
+
+## Terms
+
+Use one word for one meaning. The API, the guide and the site use these words only. The words
+are the same in each language. The code that uses them is idiomatic to each language.
+
+| Term          | Meaning                                                                                                 | Do not use              |
+| ------------- | ------------------------------------------------------------------------------------------------------- | ----------------------- |
+| Message       | A command or an event.                                                                                  |                         |
+| Command       | A request for a change. It is a Scribe command. A handler can reject it. The name is a verb.            | action, intent          |
+| Event         | A change that occurred. The name is in the past tense: `PointsRedeemed`.                                | fact, delta             |
+| Stream        | The ordered messages of one entity: `pointsAccount-gold+42`.                                            | log                     |
+| Category      | The first part of a stream name: `pointsAccount`.                                                       | collection              |
+| Entity        | The state of one stream. A projection builds it. The store saves it as a snapshot. The DDD "aggregate". | aggregate, model        |
+| Projection    | A class with one `apply` for each event type. It applies events to an entity.                           | reducer, evolver        |
+| Snapshot      | An entity, serialized, with the version of the stream at that point.                                    | cache, checkpoint       |
+| Store         | Reads entities. It uses its cache and the last snapshot, then applies the events after them.            | repository              |
+| Message store | The database of streams.                                                                                | event store             |
+| Store adapter | A class that connects Ledger to one database. It implements the message store interface.                | driver, backend         |
+| Handler       | A class with one `handle` for each command type. It reads an entity and writes events.                  | command bus             |
+| Result        | The outcome of one command: its status (`accepted`, `rejected`) and the events that it caused.          | response, outcome       |
+| Consumer      | Reads one category in order, keeps its position and sends each message to its handlers.                 | subscriber, listener    |
+| View          | A table that a handler of a consumer writes from many streams.                                          | read model, query model |
+| Presenter     | A server function that gives the client fields of an entity.                                            | serializer, DTO         |
+| Process       | A handler that reacts to events and sends commands to other streams.                                    | saga, process manager   |
+| Topic         | A Dovetail channel. The client waits on it for a result, or for the changes of an entity.               | Dovetail stream         |
+| Position      | The place of a message in its stream (`position`) or in the message store (`global_position`).          | offset                  |
+| Version       | The position of the last message in a stream. A write gives the version that it expects.                | revision                |
+| Sequence      | The global position of the command that caused an event.                                                |                         |
+
+Question 7 of the intake said "Dovetail streams". The plan says "Dovetail topic", so "stream" has
+one meaning: a stream of messages in the message store.
+
+## Proposed design
+
+### The parts
+
+```text
+              Ember app (a client)
+  @scribe-ts/commands-client: run a command      @ledger-ts/ember: entity(), results
+  classes generated from ledger-contract.json
+       |  POST a command                        ^  Dovetail topics: results, entity changes
+       |  GET /ledger/presenters/...            |
+       v                                        |
+  Server: Rails, Django or Node
+  Scribe command server -> Ledger runtime -> command stream
+       |  201 Created (direct)                    |
+       |  202 Accepted + topic (async)            v
+                                handler -> store -> entity (cache, snapshot, events)
+                                  |
+                          events -> event stream -> consumers -> views, processes
+                                  |
+                          store adapter -> SQL table (Postgres, MySQL, SQLite) or memory
+```
+
+### Command modes and HTTP codes
+
+Each command class declares its mode: `direct` or `async`. The default is `direct`.
+
+- **Direct mode.** The request writes the command, handles it and returns `201 Created`. The body
+  is the result. The `Location` header is the URL of the command.
+- **Async mode.** The request writes the command and returns `202 Accepted`. The body has the
+  command ID and a Dovetail topic. A consumer handles the command. The runtime then publishes the
+  result on the topic.
+
+| Case                                        | Direct mode                                           | Async mode                                  |
+| ------------------------------------------- | ----------------------------------------------------- | ------------------------------------------- |
+| The command is written                      | `201 Created`, the result, `Location`                 | `202 Accepted`, `{ id, topic }`, `Location` |
+| The same `Idempotency-Key` again            | The first response again, `Idempotent-Replayed: true` | The same                                    |
+| The arguments do not match their schema     | `422 Unprocessable Content`, no write                 | The same                                    |
+| The policy refuses the user                 | `403 Forbidden`, no write                             | The same                                    |
+| The handling does not finish in the request | `202 Accepted`, `{ id, topic }`                       |                                             |
+
+- A rejection is a result, not an error. A command that a handler rejects gets `201 Created`
+  with the status `rejected` and the rejection event.
+- `GET` on the `Location` gives the status of the command: `pending`, `accepted` or `rejected`,
+  with the events.
+- The topic of a command is `ledger.command.<id>`. After it subscribes, the client reads the
+  `Location` one time. So it does not lose a result that came before the subscription.
+- The host runs a consumer on the command streams of each category. In async mode, it handles
+  the commands. In direct mode, it finishes a command that a request wrote but did not finish,
+  for example after a crash or after 3 version conflicts. Idempotence check 2 stops a second run.
+- After it handles a command, the runtime writes a `handled` message to the command stream. It
+  has the status and the positions of the events. The `Location`, the replay of a duplicate and
+  the topic all read it.
+
+### Idempotence
+
+Idempotence is a rule of Ledger. The runtime does these four checks. A handler cannot turn them
+off.
+
+1. **Message ID.** The client sends an `Idempotency-Key` header with each command. It becomes the
+   message ID. The store refuses a second message with that ID. The server then returns the first
+   response.
+2. **Sequence.** Each event records the global position of its command. The runtime keeps the
+   last sequence on the entity. A command with a sequence that is not more than the entity
+   sequence does not run again. This covers a consumer that gets a message two times, and a
+   direct command that the consumer sees after the request handled it.
+3. **Reservation streams.** A command can declare a business key, for example the reference of a
+   purchase. The runtime writes `<name>-<key>` with expected version `-1`. A second command with
+   the same key fails that write and gets a rejection.
+4. **Expected version.** Each event write gives the version that it expects. Two writers cannot
+   append at the same position. On a conflict, the runtime reads again and runs the handler
+   again, up to 3 times.
+
+The runtime suite sends each command three times through each path: the same request again, a
+consumer that gets it again, and a new request with the same business key.
+
+### The steps of a command
+
+1. The Ember app runs a Scribe command, from code or from the palette. The client adds the
+   `Idempotency-Key`.
+2. The Scribe command server checks the arguments with their JSON Schema and runs the policy.
+3. Ledger writes the command to its command stream. For a known message ID, it returns the first
+   response (check 1).
+4. In async mode, the request returns `202 Accepted`, and the consumer does steps 5 to 10.
+5. The runtime writes the reservation stream, if the command declares a business key (check 3).
+6. The store reads the entity. It uses the cache, then the last snapshot, then the events after
+   the snapshot.
+7. The runtime skips the command if the entity has its sequence (check 2). If not, it runs the
+   handler.
+8. The runtime writes the events with the expected version (check 4), and the `handled` message.
+   With the `transaction` capability, the reservation, the events and the `handled` message
+   commit in one transaction.
+9. The store writes a snapshot after each 100 events.
+10. The server publishes the result on the command topic, and the change on the entity topic.
+11. In direct mode, the request returns `201 Created` with the result.
+
+### Server classes
+
+Ledger has its own code in each language. It does not use the Eventide gems. These examples come
+from the demo.
+
+```ruby
+class RedeemPoints < Ledger::Command # a subclass of Scribe::Command
+  id "points.redeem" # the Scribe ID is also the message type
+  title "Redeem points"
+  mode :direct # or :async
+  needs :points_account
+  arguments type: "object",
+            properties: { points: { type: "integer", minimum: 1 } },
+            required: ["points"]
+  policy PointsAccountPolicy, :redeem?
+  stream :points_account, id: -> { context["points_account"] }
+end
+
+class PointsRedeemed < Ledger::Event
+  type "points.redeemed"
+  attribute :account_id, :string
+  attribute :points, :integer
+  attribute :allocations, Allocation, array: true
+  attribute :time, :time
+end
+
+class PointsAccount < Ledger::Entity
+  schema_version 1
+  snapshot every: 100
+
+  attribute :status, AccountStatus, default: AccountStatus::OPEN
+  attribute :lots, Lot, array: true, default: []
+
+  def available(at) = lots.select { _1.usable?(at) }.sum(&:remaining)
+
+  # The lot that expires first pays first. Nil when the points are not sufficient.
+  def allocate(points, at) = Allocation.earliest_expiry_first(lots, points, at)
+end
+
+class PointsAccountProjection < Ledger::Projection
+  entity PointsAccount
+
+  apply PointsRedeemed do |redeemed|
+    redeemed.allocations.each { entity.take(_1.lot_id, _1.points) }
+  end
+end
+
+class PointsAccountHandler < Ledger::Handler
+  category :points_account
+  projection PointsAccountProjection
+
+  handle RedeemPoints do |command, account|
+    next reject(RedemptionRejected, command, reason: :account_not_open) unless account.open?
+
+    allocations = account.allocate(command.points, command.time)
+    next reject(RedemptionRejected, command, reason: :insufficient_points) if allocations.nil?
+
+    write PointsRedeemed.follow(command, allocations:)
+  end
+end
+
+Ledger.present PointsAccount, as: :wallet do |account, at|
+  { available: account.available(at), expiring: account.expiring(at, within: 30.days) }
+end
+```
+
+`follow` copies the fields that have the same name and sets the causation metadata. `write` and
+`reject` add events to the result. The runtime writes them after the block (step 8).
+
+The same classes in Django and Node use the idioms of each language:
+
+```python
+# Django. Sync handlers first.
+@ledger.command("points.redeem", "Redeem points", mode="direct", needs=["points_account"],
+                policy="rewards.can_redeem", stream="pointsAccount")
+class RedeemPoints(ledger.Command):
+    points: int = ledger.field(ge=1)
+
+
+class PointsAccountHandler(ledger.Handler):
+    category = "pointsAccount"
+    projection = PointsAccountProjection
+
+    @ledger.handle(RedeemPoints)
+    def redeem(self, command: RedeemPoints, account: PointsAccount):
+        allocations = account.allocate(command.points, command.time)
+        if allocations is None:
+            return self.reject(RedemptionRejected, command, reason="insufficient_points")
+        return self.write(PointsRedeemed.follow(command, allocations=allocations))
+```
+
+```ts
+// Node. The command uses Scribe's defineCommand() with a ledger option.
+export const redeemPoints = defineCommand({
+  id: "points.redeem",
+  title: "Redeem points",
+  needs: ["points_account"],
+  arguments: {
+    type: "object",
+    properties: { points: { type: "integer", minimum: 1 } },
+    required: ["points"],
+  },
+  policy: canRedeem,
+  ledger: {
+    mode: "direct",
+    stream: "pointsAccount",
+    id: (context) => context.points_account,
+  },
+});
+
+export class PointsAccountProjection extends Projection<PointsAccount> {
+  @apply(PointsRedeemed) redeemed(
+    account: PointsAccount,
+    event: PointsRedeemed,
+  ) {
+    for (const allocation of event.allocations)
+      account.take(allocation.lotId, allocation.points);
+  }
+}
+```
+
+### The Ember app
+
+The Ember app is a client. The server does the work. `@ledger-ts/ember` adds three things to the
+Scribe commands client: the `entity()` resource, the wait on a command topic, and the typed
+result.
+
+```ts
+import Component from '@glimmer/component';
+import { service } from '@ember/service';
+import { entity, type LedgerService } from '@ledger-ts/ember';
+import { RedeemPoints, Wallet } from 'my-app/ledger/rewards'; // generated from the contract
+
+export default class WalletCard extends Component<{ Args: { accountId: string } }> {
+  @service declare ledger: LedgerService;
+
+  wallet = entity(this, Wallet, () => this.args.accountId);
+
+  redeem = async (points: number) => {
+    // 201: the result is in the response. 202: run() waits on the Dovetail topic.
+    const result = await this.ledger.run(RedeemPoints, { points }, { points_account: this.args.accountId });
+    if (result.rejected) this.error = result.event.reason;
+  };
+
+  <template>
+    <p>{{this.wallet.value.available}} points</p>
+  </template>
+}
+```
+
+- `run()` gives the same result for both modes. For `202`, it waits on the command topic. After a
+  time limit, the result has the status `pending`, and the app can read the `Location` later.
+- `entity()` reads the presenter. It subscribes to the entity topic and shows each change.
+- The Ledger commands are also in the Scribe palette. The palette waits on the topic of an async
+  command.
+- There is no offline queue and no client copy of a handler.
+
+### Stream names
+
+The names follow Message DB, so a Message DB adapter after 1.0 can use the same streams.
+
+| Stream                       | Has                                                       |
+| ---------------------------- | --------------------------------------------------------- |
+| `<category>-<id>`            | The events of one entity                                  |
+| `<category>:command-<id>`    | The commands for one entity, and their `handled` messages |
+| `<category>:snapshot-<id>`   | The snapshots of one entity                               |
+| `<category>:position-<name>` | The position of a consumer                                |
+| `<reservation>-<key>`        | A reservation stream for a business key                   |
+
+### The contract
+
+Each server exports `ledger-contract.json`: `rails ledger:contract`,
+`python manage.py ledger_contract` or `npx ledger-ts contract`. The file has:
+
+- each command: its Scribe ID, arguments schema, needs, stream and mode,
+- each event: its type, fields, JSON Schema and schema version,
+- each presenter and its fields,
+- the rejection events of each command, and their reason codes,
+- the names of the topics,
+- the version of the contract format.
+
+Millwork codegen gets a Ledger normalizer. It writes the command classes, the presenter shapes,
+and Real Enums for the reason codes.
+
+### Topics
+
+| Topic                         | Has                                       |
+| ----------------------------- | ----------------------------------------- |
+| `ledger.command.<id>`         | The result of one command                 |
+| `ledger.entity.<stream name>` | The version of an entity after each write |
+
+Views use the Dovetail live store updates in WarpDrive. Open item: the payload and the
+authorization of a topic follow the Dovetail API. A command topic has the command ID in its name,
+and the client makes that ID.
+
+### Store adapters
+
+A store adapter implements the message store interface. The operations have the shape of the
+Eventide message store, with the names of each language:
+
+| Operation     | Does                                                                                   |
+| ------------- | -------------------------------------------------------------------------------------- |
+| write         | Appends messages to a stream with an expected version. Refuses a duplicate message ID. |
+| read stream   | Reads a stream from a position, in batches.                                            |
+| read category | Reads a category from a global position, with a correlation and a consumer group.      |
+| last message  | Reads the last message of a stream (snapshots, positions, `handled`).                  |
+
+Snapshots and consumer positions go in the message store, in their own streams. A separate
+snapshot store, for example Redis, is an adapter with its own tests.
+
+An adapter declares its capabilities: `notify` (it can wake a consumer), `transaction` (the
+reservation, the events, the `handled` message and an inline view commit together) and
+`consumer_groups`. Without `notify`, a consumer polls.
+
+The adapters in 1.0:
+
+| Adapter   | Ruby         | Python     | Node   | Databases               |
+| --------- | ------------ | ---------- | ------ | ----------------------- |
+| Memory    | yes          | yes        | yes    |                         |
+| SQL table | ActiveRecord | Django ORM | Kysely | Postgres, MySQL, SQLite |
+
+The SQL table adapter is the reference store. It has one table:
+
+```text
+ledger_messages
+  global_position  bigint, primary key, identity
+  id               uuid, unique                       (check 1)
+  stream_name      text, category text, stream_id text
+  position         bigint, unique with stream_name    (expected version, check 4)
+  type             text
+  data, metadata   json
+  time             timestamp with microseconds
+  group_hash       bigint                             (consumer groups)
+```
+
+The adapter calculates `group_hash` at write time with one fixed hash function. So Ruby, Python
+and Node put a stream in the same consumer group. The suite has fixed test vectors.
+
+After 1.0: Message DB, KurrentDB and DynamoDB.
+
+### The store conformance suite
+
+The suite is YAML in `conformance/store/`. Each language has a runner:
+
+```text
+rails ledger:conformance STORE=MyApp::DynamoStore
+python manage.py ledger_conformance --store=myapp.stores.DynamoStore
+npx ledger-ts conformance ./src/dynamo-store.ts
+```
+
+The suite tests:
+
+- write and read of one message, and of a batch,
+- expected version: a match, a mismatch, and `-1` for a stream that must not exist,
+- one write wins when 20 writers give the same expected version at the same time,
+- a duplicate message ID is refused,
+- category reads in global position order, with batch sizes,
+- a consumer does not skip a message that commits late (the high water mark test),
+- consumer groups: the fixed hash vectors, and each stream goes to one member,
+- correlation filters,
+- positions above 2^53, Unicode data, metadata and time with microseconds,
+- snapshots and positions in their streams.
+
+The runner skips the tests of a capability that the adapter does not declare. CI runs the suite
+on each adapter and database of the repo. A store adapter that passes is supported.
+
+### The runtime conformance suite
+
+The runtime suite checks the server packages, not the stores. It is YAML in
+`conformance/runtime/`. Its fixture is the account component of the Eventide workshop: open,
+deposit, withdraw and close. Each server package has the fixture in its tests.
+
+The suite tests:
+
+- the HTTP codes of the two modes, the `Location` and the replay of a duplicate,
+- the four idempotence checks, through each path,
+- the result on the command topic, and a result that comes before the subscription,
+- a direct command that the request did not finish, and that the consumer finishes,
+- the retry on a version conflict,
+- the entity from a snapshot and the entity from the full stream are equal,
+- a snapshot with an old `schema_version` is not used,
+- upcasters and the weak schema reader,
+- consumer positions after a restart,
+- the contract export.
+
+A property test runs random command sequences on the fixture in each language. After each
+sequence, the entity from a snapshot equals the entity from the full stream, and a second run of
+each command writes nothing.
+
+### Consumers, views and processes
+
+- A consumer reads one category from its last position. It writes its position each 100
+  messages. It can be one member of a consumer group.
+- Each server has a host that runs its consumers: `rails ledger:host`,
+  `python manage.py ledger_host` and `npx ledger-ts host`. The Django host is sync.
+- A view is a table of the app: ActiveRecord, Django ORM or Kysely. A view writes inline (in the
+  transaction of the events) or async (in a consumer).
+- To rebuild a view, the rebuild command clears the table and the position. The consumer runs
+  again from the start.
+- A process is a handler with its own stream. A process can run on a clock: the host sends its
+  command at an interval.
+
+### Snapshots
+
+- The store writes a snapshot after 100 events. Each entity class can change the interval.
+- A snapshot has the entity, the stream version and the `schema_version` of the entity class.
+- The store does not use a snapshot with a different `schema_version`. It applies the stream from
+  the start.
+
+### Schema change
+
+- Events in the message store do not change. A correction is a new event.
+- Each event type has a `schema_version` in its metadata. An upcaster changes data of one schema
+  version to the next when the store reads it.
+- A reader ignores fields that it does not know.
+- A CloudEvents export gives the form of an event for other systems.
+
+### Positions on the wire
+
+Positions and versions are strings in JSON. JSON numbers lose precision above 2^53.
+
+### Tests of the Ember app
+
+- Unit and component tests use a fake Ledger server (MSW). It answers from the runtime suite
+  files, with `201` and `202` responses and topic messages. Harnessed runs them.
+- A small end-to-end set runs against the Rails demo server in CI.
+- Jig stories show components with recorded presenter values and results.
+
+## The demo: a rewards points registry
+
+The demo site uses a rewards points registry as its example. It shows Ledger on a real domain:
+credits, debits, holds, reversals, refunds, transfers and expiry. The demo is in `examples/` and
+on the site. It is not part of the packages.
+
+### The rules
+
+These are the answers to questions 14 to 31.
+
+- One stream for each member in each program: `pointsAccount-<program>+<member>`. Points are
+  whole numbers.
+- Each earn makes a lot: points, points remaining, the time earned, the time available, the
+  expiry time, the source and the reference.
+- The app calculates the points and the expiry time from its program rules. The event keeps the
+  expiry time, so a later rule change does not move old lots.
+- Each lot has a fixed expiry time. Rolling expiry is an option: activity writes `ExpiryExtended`
+  for each lot.
+- A lot can have an `available_time` in the future (pending points).
+- A debit takes the lot that expires first. For equal expiry times, the lot earned first pays
+  first.
+- A lot that has passed its expiry time is not spendable, even before `PointsExpired` is written.
+  The handler uses the time of the command.
+- Holds: reserve, capture and release. A hold keeps its points even when their lot expires. After
+  a release, those points expire at the next run of the expiry clock.
+- A reversal of a purchase takes the remaining points of its lot. If the member spent them, the
+  rest becomes a debt. The next earns pay the debt first.
+- A refund of a redemption gives the points back to their lots. An expired lot comes back as a
+  new lot with the grace term of the program.
+- Admins can adjust points with a reason code. An adjustment cannot make the balance less than
+  zero.
+- States: open, suspended (earns only) and closed (points forfeited, later commands rejected).
+- A transfer is a process across two accounts, in async mode. Each credited lot keeps the expiry
+  time of the lot that paid it.
+- One purchase reference earns one time, through the reservation stream
+  `earnReference-<program>+<reference>` (idempotence check 3).
+
+### Messages
+
+| Commands                   | Mode   | Events                                                             |
+| -------------------------- | ------ | ------------------------------------------------------------------ |
+| `points.open_account`      | direct | `AccountOpened`                                                    |
+| `points.earn`              | async  | `PointsEarned`, `EarnRejected`                                     |
+| `points.redeem`            | direct | `PointsRedeemed`, `RedemptionRejected`                             |
+| `points.reserve`           | direct | `PointsReserved`, `ReservationRejected`                            |
+| `points.capture`           | direct | `PointsRedeemed` (with the reservation ID)                         |
+| `points.release`           | direct | `ReservationReleased`                                              |
+| `points.reverse_earn`      | async  | `EarnReversed`                                                     |
+| `points.refund`            | async  | `RedemptionRefunded`                                               |
+| `points.adjust`            | direct | `PointsAdjusted`, `AdjustmentRejected`                             |
+| `points.expire`            | async  | `PointsExpired` (one for each lot), `HoldEnded`                    |
+| `points.extend_expiry`     | async  | `ExpiryExtended`                                                   |
+| `points.suspend_account`   | direct | `AccountSuspended`                                                 |
+| `points.reinstate_account` | direct | `AccountReinstated`                                                |
+| `points.close_account`     | direct | `AccountClosed`, `PointsForfeited`                                 |
+| `points.transfer`          | async  | `TransferStarted`, `TransferCompleted`, `TransferFailed` (process) |
+
+The demo has both modes. A member waits for a redemption, so it is direct. A purchase earns
+points after checkout, so the earn is async, and the wallet shows the new points when the result
+comes on the topic.
+
+### Views
+
+| View            | Rows                                                                   | Used by                           |
+| --------------- | ---------------------------------------------------------------------- | --------------------------------- |
+| `balances`      | One for each account: balance, available, reserved, debt               | Admin search, a Lattice grid      |
+| `statement`     | One for each event: time, points, kind, reference, balance after       | The member statement              |
+| `expiring_lots` | One for each lot with points left: account, expiry time                | The expiry clock, reminder emails |
+| `liability`     | One for each program and month: earned, redeemed, expired, outstanding | Finance                           |
+
+### The expiry clock
+
+The expiry clock is a process on a clock. It runs each 5 minutes. It reads `expiring_lots` and
+the holds that end. It sends `points.expire` with the current time to each account that has an
+expired lot or an ended hold. The handler decides. So a late run or a double run of the clock
+changes nothing.
+
+### The demo scenarios
+
+The scenarios are YAML in `examples/rewards/scenarios/`. The Rails, Django and Node demos run the
+same files.
+
+1. An earn makes a lot with its expiry time.
+2. A second earn with the same reference is rejected as a duplicate.
+3. A redemption takes points from the lot that expires first.
+4. A redemption above the available points is rejected.
+5. A redemption does not use a lot that expired before the command time, with no `PointsExpired`
+   event yet.
+6. A redemption does not use points before their `available_time`.
+7. `points.expire` writes `PointsExpired` for each lot that has expired and has points left.
+8. A second `points.expire` at the same time writes nothing.
+9. A hold reduces the available points. The balance stays the same.
+10. A capture writes `PointsRedeemed` with the held lots.
+11. A release, or the end of a hold, gives back the held points.
+12. A lot that expires during a hold stays held. After the release, it expires at the next clock
+    run.
+13. A reversal of a spent earn makes a debt. The next earn pays the debt first.
+14. A refund gives the points back to their lots. An expired lot comes back with the grace term.
+15. A suspended account accepts earns. It rejects redemptions and holds.
+16. A closed account forfeits its points. It rejects later commands.
+17. A transfer debits one account and credits the other. If the credit fails, the process gives
+    the points back to the first account.
+
+The demo also has a property test. After each event, points earned = points redeemed + expired
+
+- forfeited + reversed + balance, and the balance is not less than zero.
+
+### The demo pages
+
+- A wallet: the balance, the points that expire soon, and the statement (Lattice).
+- A checkout: reserve, capture and release.
+- An admin page: adjust points (a Formwright form from the arguments schema), suspend and close.
+- An event panel: the streams of the page and the entity at each version (`<LedgerInspector>`).
+- A switch between the Rails, Django and Node servers.
+
+## Interview record
+
+Each question of the intake, with its answer. "Recommended" means that the answer was the
+proposal of the plan. Questions 1 to 40 were asked on 2026-12-12. The request of 2026-12-11 gave
+the first facts: Eventide, server-side classes, Rails and Django, the rewards registry, and
+stores of any kind with tests.
+
+### Scope and connection
+
+1. **Which servers are in 1.0?** Rails, Django and Node. FastAPI uses the Python core. Laravel
+   comes after 1.0. (Recommended.)
+2. **Which server comes first?** Rails, as the reference. (Recommended.)
+3. **Does the Rails package use the Eventide gems?** No. Ledger has its own Ruby core with the
+   Eventide concepts. (Changed from the proposal.)
+4. **How do the Django and Node packages work?** Idiomatic to each language. The concepts and
+   message names are the same. (Changed from the proposal.)
+5. **How does the Ember app get the types?** From `ledger-contract.json`, through Millwork
+   codegen. (Recommended.)
+6. **What can the Ember app read?** Presenters and views. (Recommended.)
+7. **How do live updates work?** Through Dovetail. (Your answer: "Dovetail streams". The plan
+   calls them topics.)
+8. **Can commands wait offline?** The Ember app is a client. The servers do the work. Ledger has no
+   offline logic in the client. (Your answer.)
+
+### Commands
+
+9. **Direct mode or async mode?** Both. Direct is the default. Direct returns `201 Created`.
+   Async returns `202 Accepted` with a Dovetail topic to wait on. (Recommended, then your note
+   on the HTTP codes and the topic.)
+10. **How do we stop a double write?** The message ID and the sequence check. Idempotence is
+    enforced, and the site says so in a section of its own. (Your answer: the first option, with
+    strict enforcement.)
+11. **What happens on a version conflict?** The handler runs again, up to 3 times. (Recommended.)
+12. **Who can send a command?** A policy for each command. (Recommended.)
+13. **Where is validation?** The schema at the endpoint and the rules in the handler. Ledger
+    commands are Scribe commands. (Your answer: the first option, with the existing commands.)
+
+### The demo: rewards registry
+
+These answers apply to the demo only.
+
+14. **What is one stream?** One account for each member in each program. (Recommended.)
+15. **What is the unit?** Whole points. (Recommended.)
+16. **How are credits tracked?** Lots, each with its expiry time. (Recommended.)
+17. **Where does the expiry time come from?** The app calculates it. The event keeps it.
+    (Recommended.)
+18. **Which expiry policies?** Fixed for each lot, and rolling as an option. (Recommended.)
+19. **Which lot pays a debit?** The lot that expires first. (Recommended.)
+20. **Are there pending points?** Yes, by `available_time`. (Recommended.)
+21. **What makes points expire?** The expiry clock process. (Recommended.)
+22. **Can a member spend a lot after its expiry time, before the event?** No. The command time
+    decides. (Recommended.)
+23. **Are there holds for checkout?** Yes: reserve, capture and release. (Recommended.)
+24. **What if a lot expires during a hold?** The hold protects it. (Recommended.)
+25. **What does a reversal of spent points do?** It makes a debt that the next earns pay.
+    (Recommended.)
+26. **What does a refund of a redemption do?** The points go back to their lots, with a grace
+    term for an expired lot. (Recommended.)
+27. **Are there manual adjustments?** Yes, never below zero. (Recommended.)
+28. **What are the account states?** Open, suspended and closed. (Recommended.)
+29. **Can members transfer points?** Yes, as a process. (Recommended.)
+30. **How does one purchase earn one time?** A reservation stream. (Recommended.)
+31. **Which views?** `balances`, `statement`, `expiring_lots` and `liability`. (All four.)
+
+### Stores and tests
+
+32. **What interface does a Ruby store adapter implement?** Ledger's own interface, with the
+    shape of the Eventide message store. (Recommended.)
+33. **What is the name?** Ledger. It must be a woodworking name. (Your note, then the
+    recommended option.)
+34. **Which adapters are in 1.0?** Memory and the SQL table adapter. Message DB comes after 1.0.
+    (Your answer.)
+35. **Where do snapshots and positions go?** In the message store, in their own streams.
+    (Recommended.)
+36. **How do we test the domain?** Shared YAML and native tests. (Recommended.) The library has
+    the runtime suite. The demo has its own scenarios.
+37. **Are there property tests?** Yes, on each server. (Recommended.)
+38. **How do we test the Ember app?** A fake server for unit and component tests, and a small
+    end-to-end set against the Rails demo server. (Your answer: both.)
+39. **When is 1.0?** When Rails, Django and Node pass the store suite and the runtime suite, and
+    the demo runs on each. (Recommended.)
+40. **Django: sync or async?** Sync first. The FastAPI router is async. (Recommended.)
+
+### Notes after the intake
+
+- The rewards registry is the example of the demo site. It is not the product. (2026-12-12)
+- Two command modes: `201 Created` and `202 Accepted` with a Dovetail topic to wait on.
+  (2026-12-12)
+
+## Work items
+
+### Phase 0: Scaffold
+
+The repo with `packages/` (npm), `ruby/`, `python/`, `conformance/` and `examples/`. CI for three
+languages and three databases. The Ember Workbench release kit for npm, and release jobs for
+RubyGems and PyPI.
+
+### Phase 1: Specs
+
+The store suite and the runtime suite in YAML, with the account fixture. The contract format. The
+HTTP codes of the two modes and the topic names. The changes that Ledger needs in Scribe (see
+Phase 15). Each later phase lands on these files.
+
+### Phase 2: Rails, the reference
+
+`ledger-rails`: commands on Scribe, the two modes, events, entities, projections, handlers, the
+store with the cache and snapshots, the four idempotence checks, the `handled` message,
+presenters and the contract export. The memory adapter and the ActiveRecord adapter on Postgres.
+Both suites are green.
+
+### Phase 3: Ember
+
+`@ledger-ts/ember`: the service, `run()` for `201` and `202`, `entity()`, test waiters and Glint
+types. The Millwork normalizer. The Dovetail topics. The fake Ledger server. Publish 0.x after
+this phase: the first full path from the Ember app to the store and back.
+
+### Phase 4: Django and FastAPI
+
+`ledger-django` (sync) and `ledger-fastapi` (async), on Scribe's Python command servers. The
+Django ORM adapter. Both suites are green.
+
+### Phase 5: Node
+
+`@ledger-ts/server` on Scribe's `defineCommand()`, with the adapters for Express, Fastify, Hono
+and Next.js. The Kysely adapter. Both suites are green.
+
+### Phase 6: SQL table adapters on three databases
+
+ActiveRecord, Django ORM and Kysely on Postgres, MySQL and SQLite. Start with a spike on late
+commits (see Risks). The high water mark test passes on each database.
+
+### Phase 7: Consumers, views and processes
+
+The hosts, the command consumers, positions, consumer groups and `notify` on Postgres. Inline and
+async views, and the rebuild command. Processes, and processes on a clock.
+
+### Phase 8: Schema change
+
+`schema_version`, upcasters and the weak schema reader in each language. The CloudEvents export.
+
+### Phase 9: Testing kits
+
+Given/when/then helpers, controls and substitutes in each language. The property tests. The
+end-to-end set against the Rails demo. Jig stories.
+
+### Phase 10: Tooling
+
+The CLI in each language: streams, read, replay, rebuild, snapshot drop, contract, conformance.
+`<LedgerInspector>` in Ember: the streams of a page and an entity at each version, through an
+admin endpoint. The Event Modeling chart from the contract, drawn with Spline. A Skillsaw skill
+that runs an intake like this one for a new component.
+
+### Phase 11: The demo
+
+The rewards registry in `examples/` on Rails, Django and Node: the classes, the views, the expiry
+clock, the transfer process, the scenarios and the demo pages.
+
+### Phase 12: Site and guide
+
+The landing page by BRAND.md, and the guide. A landing page section on the four idempotence
+checks (question 10). A section on the two modes and their HTTP codes. The demo with its server
+switch. A page that maps the terms to Eventide, Axon, Marten and DDD.
+
+### Phase 13: 1.0
+
+1.0 ships when question 39 is true.
+
+### Phase 14: After 1.0
+
+The Message DB, KurrentDB and DynamoDB adapters. Laravel on Scribe's Laravel command server.
+Async Django handlers.
+
+### Phase 15: Other Workbench tools
+
+Each is a branch in its own repo:
+
+- **Scribe:** the `Idempotency-Key` header, `201` with the Ledger result, `202` with a Dovetail
+  topic in place of a polled job, the palette wait on a topic, and undo by a compensating command
+  (for example, the undo of `points.redeem` is `points.refund`).
+- **Millwork:** the Ledger normalizer for codegen.
+- **Dovetail:** the command and entity topics.
+- **Benchdog:** a policy adapter for Ledger commands.
+- **Lattice:** the statement grid of the demo.
+- **Formwright:** forms from the arguments schema of a command.
+- **Real Enums:** the reason codes.
+- The family footer and links in each repo.
+
+## Decisions
+
+1. **The event sourcing runs on the server.** The Ember app is a client, with no projections, no
+   handlers and no offline queue.
+2. **Ledger has its own code in each language.** It takes the concepts of Eventide, not its gems.
+   Each language uses its own idioms.
+3. **A Ledger command is a Scribe command.** The Scribe ID is the message type. Scribe gives the
+   endpoint, the schema check, the policy and the palette.
+4. **Two command modes.** Direct returns `201 Created` with the result. Async returns
+   `202 Accepted` with a Dovetail topic. A rejection is a result, not an HTTP error.
+5. **Idempotence is enforced.** The runtime does four checks on each command. A handler cannot
+   skip them.
+6. **Each command goes to a command stream first.** Both modes then have a sequence for check 2,
+   and the consumer can finish a direct command that a request did not finish.
+7. **An entity and its projection are two classes.** The entity has the state and the rules. The
+   projection applies events. The store saves the entity as a snapshot.
+8. **The client gets presenters and views.** The entity can change with no change to the client.
+9. **The SQL table adapter is the reference store in 1.0.** Other stores pass the suite.
+10. **Type names are explicit strings.** Class names differ between languages, and a minifier
+    changes them.
+11. **Time is an input.** Entities take the time as an argument. Commands carry their time.
+12. **The rewards registry is the demo, not the product.** The runtime suite uses the small
+    account fixture. The demo has its own scenarios.
+
+## Risks and open items
+
+- **Late commits in SQL tables.** Two transactions can commit out of order. A consumer can then
+  skip a message. Proposal: on Postgres, store the transaction ID and read only below the oldest
+  open transaction (a high water mark, as in Marten). On MySQL, take a named lock for each write.
+  SQLite has one writer, so it has no gap. Decide in the Phase 6 spike.
+- **Scribe protocol.** Scribe uses JSON:API and polls jobs for long commands. Ledger needs
+  `201`, `202` with a topic, the `Idempotency-Key` header, and undo by a compensating command.
+- **Dovetail topics.** Confirm the name, the payload and the authorization of a Dovetail topic
+  before Phase 3. A user must not get the topic of an entity that the policy hides.
+- **The time limit of `run()`.** Choose the time that `run()` waits on a topic before it returns
+  `pending`. Proposal: 10 seconds, a setting of each command.
+- **One hash for consumer groups.** Ruby, Python and Node must give the same hash for a stream
+  ID. The suite has fixed vectors.
+- **Names.** Check `ledger-rails`, `ledger-django`, `ledger-fastapi` and `@ledger-ts` on the
+  three registries.
+- **Personal data.** Events have IDs only, with no names or emails. A delete request then removes
+  the record of the person in the app, not the events.
+- **Scope.** Three servers on three databases is a large 1.0. The order of the phases puts Rails
+  and the Ember client first, so 0.x is useful early.
