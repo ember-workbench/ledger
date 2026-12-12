@@ -1,0 +1,261 @@
+# The runtime conformance suite. It runs on the account fixture (fixture.md). See ../README.md for
+# the format.
+#
+# The operations:
+#   send:      { id, type, data, mode?, interfere? }  Sends one command through the runtime.
+#              mode is direct (the default) or async. interfere: n writes a foreign event to the
+#              entity stream before each of the first n writes, so the write has a version conflict.
+#   consume:   { category }        Runs a consumer on the category until it has no new messages.
+#   result:    { id }              Reads the result of a command.
+#   entity:    { id, schema_version? }  Reads an account with a new store (no cache).
+#   present:   { name, id }        Runs a presenter.
+#   stream:    { name }            Reads the types of the messages in a stream.
+#   write_raw: { stream, type, data, metadata? }  Writes a message with no runtime.
+#   repeat:    { times, step }     Runs a step a number of times. $n is the index.
+#   compare_entity: { id }         Reads an account two ways: with the snapshots, and from the
+#              full stream with no snapshot. Gives { equal, snapshot_used }.
+#   causation: { stream, position }  Reads the causation metadata of one message.
+#   contract:  {}                  Exports the contract.
+#
+# The runner starts each case with an empty message store, so the consumers of a case see only
+# the messages of that case. An entity read gives the fields of the account, and also version
+# and snapshot_used. A stream read gives types and count; count_at_least checks count.
+#
+# The result of a command: { status, events, reason, replayed, attempts }.
+#   status:   accepted, rejected, pending (async, not handled yet) or unfinished (direct mode,
+#             the handling did not finish in the request).
+#   events:   the types of the events that the command caused, in order. The ledger.handled
+#             marker is not in this list.
+#   reason:   the reason field of a rejection event.
+#   replayed: true when the command ID was already in the message store (check 1).
+suite: runtime
+cases:
+  - name: a command writes its events and a handled marker
+    steps:
+      - send: { id: $id.c1, type: account.open, data: { accountId: $id.a, customerId: "x" } }
+        expect: { status: accepted, events: [AccountOpened] }
+      - stream: { name: "account-$id.a" }
+        expect: { types: [AccountOpened, ledger.handled] }
+      - stream: { name: "account:command-$id.a" }
+        expect: { types: [account.open] }
+      - entity: { id: $id.a }
+        expect: { balance: 0, status: open, customerId: "x" }
+
+  - name: a rejection is a result
+    steps:
+      - send: { id: $id.c1, type: account.withdraw, data: { accountId: $id.a, withdrawalId: "w1", amount: 5 } }
+        expect: { status: rejected, events: [WithdrawalRejected], reason: not_open }
+      - send: { id: $id.c2, type: account.open, data: { accountId: $id.a, customerId: "x" } }
+        expect: { status: accepted }
+      - send: { id: $id.c3, type: account.withdraw, data: { accountId: $id.a, withdrawalId: "w2", amount: 5 } }
+        expect: { status: rejected, events: [WithdrawalRejected], reason: insufficient_funds }
+      - entity: { id: $id.a }
+        expect: { balance: 0 }
+
+  - name: a command with no events is accepted and marked as handled
+    steps:
+      - send: { id: $id.c1, type: account.touch, data: { accountId: $id.a } }
+        expect: { status: accepted, events: [] }
+      - stream: { name: "account-$id.a" }
+        expect: { types: [ledger.handled] }
+
+  - name: deposits and withdrawals change the balance
+    steps:
+      - send: { id: $id.c1, type: account.open, data: { accountId: $id.a, customerId: "x" } }
+        expect: { status: accepted }
+      - send: { id: $id.c2, type: account.deposit, data: { accountId: $id.a, depositId: $id.d1, amount: 100 } }
+        expect: { status: accepted, events: [Deposited] }
+      - send: { id: $id.c3, type: account.withdraw, data: { accountId: $id.a, withdrawalId: "w1", amount: 30 } }
+        expect: { status: accepted, events: [Withdrawn] }
+      - entity: { id: $id.a }
+        expect: { balance: 70 }
+      - present: { name: account, id: $id.a }
+        expect: { balance: 70, status: open }
+
+  # Idempotence check 1: the message ID.
+  - name: the same command ID again replays the first result and writes nothing
+    steps:
+      - send: { id: $id.c1, type: account.open, data: { accountId: $id.a, customerId: "x" } }
+        expect: { status: accepted }
+      - send: { id: $id.c2, type: account.deposit, data: { accountId: $id.a, depositId: $id.d1, amount: 100 } }
+        expect: { status: accepted, events: [Deposited], replayed: false }
+      - send: { id: $id.c2, type: account.deposit, data: { accountId: $id.a, depositId: $id.d1, amount: 100 } }
+        expect: { status: accepted, events: [Deposited], replayed: true }
+      - entity: { id: $id.a }
+        expect: { balance: 100 }
+      - stream: { name: "account-$id.a" }
+        expect: { types: [AccountOpened, ledger.handled, Deposited, ledger.handled] }
+
+  # Idempotence check 2: the handled marker and the command position.
+  - name: a consumer that gets a handled command does not run it again
+    steps:
+      - send: { id: $id.c1, type: account.open, data: { accountId: $id.a, customerId: "x" } }
+        expect: { status: accepted }
+      - send: { id: $id.c2, type: account.deposit, data: { accountId: $id.a, depositId: $id.d1, amount: 100 } }
+        expect: { status: accepted }
+      - consume: { category: "account:command" }
+        expect: { handled: 0, skipped: 2 }
+      - consume: { category: "account:command" }
+        expect: { handled: 0, skipped: 0 }
+      - entity: { id: $id.a }
+        expect: { balance: 100 }
+
+  # Idempotence check 3: reservation streams for business keys.
+  - name: a second command with the same business key is rejected
+    steps:
+      - send: { id: $id.c1, type: account.open, data: { accountId: $id.a, customerId: "x" } }
+        expect: { status: accepted }
+      - send: { id: $id.c2, type: account.deposit, data: { accountId: $id.a, depositId: $id.d1, amount: 100 } }
+        expect: { status: accepted }
+      - send: { id: $id.c3, type: account.deposit, data: { accountId: $id.a, depositId: $id.d1, amount: 100 } }
+        expect: { status: rejected, events: [DepositRejected], reason: duplicate_reference }
+      - stream: { name: "depositReference-$id.d1" }
+        expect: { types: [ledger.reserved] }
+      - entity: { id: $id.a }
+        expect: { balance: 100 }
+
+  # Idempotence check 4: the expected version.
+  - name: a version conflict makes the handler run again
+    steps:
+      - send: { id: $id.c1, type: account.open, data: { accountId: $id.a, customerId: "x" } }
+        expect: { status: accepted }
+      - send: { id: $id.c2, type: account.deposit, data: { accountId: $id.a, depositId: $id.d1, amount: 100 }, interfere: 1 }
+        expect: { status: accepted, attempts: 2 }
+
+  - name: three version conflicts leave a direct command for the consumer
+    steps:
+      - send: { id: $id.c1, type: account.open, data: { accountId: $id.a, customerId: "x" } }
+        expect: { status: accepted }
+      - send: { id: $id.c2, type: account.deposit, data: { accountId: $id.a, depositId: $id.d1, amount: 100 }, interfere: 3 }
+        expect: { status: unfinished, attempts: 3 }
+      - result: { id: $id.c2 }
+        expect: { status: pending }
+      - consume: { category: "account:command" }
+        expect: { handled: 1, skipped: 1 }
+      - result: { id: $id.c2 }
+        expect: { status: accepted, events: [Deposited] }
+
+  - name: a reservation from an unfinished command belongs to that command
+    steps:
+      - send: { id: $id.c1, type: account.open, data: { accountId: $id.a, customerId: "x" } }
+        expect: { status: accepted }
+      - send: { id: $id.c2, type: account.deposit, data: { accountId: $id.a, depositId: $id.d1, amount: 100 }, interfere: 3 }
+        expect: { status: unfinished }
+      - consume: { category: "account:command" }
+        expect: { handled: 1 }
+      - result: { id: $id.c2 }
+        expect: { status: accepted, events: [Deposited] }
+      - entity: { id: $id.a }
+        expect: { balance: 100 }
+
+  - name: async mode writes the command and a consumer handles it
+    steps:
+      - send: { id: $id.c1, type: account.open, data: { accountId: $id.a, customerId: "x" }, mode: async }
+        expect: { status: pending, events: [] }
+      - stream: { name: "account-$id.a" }
+        expect: { types: [] }
+      - consume: { category: "account:command" }
+        expect: { handled: 1, skipped: 0 }
+      - result: { id: $id.c1 }
+        expect: { status: accepted, events: [AccountOpened] }
+      - send: { id: $id.c1, type: account.open, data: { accountId: $id.a, customerId: "x" }, mode: async }
+        expect: { status: accepted, replayed: true }
+
+  - name: a direct command first handles the earlier commands of its entity, in order
+    steps:
+      - send: { id: $id.c1, type: account.open, data: { accountId: $id.a, customerId: "x" }, mode: async }
+        expect: { status: pending }
+      - send: { id: $id.c2, type: account.deposit, data: { accountId: $id.a, depositId: $id.d1, amount: 50 }, mode: async }
+        expect: { status: pending }
+      - send: { id: $id.c3, type: account.withdraw, data: { accountId: $id.a, withdrawalId: "w1", amount: 20 } }
+        expect: { status: accepted, events: [Withdrawn] }
+      - result: { id: $id.c1 }
+        expect: { status: accepted, events: [AccountOpened] }
+      - result: { id: $id.c2 }
+        expect: { status: accepted, events: [Deposited] }
+      - consume: { category: "account:command" }
+        expect: { handled: 0, skipped: 3 }
+      - entity: { id: $id.a }
+        expect: { balance: 30 }
+
+  - name: the entity from snapshots equals the entity from the full stream
+    steps:
+      - send: { id: $id.open, type: account.open, data: { accountId: $id.a, customerId: "x" } }
+        expect: { status: accepted }
+      - repeat:
+          times: 25
+          step:
+            send: { id: "$id.deposit$n", type: account.deposit, data: { accountId: $id.a, depositId: "$id.ref$n", amount: 2 } }
+            expect: { status: accepted }
+      - compare_entity: { id: $id.a }
+        expect: { equal: true, snapshot_used: true }
+      - entity: { id: $id.a }
+        expect: { balance: 50 }
+      - stream: { name: "account:snapshot-$id.a" }
+        expect: { count_at_least: 1 }
+
+  - name: a snapshot with another schema version is not used
+    steps:
+      - send: { id: $id.open, type: account.open, data: { accountId: $id.a, customerId: "x" } }
+        expect: { status: accepted }
+      - repeat:
+          times: 12
+          step:
+            send: { id: "$id.deposit$n", type: account.deposit, data: { accountId: $id.a, depositId: "$id.ref$n", amount: 1 } }
+            expect: { status: accepted }
+      - entity: { id: $id.a }
+        expect: { balance: 12, snapshot_used: true }
+      - entity: { id: $id.a, schema_version: 2 }
+        expect: { balance: 12, snapshot_used: false }
+
+  - name: an upcaster reads schema version 1 of an event
+    steps:
+      - send: { id: $id.c1, type: account.open, data: { accountId: $id.a, customerId: "x" } }
+        expect: { status: accepted }
+      - write_raw:
+          stream: "account-$id.a"
+          type: Deposited
+          data: { accountId: $id.a, depositId: "old", value: 40 }
+          metadata: { schemaVersion: 1 }
+      - entity: { id: $id.a }
+        expect: { balance: 40 }
+
+  - name: a reader ignores fields that it does not know
+    steps:
+      - send: { id: $id.c1, type: account.open, data: { accountId: $id.a, customerId: "x" } }
+        expect: { status: accepted }
+      - write_raw:
+          stream: "account-$id.a"
+          type: Deposited
+          data: { accountId: $id.a, depositId: "new", amount: 7, currency: "CAD", note: { any: "shape" } }
+          metadata: { schemaVersion: 2 }
+      - entity: { id: $id.a }
+        expect: { balance: 7 }
+
+  - name: an event of an unknown type does not stop the projection
+    steps:
+      - send: { id: $id.c1, type: account.open, data: { accountId: $id.a, customerId: "x" } }
+        expect: { status: accepted }
+      - write_raw: { stream: "account-$id.a", type: SomethingNew, data: { any: 1 } }
+      - send: { id: $id.c2, type: account.deposit, data: { accountId: $id.a, depositId: $id.d1, amount: 5 } }
+        expect: { status: accepted }
+      - entity: { id: $id.a }
+        expect: { balance: 5 }
+
+  - name: events carry the causation of their command
+    steps:
+      - send: { id: $id.c1, type: account.open, data: { accountId: $id.a, customerId: "x" } }
+        expect: { status: accepted }
+      - causation: { stream: "account-$id.a", position: 0 }
+        expect:
+          causationMessageId: $id.c1
+          causationMessageStreamName: "account:command-$id.a"
+          causationMessagePosition: 0
+
+  - name: the contract names the commands, events and presenters of the fixture
+    steps:
+      - contract: {}
+        expect:
+          commands: [account.open, account.deposit, account.withdraw, account.close, account.touch]
+          events: [AccountOpened, Deposited, Withdrawn, AccountClosed, OpenRejected, DepositRejected, WithdrawalRejected, CloseRejected]
+          presenters: [account]

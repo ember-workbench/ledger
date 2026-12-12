@@ -1,0 +1,100 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ember-workbench.dev/ledger/contract.schema.json",
+  "title": "ledger-contract.json",
+  "description": "The contract that a Ledger server exports from its classes. Millwork codegen reads it and writes the classes of the Ember app.",
+  "type": "object",
+  "required": ["format", "commands", "events", "presenters"],
+  "additionalProperties": false,
+  "properties": {
+    "format": { "const": 1, "description": "The version of this format." },
+    "server": { "type": "string", "description": "The server package and its version, for example ledger-rails 0.1.0." },
+    "commands": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["type", "category", "idField", "mode", "fields", "schema", "rejections"],
+        "additionalProperties": false,
+        "properties": {
+          "type": { "type": "string", "description": "The message type. With Scribe, the Scribe command ID." },
+          "title": { "type": "string" },
+          "category": { "type": "string", "description": "The category of the entity stream, for example account." },
+          "idField": { "type": "string", "description": "The field that has the ID of the entity." },
+          "mode": { "enum": ["direct", "async"] },
+          "fields": { "type": "array", "items": { "$ref": "#/$defs/field" } },
+          "schema": { "type": "object", "description": "The JSON Schema of the data of the command." },
+          "reservation": {
+            "type": "object",
+            "required": ["category", "field"],
+            "additionalProperties": false,
+            "properties": {
+              "category": { "type": "string" },
+              "field": { "type": "string" }
+            }
+          },
+          "rejections": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["event", "reasons"],
+              "additionalProperties": false,
+              "properties": {
+                "event": { "type": "string" },
+                "reasons": { "type": "array", "items": { "type": "string" } }
+              }
+            }
+          }
+        }
+      }
+    },
+    "events": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["type", "schemaVersion", "fields", "schema"],
+        "additionalProperties": false,
+        "properties": {
+          "type": { "type": "string" },
+          "schemaVersion": { "type": "integer", "minimum": 1 },
+          "fields": { "type": "array", "items": { "$ref": "#/$defs/field" } },
+          "schema": { "type": "object" }
+        }
+      }
+    },
+    "presenters": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "category", "fields"],
+        "additionalProperties": false,
+        "properties": {
+          "name": { "type": "string" },
+          "category": { "type": "string" },
+          "fields": { "type": "array", "items": { "$ref": "#/$defs/field" } }
+        }
+      }
+    },
+    "topics": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "command": { "type": "string", "description": "The pattern of a command topic, for example ledger.command.{id}." },
+        "entity": { "type": "string", "description": "The pattern of an entity topic, for example ledger.entity.{streamName}." }
+      }
+    }
+  },
+  "$defs": {
+    "field": {
+      "type": "object",
+      "required": ["name", "type"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string", "description": "The name in camelCase, as in the stored form." },
+        "type": { "enum": ["string", "integer", "number", "boolean", "time", "date", "json", "object", "array"] },
+        "of": { "type": "string", "description": "For an array or an object: the name of the type of its items." },
+        "required": { "type": "boolean" },
+        "enum": { "type": "array", "items": { "type": "string" } }
+      }
+    }
+  }
+}

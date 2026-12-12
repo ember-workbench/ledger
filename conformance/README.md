@@ -1,0 +1,80 @@
+# The Ledger conformance suites
+
+Two suites in YAML. Each language has a runner that reads these files.
+
+- **The store suite** (`store/`) checks a store adapter. A store adapter that passes it is
+  supported.
+- **The runtime suite** (`runtime/`) checks a server package: the command runtime, the
+  idempotence checks, the store with snapshots, and consumers. It uses the account fixture
+  (`runtime/fixture.md`). Each server package has the fixture in its tests.
+
+## The stored form of a message
+
+The suites and the adapters of each language use one stored form, so that Ruby, Python and Node
+can read the same streams.
+
+| Field             | Type                     | Note                                                       |
+| ----------------- | ------------------------ | ---------------------------------------------------------- |
+| `id`              | UUID, lower case         | Unique in the message store                                |
+| `type`            | string                   | An explicit type name, for example `Deposited`             |
+| `stream_name`     | string                   | `<category>-<id>`. The category can have a type: `account:command` |
+| `position`        | integer, from 0          | The place in the stream                                    |
+| `global_position` | integer, from 1          | The place in the message store                             |
+| `data`            | JSON object              | Keys in camelCase                                          |
+| `metadata`        | JSON object              | Keys in camelCase (see below)                              |
+| `time`            | UTC time, microseconds   | Set by the store at write                                  |
+
+Each language maps camelCase keys to its own idiom, for example `deposit_id` in Ruby and Python
+and `depositId` in TypeScript.
+
+The metadata keys:
+
+| Key                              | Has                                                                |
+| -------------------------------- | ------------------------------------------------------------------ |
+| `causationMessageId`             | The ID of the message that caused this message                     |
+| `causationMessageStreamName`     | Its stream                                                         |
+| `causationMessagePosition`       | Its position in its stream                                         |
+| `causationMessageGlobalPosition` | Its global position                                                |
+| `correlationStreamName`          | A stream that a process uses to find its own messages              |
+| `replyStreamName`                | The stream that wants a reply                                      |
+| `schemaVersion`                  | The schema version of the message type (default 1)                 |
+| `userId`                         | The user that sent the command                                     |
+
+## Stream names
+
+- The **category** of `account:command-123+gold` is `account:command`.
+- The **ID** is `123+gold`. The **cardinal ID** is the part before the first `+`: `123`.
+- The **consumer group** of a stream: `hash` is the first 8 bytes of the MD5 of the cardinal ID,
+  read as a signed 64-bit big-endian integer. The member is `abs(hash) % group_size`. This is the
+  `hash_64` function of Message DB.
+
+## The YAML format
+
+A file has a list of `cases`. A case has a `name`, optional `capabilities`, and a list of `steps`.
+Each step has one operation and one expectation.
+
+### Placeholders
+
+A runner replaces these tokens in each string of a case. The values are new for each run of each
+case, so cases do not share streams.
+
+| Token          | Becomes                                                          |
+| -------------- | ---------------------------------------------------------------- |
+| `$cat.<name>`  | A unique category in camelCase, for example `test3f9a1c2b7e`     |
+| `$id.<name>`   | A unique UUID                                                    |
+| `$n`           | The index of a `repeat` step, from 0                             |
+
+### Matching
+
+- `returns` with an object: each key in the expectation must match. Keys that the expectation
+  does not name are not checked.
+- `returns` with a list: the lengths must be equal, and each item must match in order.
+- `raises`: the step must fail with that error kind. The kinds are `expected_version` and
+  `duplicate_message_id`.
+- `global_position` is not compared as a number. A step that needs one uses `{ after: <id> }`,
+  which is the global position of that message plus 1.
+
+### Capabilities
+
+A case with `capabilities: [transaction]` runs only on an adapter that declares `transaction`.
+The capabilities are `transaction`, `notify` and `consumer_groups`.

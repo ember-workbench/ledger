@@ -1,0 +1,348 @@
+# The store conformance suite. See ../README.md for the format.
+suite: store
+cases:
+  - name: write one message and read it back
+    steps:
+      - write:
+          stream: $cat.a-1
+          messages:
+            - { id: $id.m1, type: SomeEvent, data: { someValue: "x", count: 2 }, metadata: { note: "n" } }
+        returns: 0
+      - read_stream: { stream: $cat.a-1 }
+        returns:
+          - id: $id.m1
+            type: SomeEvent
+            stream_name: $cat.a-1
+            position: 0
+            data: { someValue: "x", count: 2 }
+            metadata: { note: "n" }
+
+  - name: a batch writes in order and returns the last position
+    steps:
+      - write:
+          stream: $cat.a-1
+          messages:
+            - { id: $id.m1, type: First, data: {} }
+            - { id: $id.m2, type: Second, data: {} }
+            - { id: $id.m3, type: Third, data: {} }
+        returns: 2
+      - read_stream: { stream: $cat.a-1 }
+        returns:
+          - { id: $id.m1, position: 0 }
+          - { id: $id.m2, position: 1 }
+          - { id: $id.m3, position: 2 }
+
+  - name: read a stream from a position, in batches
+    steps:
+      - write:
+          stream: $cat.a-1
+          messages:
+            - { id: $id.m1, type: E, data: {} }
+            - { id: $id.m2, type: E, data: {} }
+            - { id: $id.m3, type: E, data: {} }
+            - { id: $id.m4, type: E, data: {} }
+        returns: 3
+      - read_stream: { stream: $cat.a-1, position: 1, batch_size: 2 }
+        returns:
+          - { id: $id.m2 }
+          - { id: $id.m3 }
+
+  - name: a stream with no messages reads as empty
+    steps:
+      - read_stream: { stream: $cat.a-1 }
+        returns: []
+      - stream_version: { stream: $cat.a-1 }
+        returns: null
+      - last_message: { stream: $cat.a-1 }
+        returns: null
+
+  - name: the stream version is the position of the last message
+    steps:
+      - write:
+          stream: $cat.a-1
+          messages:
+            - { id: $id.m1, type: E, data: {} }
+            - { id: $id.m2, type: E, data: {} }
+        returns: 1
+      - stream_version: { stream: $cat.a-1 }
+        returns: 1
+
+  - name: the last message of a stream
+    steps:
+      - write:
+          stream: $cat.a-1
+          messages:
+            - { id: $id.m1, type: E, data: { n: 1 } }
+            - { id: $id.m2, type: E, data: { n: 2 } }
+        returns: 1
+      - last_message: { stream: $cat.a-1 }
+        returns: { id: $id.m2, position: 1, data: { n: 2 } }
+
+  - name: an expected version that matches
+    steps:
+      - write:
+          stream: $cat.a-1
+          messages: [{ id: $id.m1, type: E, data: {} }]
+        returns: 0
+      - write:
+          stream: $cat.a-1
+          expected_version: 0
+          messages: [{ id: $id.m2, type: E, data: {} }]
+        returns: 1
+
+  - name: an expected version that does not match
+    steps:
+      - write:
+          stream: $cat.a-1
+          messages: [{ id: $id.m1, type: E, data: {} }]
+        returns: 0
+      - write:
+          stream: $cat.a-1
+          expected_version: 5
+          messages: [{ id: $id.m2, type: E, data: {} }]
+        raises: expected_version
+      - read_stream: { stream: $cat.a-1 }
+        returns: [{ id: $id.m1 }]
+
+  - name: expected version -1 for a stream that must not exist
+    steps:
+      - write:
+          stream: $cat.a-1
+          expected_version: -1
+          messages: [{ id: $id.m1, type: E, data: {} }]
+        returns: 0
+      - write:
+          stream: $cat.a-1
+          expected_version: -1
+          messages: [{ id: $id.m2, type: E, data: {} }]
+        raises: expected_version
+
+  - name: a failed batch writes nothing
+    steps:
+      - write:
+          stream: $cat.a-1
+          messages: [{ id: $id.m1, type: E, data: {} }]
+        returns: 0
+      - write:
+          stream: $cat.a-1
+          expected_version: 3
+          messages:
+            - { id: $id.m2, type: E, data: {} }
+            - { id: $id.m3, type: E, data: {} }
+        raises: expected_version
+      - stream_version: { stream: $cat.a-1 }
+        returns: 0
+
+  - name: a duplicate message ID is refused
+    steps:
+      - write:
+          stream: $cat.a-1
+          messages: [{ id: $id.m1, type: E, data: {} }]
+        returns: 0
+      - write:
+          stream: $cat.b-1
+          messages: [{ id: $id.m1, type: E, data: {} }]
+        raises: duplicate_message_id
+      - read_stream: { stream: $cat.b-1 }
+        returns: []
+
+  - name: read a message by its ID
+    steps:
+      - write:
+          stream: $cat.a-1
+          messages: [{ id: $id.m1, type: E, data: { n: 1 } }]
+        returns: 0
+      - message_by_id: { id: $id.m1 }
+        returns: { id: $id.m1, stream_name: $cat.a-1, position: 0, data: { n: 1 } }
+      - message_by_id: { id: $id.unknown }
+        returns: null
+
+  - name: read the messages that one message caused
+    steps:
+      - write:
+          stream: "$cat.a:command-1"
+          messages: [{ id: $id.cmd, type: DoIt, data: {} }]
+        returns: 0
+      - write:
+          stream: $cat.a-1
+          messages:
+            - { id: $id.e1, type: Done, data: {}, metadata: { causationMessageId: $id.cmd } }
+            - { id: $id.e2, type: AlsoDone, data: {}, metadata: { causationMessageId: $id.cmd } }
+            - { id: $id.e3, type: Other, data: {}, metadata: { causationMessageId: $id.other } }
+        returns: 2
+      - read_by_causation: { id: $id.cmd }
+        returns:
+          - { id: $id.e1 }
+          - { id: $id.e2 }
+
+  - name: read a category in global position order
+    steps:
+      - write:
+          stream: $cat.a-1
+          messages: [{ id: $id.m1, type: E, data: {} }]
+        returns: 0
+      - write:
+          stream: $cat.a-2
+          messages: [{ id: $id.m2, type: E, data: {} }]
+        returns: 0
+      - write:
+          stream: $cat.b-1
+          messages: [{ id: $id.other, type: E, data: {} }]
+        returns: 0
+      - write:
+          stream: $cat.a-1
+          messages: [{ id: $id.m3, type: E, data: {} }]
+        returns: 1
+      - read_category: { category: $cat.a }
+        returns:
+          - { id: $id.m1, stream_name: $cat.a-1 }
+          - { id: $id.m2, stream_name: $cat.a-2 }
+          - { id: $id.m3, stream_name: $cat.a-1 }
+
+  - name: read a category from a global position, in batches
+    steps:
+      - write:
+          stream: $cat.a-1
+          messages:
+            - { id: $id.m1, type: E, data: {} }
+            - { id: $id.m2, type: E, data: {} }
+            - { id: $id.m3, type: E, data: {} }
+        returns: 2
+      - read_category: { category: $cat.a, position: { after: $id.m1 }, batch_size: 1 }
+        returns:
+          - { id: $id.m2 }
+
+  - name: a category with a type is a separate category
+    steps:
+      - write:
+          stream: $cat.a-1
+          messages: [{ id: $id.event, type: E, data: {} }]
+        returns: 0
+      - write:
+          stream: "$cat.a:command-1"
+          messages: [{ id: $id.command, type: C, data: {} }]
+        returns: 0
+      - read_category: { category: $cat.a }
+        returns: [{ id: $id.event }]
+      - read_category: { category: "$cat.a:command" }
+        returns: [{ id: $id.command }]
+
+  - name: a correlation filter
+    steps:
+      - write:
+          stream: $cat.a-1
+          messages:
+            - { id: $id.m1, type: E, data: {}, metadata: { correlationStreamName: $cat.process-9 } }
+            - { id: $id.m2, type: E, data: {} }
+            - { id: $id.m3, type: E, data: {}, metadata: { correlationStreamName: $cat.other-9 } }
+        returns: 2
+      - read_category: { category: $cat.a, correlation: $cat.process }
+        returns: [{ id: $id.m1 }]
+
+  - name: consumer groups split a category by the cardinal ID
+    capabilities: [consumer_groups]
+    steps:
+      - write:
+          stream: $cat.a-1
+          messages: [{ id: $id.s1, type: E, data: {} }]
+        returns: 0
+      - write:
+          stream: $cat.a-2
+          messages: [{ id: $id.s2, type: E, data: {} }]
+        returns: 0
+      - write:
+          stream: $cat.a-3+x
+          messages: [{ id: $id.s3, type: E, data: {} }]
+        returns: 0
+      - write:
+          stream: $cat.a-42
+          messages: [{ id: $id.s42, type: E, data: {} }]
+        returns: 0
+      # The members come from the fixed vectors below: 1 -> 0, 2 -> 1, 3 -> 2, 42 -> 0.
+      - read_category: { category: $cat.a, consumer_group_member: 0, consumer_group_size: 3 }
+        returns: [{ id: $id.s1 }, { id: $id.s42 }]
+      - read_category: { category: $cat.a, consumer_group_member: 1, consumer_group_size: 3 }
+        returns: [{ id: $id.s2 }]
+      - read_category: { category: $cat.a, consumer_group_member: 2, consumer_group_size: 3 }
+        returns: [{ id: $id.s3 }]
+
+  - name: the consumer group hash has fixed values
+    steps:
+      - group_hash: { cardinal_id: "1" }
+        returns: -4266524885998034046
+      - group_hash: { cardinal_id: "2" }
+        returns: -4026655064267673757
+      - group_hash: { cardinal_id: "42" }
+        returns: -6786705937655499993
+      - group_hash: { cardinal_id: "abc" }
+        returns: -8070080442485551184
+      - group_hash: { cardinal_id: "7f3c" }
+        returns: 6190446030662823925
+
+  - name: data and metadata keep their values
+    steps:
+      - write:
+          stream: $cat.a-1
+          messages:
+            - id: $id.m1
+              type: E
+              data:
+                text: "Unicode: café, 日本, 🪵"
+                big: 9007199254740993
+                negative: -5
+                decimal: "12.50"
+                flag: true
+                nothing: null
+                list: [1, "two", { three: 3 }]
+                nested: { deeper: { deepest: "yes" } }
+              metadata: { userId: "u-1", schemaVersion: 2 }
+        returns: 0
+      - read_stream: { stream: $cat.a-1 }
+        returns:
+          - data:
+              text: "Unicode: café, 日本, 🪵"
+              big: 9007199254740993
+              negative: -5
+              decimal: "12.50"
+              flag: true
+              nothing: null
+              list: [1, "two", { three: 3 }]
+              nested: { deeper: { deepest: "yes" } }
+            metadata: { userId: "u-1", schemaVersion: 2 }
+
+  - name: the time of a message is UTC and set by the store
+    steps:
+      - write:
+          stream: $cat.a-1
+          messages: [{ id: $id.m1, type: E, data: {} }]
+        returns: 0
+      - time_of: { id: $id.m1 }
+        returns: { utc: true, within_seconds_of_now: 60 }
+
+  - name: one write wins when 20 writers expect the same version
+    steps:
+      - write:
+          stream: $cat.a-1
+          messages: [{ id: $id.m1, type: E, data: {} }]
+        returns: 0
+      - concurrent_write: { stream: $cat.a-1, writers: 20, expected_version: 0 }
+        returns: { succeeded: 1, expected_version_errors: 19 }
+      - stream_version: { stream: $cat.a-1 }
+        returns: 1
+
+  - name: 20 writers with no expected version all write
+    steps:
+      - concurrent_write: { stream: $cat.a-1, writers: 20 }
+        returns: { succeeded: 20, expected_version_errors: 0 }
+      - stream_version: { stream: $cat.a-1 }
+        returns: 19
+
+  - name: a consumer does not skip a message that commits late
+    capabilities: [transaction]
+    steps:
+      # The runner opens transaction A and writes to stream 1. While A is open, transaction B
+      # writes to stream 2 of the same category and commits. A consumer reads the category and
+      # moves its position. Then A commits, and the consumer reads again. The consumer must
+      # see both messages.
+      - late_commit: { category: $cat.a }
+        returns: { seen: 2 }
