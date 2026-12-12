@@ -1,0 +1,8 @@
+{
+  "repo": "joegaudet/ledger",
+  "node": "22",
+  "npm": { "packages": "packages/*", "legalFiles": ["LICENSE"] },
+  "pages": true,
+  "rubygems": [{ "dir": "ruby/ledger-rails", "name": "ledger-rails" }],
+  "rubygemsOwner": "257293"
+}

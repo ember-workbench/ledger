@@ -7,7 +7,7 @@
     "node": ">=22.12.0"
   },
   "scripts": {
-    "test": "pnpm -r test",
+    "test": "pnpm -r test && node --test scripts/release-kit.test.mjs",
     "typecheck": "pnpm -r typecheck",
     "build": "pnpm -r build",
     "site": "node scripts/build-site.mjs",
@@ -15,9 +15,11 @@
     "site:test": "node --test scripts/build-site.test.mjs",
     "site:demo": "pnpm --filter rewards-demo-app build --outDir ../../../site/demo --emptyOutDir",
     "site:card": "node scripts/render-social-card.mjs",
-    "format:site": "prettier --check site/_src site/site.css site/site.js scripts/build-site.mjs scripts/build-site.test.mjs scripts/render-social-card.mjs docs/social-card.html"
+    "format:site": "prettier --check site/_src site/site.css site/site.js scripts/build-site.mjs scripts/build-site.test.mjs scripts/render-social-card.mjs docs/social-card.html",
+    "release": "pnpm build && node scripts/release-kit/publish.mjs"
   },
   "devDependencies": {
+    "@changesets/cli": "^3.2.0",
     "marked": "18.4.1",
     "playwright": "1.63.0",
     "prettier": "3.10.2",

@@ -9,3 +9,8 @@ node_modules/
 dist/
 .venv/
 vendor/
+# The Workbench release kit: a copy, and the workflow that it writes from release-kit.json
+# (node scripts/release-kit/release-kit.mjs). A format change makes the check fail.
+scripts/release-kit/
+.github/workflows/release.yml
+.changeset/*.md
