@@ -137,6 +137,30 @@ describe('the demo, with the server in the page', () => {
     expect(errors).toEqual([])
   })
 
+  it('shows points that expire: points that expire in 12 hours, then one day later', async () => {
+    const { page, errors } = await newPage(browser)
+    await open(page, 'wallet?user=ada')
+    expect(await run(page, '[data-test-open]')).toBe('accepted')
+
+    await become(page, 'admin')
+    await go(page, 'admin')
+    await page.waitForSelector('[data-test-choose-account] option[value="ada+cafe"]', { state: 'attached' })
+    await page.selectOption('[data-test-choose-account]', 'ada+cafe')
+    expect(await run(page, '[data-test-expiry-example]')).toBe('accepted')
+    await waitForText(page, '[data-test-balance]', '100')
+
+    // One day later the lot has expired: the clock sends points.expire, and the balance is 0.
+    await page.click('[data-test-advance-day]')
+    await waitForText(page, '[data-test-advanced]', 'The time moved 1 day.')
+    await page.waitForFunction(() => (document.querySelector('[data-test-balance]') as HTMLElement | null)?.innerText.trim() === '0')
+    await waitForText(page, '[data-test-liability]', ' 100 0 100 0')
+
+    await go(page, 'wallet')
+    await become(page, 'ada')
+    await waitForText(page, '[data-test-statement]', 'expired -100')
+    expect(errors).toEqual([])
+  })
+
   it('keeps the admin page and the inspector from a member', async () => {
     const { page, errors } = await newPage(browser)
     await open(page, 'admin?user=ada')
