@@ -20,7 +20,7 @@ import {
   Transfer,
 } from '../commands.js'
 import { errorText, type Demo } from '../demo.js'
-import { daysAfter, eq, formValues, shortId, shortTime } from '../format.js'
+import { daysAfter, eq, formValues, minutesAfter, shortId, shortTime } from '../format.js'
 import { Poll } from '../poll.js'
 import { Runner } from '../runner.js'
 import AccountSummary from './account-summary.js'
@@ -107,6 +107,19 @@ export default class Admin extends Component<{ Args: { demo: Demo } }> {
     await this.#after()
   }
 
+  /** The expiry example: 100 points that expire in 12 hours. "1 day later" then expires them. Not exactly
+   * one day: the clock ticks at times rounded down to its interval, so it can run a few minutes early. */
+  expiryExample = async (): Promise<void> => {
+    const args = {
+      adjustmentId: shortId('adjust'),
+      points: 100,
+      reasonCode: 'goodwill',
+      expiryTime: minutesAfter(await this.args.demo.api.clock(), 12 * 60),
+    }
+    await this.runner.run('Give 100 points that expire in 12 hours', Adjust, args, this.context)
+    await this.#after()
+  }
+
   reverse = async (event: Event): Promise<void> => {
     const values = formValues(event)
     await this.runner.run('Reverse an earn', ReverseEarn, { reference: values['reference'] ?? '' }, this.context)
@@ -156,7 +169,7 @@ export default class Admin extends Component<{ Args: { demo: Demo } }> {
   advance = async (days: number): Promise<void> => {
     try {
       const { sent } = await this.args.demo.api.advance(days)
-      this.#notes.advanced = `The time moved ${days} days. The clocks sent ${sent} commands.`
+      this.#notes.advanced = `The time moved ${days} ${days === 1 ? 'day' : 'days'}. The clocks sent ${sent} ${sent === 1 ? 'command' : 'commands'}.`
     } catch (error) {
       this.#notes.advanced = error instanceof Error ? error.message : String(error)
     }
@@ -240,8 +253,10 @@ setComponentTemplate(
 
     <h3>Clock</h3>
     <p>The time of the demo: <strong data-test-clock>{{shortTime this.clock.value}} UTC</strong>. Move it to see points expire and holds end. The clock <code>rewards_expiry</code> runs at the new time.</p>
+    <p>To see an expiry: give the account points that expire in 12 hours, then move the clock 1 day. The statement of the member then has an <code>expired</code> row.</p>
     <p class="buttons">
-      <button type="button" class="secondary" {{on "click" (fn this.advance 1)}}>1 day later</button>
+      <button type="button" {{on "click" this.expiryExample}} data-test-expiry-example>Give 100 points that expire in 12 hours</button>
+      <button type="button" class="secondary" {{on "click" (fn this.advance 1)}} data-test-advance-day>1 day later</button>
       <button type="button" class="secondary" {{on "click" (fn this.advance 30)}}>30 days later</button>
       <button type="button" class="secondary" {{on "click" (fn this.advance 366)}} data-test-advance-year>366 days later</button>
     </p>

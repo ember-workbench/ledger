@@ -104,7 +104,7 @@ not part of the packages.</p>
 <tr>
 <td>Admin</td>
 <td>Admin</td>
-<td>The accounts, the commands of support, a transfer, the clock and the <code>rewards_liability</code> view</td>
+<td>The accounts, the commands of support, a transfer, the clock, an expiry example and the <code>rewards_liability</code> view</td>
 </tr>
 </tbody></table></div>
 <p>Each page shows the last command: its result, its events and its client ID. Two buttons send the
@@ -151,7 +151,7 @@ at a time (<code>src/backend.ts</code>).</li>
 <span class="token function">pnpm</span> <span class="token parameter variable">--filter</span> rewards-demo-app e2e    <span class="token comment"># builds, then runs the app in Chromium</span></code></pre>
 <p>The end-to-end test (<code>e2e/demo.e2e.ts</code>) uses the server in the page for the member and admin
 flows: open, earn, the replay of a retry, a duplicate order, a hold and its capture, an
-adjustment, a transfer, the clock and the expiry, the inspector, and the pages that a member
+adjustment, a transfer, the clock and the expiry, points that expire in 12 hours, the inspector, and the pages that a member
 cannot use. Then it runs one flow over HTTP on each server in <code>LEDGER_E2E_SERVERS</code> (the default is
 <code>node</code>). The test starts the Node server on port 4000. Start the Rails and Django servers first:</p>
 <pre><code class="language-bash"><span class="token assign-left variable">LEDGER_E2E_SERVERS</span><span class="token operator">=</span>node,rails,django <span class="token function">pnpm</span> <span class="token parameter variable">--filter</span> rewards-demo-app e2e</code></pre>

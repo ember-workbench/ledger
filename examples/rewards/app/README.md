@@ -17,7 +17,7 @@ pnpm --filter rewards-demo-app build     # dist/, a static site
 | -------- | ------ | ----------------------------------------------------------------------------------------------- |
 | Wallet   | Member | The account (`points_account` presenter), a redeem form, the `rewards_statement` view           |
 | Checkout | Member | A card payment (`points.earn`, async), a payment with points (a hold, then capture or release) |
-| Admin    | Admin  | The accounts, the commands of support, a transfer, the clock and the `rewards_liability` view  |
+| Admin    | Admin  | The accounts, the commands of support, a transfer, the clock, an expiry example and the `rewards_liability` view |
 
 Each page shows the last command: its result, its events and its client ID. Two buttons send the
 command again:
@@ -71,7 +71,7 @@ pnpm --filter rewards-demo-app e2e    # builds, then runs the app in Chromium
 
 The end-to-end test (`e2e/demo.e2e.ts`) uses the server in the page for the member and admin
 flows: open, earn, the replay of a retry, a duplicate order, a hold and its capture, an
-adjustment, a transfer, the clock and the expiry, the inspector, and the pages that a member
+adjustment, a transfer, the clock and the expiry, points that expire in 12 hours, the inspector, and the pages that a member
 cannot use. Then it runs one flow over HTTP on each server in `LEDGER_E2E_SERVERS` (the default is
 `node`). The test starts the Node server on port 4000. Start the Rails and Django servers first:
 
