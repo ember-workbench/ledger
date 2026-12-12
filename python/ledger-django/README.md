@@ -59,15 +59,18 @@ class Credited(Event):
 
 
 class Credit(Command):
-    type = "points.credit"                  # also the Scribe ID
+    type = "points.credit"  # also the Scribe ID
     title = "Credit points"
     id_field = "account_id"
-    entity_from = "points_account"          # the ID comes from the Scribe context
-    allowed = staticmethod(lambda user, context: user.owns(context["points_account"]))
+    entity_from = "points_account"  # the ID comes from the Scribe context
     reserve = Reservation("credit_reference", "credit_id", CreditRejected)
     account_id = field.string(required=True)
     credit_id = field.string(required=True)
     points = field.integer(required=True)
+
+    @staticmethod
+    def allowed(user: User, context: dict[str, str]) -> bool:
+        return user.owns(context["points_account"])
 
 
 class PointsProjection(Projection):

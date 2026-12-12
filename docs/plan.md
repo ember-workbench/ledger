@@ -2,9 +2,36 @@
 
 Event sourcing on the server, in classes, for Ember apps.
 
-Status: Draft. Date: 2026-12-12. Revision 7: the changes from the build of phase 3, Ember (see
-"Changes in revision 7"). Revision 6: the changes from the build of phase 5, Node. Revision 5: the changes from the build of phases 0 to 2. Revision 4: two command modes (201 and 202), and the rewards registry is
+Status: Draft. Date: 2026-12-12. Revision 8: the changes from the build of phase 4, Python (see
+"Changes in revision 8"). Revision 7: the changes from the build of phase 3, Ember. Revision 6: the changes from the build of phase 5, Node. Revision 5: the changes from the build of phases 0 to 2. Revision 4: two command modes (201 and 202), and the rewards registry is
 the example of the demo site only.
+
+## Changes in revision 8
+
+These changes come from the build of the Python packages. The text below has them.
+
+- **There are three Python packages.** `ledger-core` (import `ledger_core`) is the core, with no
+  dependencies. `ledger-django` and `ledger-fastapi` use it. The names `ledger` and `ledger-py`
+  are taken on PyPI. `ledger-core`, `ledger-django` and `ledger-fastapi` were free on
+  2026-12-12.
+- **The suites ship in `ledger-core`.** `ledger_core.conformance` has the store runner, the
+  runtime runner, the account fixture and the points domain of the framework tests. A build hook
+  copies the YAML into the wheel. A `conformance` command comes with the CLI in phase 10.
+- **The Python classes use class attributes and decorators.** A field is `field.integer()`, a
+  handler method has `@handle(Command)`, and a projection method has `@apply(Event)`. The policy
+  of a command is the method `allowed(user, context)`. There is no `@ledger.command` decorator.
+- **FastAPI has its own store: the SQL table through SQLAlchemy.** It is the same table. A Scribe
+  command writes its events in the session of the Scribe run, so the events and the run commit
+  together.
+- **Topics go out after the commit.** Django uses `transaction.on_commit`. FastAPI publishes after
+  the root transaction of the session commits; a savepoint does not publish. There is no Python
+  Dovetail package: `DovetailPublisher` gives each document to a function of the app.
+- **The hosts are `ledger_consume`.** `python manage.py ledger_consume` and
+  `ledger-fastapi consume`, as `bin/rails ledger:consume`.
+- **Django 5.2 or later.** On SQLite, the database needs `"transaction_mode": "IMMEDIATE"`. Django
+  6.1 needs MySQL 8.4 or later. The tests run MySQL 8.0 with Django 5.2.
+- **The routes of FastAPI are async, and the core is sync.** The routes run the core in the
+  thread pool, as Scribe does.
 
 ## Changes in revision 7
 
@@ -102,8 +129,8 @@ example runs on Rails, Django and Node. It is not part of the library.
 Deliverables:
 
 - The repo `joegaudet/ledger` (public, MIT).
-- The `ledger-rails` gem, the `ledger-django` and `ledger-fastapi` Python packages, and the
-  `@ledger-ts/server` and `@ledger-ts/ember` npm packages.
+- The `ledger-rails` gem, the `ledger-core`, `ledger-django` and `ledger-fastapi` Python
+  packages, and the `@ledger-ts/server` and `@ledger-ts/ember` npm packages.
 - The store conformance suite and the runtime conformance suite.
 - A site and a guide at `ember-workbench.dev/ledger`, with the rewards demo on three servers.
 - Changes in Scribe, Millwork, Dovetail, Benchdog, Lattice, Formwright, Real Enums, Harnessed,
@@ -335,23 +362,31 @@ end
 The same classes in Django and Node use the idioms of each language:
 
 ```python
-# Django. Sync handlers first.
-@ledger.command("points.redeem", "Redeem points", mode="direct", needs=["points_account"],
-                policy="rewards.can_redeem", stream="pointsAccount")
-class RedeemPoints(ledger.Command):
-    points: int = ledger.field(ge=1)
+# Django and FastAPI. Sync handlers first.
+class RedeemPoints(Command):
+    type = "points.redeem"
+    title = "Redeem points"
+    id_field = "account_id"
+    entity_from = "points_account"
+    account_id = field.string(required=True)
+    points = field.integer(required=True)
+
+    @staticmethod
+    def allowed(user: User, context: dict[str, str]) -> bool:
+        return rewards.can_redeem(user, context["points_account"])
 
 
-class PointsAccountHandler(ledger.Handler):
+class PointsAccountHandler(Handler):
     category = "pointsAccount"
     projection = PointsAccountProjection
 
-    @ledger.handle(RedeemPoints)
-    def redeem(self, command: RedeemPoints, account: PointsAccount):
+    @handle(RedeemPoints)
+    def redeem(self, command: RedeemPoints, account: PointsAccount) -> None:
         allocations = account.allocate(command.points, command.time)
         if allocations is None:
-            return self.reject(RedemptionRejected, command, reason="insufficient_points")
-        return self.write(PointsRedeemed.follow(command, allocations=allocations))
+            self.reject(RedemptionRejected, command, reason="insufficient_points")
+            return
+        self.write(PointsRedeemed.follow(command, allocations=allocations))
 ```
 
 ```ts
@@ -476,10 +511,10 @@ reservation, the events, the `handled` message and an inline view commit togethe
 
 The adapters in 1.0:
 
-| Adapter   | Ruby         | Python     | Node   | Databases               |
-| --------- | ------------ | ---------- | ------ | ----------------------- |
-| Memory    | yes          | yes        | yes    |                         |
-| SQL table | ActiveRecord | Django ORM | Kysely | Postgres, MySQL, SQLite |
+| Adapter   | Ruby         | Python                  | Node   | Databases               |
+| --------- | ------------ | ----------------------- | ------ | ----------------------- |
+| Memory    | yes          | yes                     | yes    |                         |
+| SQL table | ActiveRecord | Django ORM, SQLAlchemy  | Kysely | Postgres, MySQL, SQLite |
 
 The SQL table adapter is the reference store. It has one table:
 
@@ -553,8 +588,10 @@ each command writes nothing.
 
 - A consumer reads one category from its last position. It writes its position each 100
   messages. It can be one member of a consumer group.
-- Each server has a host that runs its consumers: `rails ledger:host`,
-  `python manage.py ledger_host` and `npx ledger-ts host`. The Django host is sync.
+- Each server has a host that runs its consumers: `bin/rails ledger:consume`,
+  `python manage.py ledger_consume`, `ledger-fastapi consume` and the `Host` class of
+  `@ledger-ts/server` (`npx ledger-ts host` comes with the CLI in phase 10). The Python hosts are
+  sync.
 - A view is a table of the app: ActiveRecord, Django ORM or Kysely. A view writes inline (in the
   transaction of the events) or async (in a consumer).
 - To rebuild a view, the rebuild command clears the table and the position. The consumer runs
@@ -823,7 +860,9 @@ tested from the client through Scribe, the Node runtime and an in-page Dovetail 
 ### Phase 4: Django and FastAPI
 
 `ledger-django` (sync) and `ledger-fastapi` (async), on Scribe's Python command servers. The
-Django ORM adapter. Both suites are green.
+Django ORM adapter. Both suites are green. (Done: `ledger-core` with the memory store,
+`ledger-django` with the Django ORM store, and `ledger-fastapi` with the SQLAlchemy store. Both
+suites are green on SQLite, PostgreSQL and MySQL.)
 
 ### Phase 5: Node
 
@@ -834,8 +873,9 @@ PostgreSQL and MySQL.)
 ### Phase 6: SQL table adapters on three databases
 
 ActiveRecord, Django ORM and Kysely on Postgres, MySQL and SQLite. Start with a spike on late
-commits (see Risks). The category lock test passes on each database. (Active Record: done in
-phase 2.)
+commits (see Risks). The category lock test passes on each database. (Done: Active Record in
+phase 2, Kysely in phase 5, the Django ORM and SQLAlchemy in phase 4. The late commit test fails
+on PostgreSQL and MySQL when the lock is removed, for each adapter.)
 
 ### Phase 7: Consumers, views and processes
 
@@ -932,8 +972,8 @@ Each is a branch in its own repo:
   `pending`. Proposal: 10 seconds, a setting of each command.
 - **One hash for consumer groups.** Ruby, Python and Node must give the same hash for a stream
   ID. The suite has fixed vectors.
-- **Names.** Check `ledger-rails`, `ledger-django`, `ledger-fastapi` and `@ledger-ts` on the
-  three registries.
+- **Names.** Check `ledger-rails`, `ledger-core`, `ledger-django`, `ledger-fastapi` and
+  `@ledger-ts` on the three registries before the first publish.
 - **Personal data.** Events have IDs only, with no names or emails. A delete request then removes
   the record of the person in the app, not the events.
 - **Scope.** Three servers on three databases is a large 1.0. The order of the phases puts Rails

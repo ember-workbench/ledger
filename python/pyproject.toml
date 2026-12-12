@@ -3,11 +3,12 @@
 #   uv sync --all-packages
 #   uv run pytest
 [tool.uv.workspace]
-members = ["ledger-core", "ledger-django"]
+members = ["ledger-core", "ledger-django", "ledger-fastapi"]
 
 [tool.uv.sources]
 ledger-core = { workspace = true }
 ledger-django = { workspace = true }
+ledger-fastapi = { workspace = true }
 
 [dependency-groups]
 dev = [
@@ -20,10 +21,11 @@ dev = [
   "psycopg[binary]>=3.2",
   "mysqlclient>=2.2",
   "django-stubs>=5.2",
+  "httpx2>=2.18.1",
 ]
 
 [tool.pytest.ini_options]
-testpaths = ["ledger-core/tests", "ledger-django/tests"]
+testpaths = ["ledger-core/tests", "ledger-django/tests", "ledger-fastapi/tests"]
 addopts = "-q --import-mode=importlib"
 
 [tool.ruff]
@@ -39,14 +41,14 @@ known-first-party = ["ledger_core", "ledger_django", "ledger_fastapi"]
 [tool.mypy]
 python_version = "3.11"
 strict = true
-packages = ["ledger_core", "ledger_django"]
-mypy_path = ["ledger-core/src", "ledger-django/src"]
+packages = ["ledger_core", "ledger_django", "ledger_fastapi"]
+mypy_path = ["ledger-core/src", "ledger-django/src", "ledger-fastapi/src"]
 
 # scribe-django has no type information.
 [[tool.mypy.overrides]]
-module = ["scribe_django", "scribe_django.*"]
+module = ["scribe_django", "scribe_django.*", "scribe_fastapi", "scribe_fastapi.*"]
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
-module = ["ledger_django.scribe"]
+module = ["ledger_django.scribe", "ledger_fastapi"]
 disallow_subclassing_any = false

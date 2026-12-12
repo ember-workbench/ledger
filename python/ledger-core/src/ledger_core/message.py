@@ -166,9 +166,6 @@ class Rejection:
     reasons: list[str]
 
 
-Policy = Callable[[Any, dict[str, str]], bool]
-
-
 class Command(Message):
     """A request for a change. A handler can reject it::
 
@@ -196,8 +193,6 @@ class Command(Message):
     title: ClassVar[str | None] = None
     needs: ClassVar[list[str]] = []
     entity_from: ClassVar[str | None] = None
-    #: The policy: `allowed(user, context) -> bool`. A command with no policy is allowed.
-    allowed: ClassVar[Policy | None] = None
 
     def __init_subclass__(cls, **kwargs: Any) -> None:
         super().__init_subclass__(**kwargs)
@@ -230,9 +225,14 @@ class Command(Message):
         return needs
 
     @classmethod
+    def allowed(cls, user: Any, context: dict[str, str]) -> bool:
+        """The policy of the command, for the user and the Scribe context. Override it with a
+        static method or a class method. A command with no policy is allowed."""
+        return True
+
+    @classmethod
     def is_allowed(cls, user: Any, context: dict[str, str]) -> bool:
-        policy = getattr(cls, "allowed", None)
-        return True if policy is None else policy(user, context) is True
+        return cls.allowed(user, context) is True
 
     @classmethod
     def arguments_schema(cls) -> dict[str, Any]:

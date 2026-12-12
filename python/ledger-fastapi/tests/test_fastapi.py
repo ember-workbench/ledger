@@ -1,0 +1,298 @@
+"""Scribe commands, the result and presenter routes, topics and the command line."""
+
+from __future__ import annotations
+
+import json
+import uuid
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
+
+import jsonschema
+import pytest
+from fastapi import FastAPI, Header
+from fastapi.testclient import TestClient
+from ledger_fastapi_testsupport import engine_for
+from scribe_fastapi import Registry, Scribe
+from scribe_fastapi.models import Base as ScribeBase
+from scribe_fastapi.models import CommandRun
+from sqlalchemy import delete
+from sqlalchemy.orm import sessionmaker
+
+from ledger_core import MemoryPublisher
+from ledger_core.conformance import points, root
+from ledger_fastapi import Ledger, SqlAlchemyStore
+from ledger_fastapi.cli import main
+
+ENGINE = engine_for("sqlite")
+SESSIONS = sessionmaker(ENGINE)
+ScribeBase.metadata.create_all(ENGINE)
+PUBLISHER = MemoryPublisher()
+
+
+def current_user(x_user: str | None = Header(default=None)) -> str | None:
+    return x_user or None
+
+
+ledger = Ledger(
+    session_factory=SESSIONS,
+    handlers=[points.PointsHandler],
+    presenters=[points.PRESENTER],
+    get_user=current_user,
+    publisher=PUBLISHER,
+)
+scribe = Scribe(
+    session_factory=SESSIONS, get_user=current_user, actor=lambda user: "" if user is None else str(user), registry=Registry()
+)
+ledger.register(scribe)
+app = FastAPI()
+scribe.mount(app, prefix="/scribe")
+ledger.mount(app, prefix="/ledger")
+
+
+@pytest.fixture(autouse=True)
+def clean() -> None:
+    ledger.store.clear()  # type: ignore[attr-defined]  # The runtime cache stays: the store finds stale entries.
+    with SESSIONS() as session:
+        session.execute(delete(CommandRun))
+        session.commit()
+    PUBLISHER.publications.clear()
+
+
+@pytest.fixture
+def client() -> Iterator[TestClient]:
+    with TestClient(app) as client:
+        yield client
+
+
+class Run:
+    def __init__(self, status: int, body: dict[str, Any]) -> None:
+        self.status = status
+        self.body = body
+
+    @property
+    def result(self) -> dict[str, Any]:
+        result: dict[str, Any] = self.body["data"]["attributes"]["result"]
+        return result
+
+
+def run_command(
+    client: TestClient,
+    command: str,
+    arguments: dict[str, Any] | None = None,
+    context: dict[str, Any] | None = None,
+    user: str | None = "alice",
+    client_id: str | None = None,
+) -> Run:
+    body = {
+        "data": {
+            "type": "command-runs",
+            "attributes": {"command": command, "arguments": arguments or {}, "context": context or {}},
+        }
+    }
+    headers = {"Content-Type": "application/vnd.api+json", "X-Command-Client-Id": client_id or str(uuid.uuid4())}
+    if user:
+        headers["X-User"] = user
+    response = client.post("/scribe/command-runs", content=json.dumps(body), headers=headers)
+    return Run(response.status_code, response.json())
+
+
+def open_account(client: TestClient, id: str = "a1", user: str = "alice") -> Run:
+    return run_command(client, "points.open", {"accountId": id, "owner": user}, user=user)
+
+
+def get(client: TestClient, path: str, user: str) -> tuple[int, dict[str, Any]]:
+    response = client.get(path, headers={"X-User": user})
+    return response.status_code, response.json()
+
+
+def test_a_direct_command_answers_201_with_the_result(client: TestClient) -> None:
+    client_id = str(uuid.uuid4())
+    run = run_command(client, "points.open", {"accountId": "a1", "owner": "alice"}, client_id=client_id)
+
+    assert run.status == 201
+    assert run.result["status"] == "accepted"
+    assert [event["type"] for event in run.result["events"]] == ["points.opened"]
+    assert run.result["topic"] == f"ledger.command.{client_id}"
+    assert run.result["location"] == f"/ledger/commands/{client_id}"
+
+    command = ledger.store.message_by_id(client_id)
+    assert command is not None
+    assert command.stream_name == "points:command-a1"
+    assert command.metadata["userId"] == "alice"
+
+
+def test_the_events_commit_with_the_scribe_run(client: TestClient) -> None:
+    client_id = str(uuid.uuid4())
+    run_command(client, "points.open", {"accountId": "a1", "owner": "alice"}, client_id=client_id)
+    with SESSIONS() as session:
+        assert session.query(CommandRun).filter_by(client_id=client_id).count() == 1
+
+
+def test_the_same_client_id_replays_the_first_answer(client: TestClient) -> None:
+    client_id = str(uuid.uuid4())
+    first = run_command(client, "points.open", {"accountId": "a1", "owner": "alice"}, client_id=client_id)
+    again = run_command(client, "points.open", {"accountId": "a1", "owner": "alice"}, client_id=client_id)
+    assert again.status == 200
+    assert again.body == first.body
+
+    # With no Scribe run (a crash after the write), Ledger's check 1 gives the first result.
+    with SESSIONS() as session:
+        session.execute(delete(CommandRun))
+        session.commit()
+    third = run_command(client, "points.open", {"accountId": "a1", "owner": "alice"}, client_id=client_id)
+    assert third.status == 201
+    assert third.result["replayed"] is True
+    assert third.result["status"] == "accepted"
+    assert len(ledger.store.read_stream("points-a1")) == 2
+
+
+def test_the_client_id_of_another_user_is_a_conflict(client: TestClient) -> None:
+    client_id = str(uuid.uuid4())
+    run_command(client, "points.open", {"accountId": "a1", "owner": "alice"}, client_id=client_id)
+    run = run_command(client, "points.open", {"accountId": "a1", "owner": "bob"}, user="bob", client_id=client_id)
+    assert run.status == 409
+    assert run.body["errors"][0]["code"] == "bad-header"
+    assert run.body["errors"][0]["source"] == {"header": "X-Command-Client-Id"}
+
+
+def test_the_entity_id_comes_from_the_context_and_a_rejection_is_a_result(client: TestClient) -> None:
+    open_account(client)
+    arguments = {"creditId": "r1", "points": 10}
+    first = run_command(client, "points.credit", arguments, {"points_account": "a1"})
+    assert first.result["status"] == "accepted"
+
+    second = run_command(client, "points.credit", arguments, {"points_account": "a1"})
+    assert second.status == 201
+    assert second.result["status"] == "rejected"
+    assert second.result["reason"] == "duplicate_reference"
+    assert [event["type"] for event in second.result["events"]] == ["points.credit_rejected"]
+
+
+def test_scribe_checks_the_arguments_the_needs_and_the_policy(client: TestClient) -> None:
+    assert run_command(client, "points.credit", {"creditId": "r1"}, {"points_account": "a1"}).status == 422
+    assert run_command(client, "points.credit", {"creditId": "r1", "points": 5}).status == 422
+    assert run_command(client, "points.open", {"accountId": "a1", "owner": "x"}, user=None).status == 403
+    assert ledger.store.read_category("points:command") == []
+
+
+def test_an_async_command_is_pending_until_the_host_handles_it(client: TestClient) -> None:
+    open_account(client)
+    run_command(client, "points.credit", {"creditId": "r1", "points": 10}, {"points_account": "a1"})
+    client_id = str(uuid.uuid4())
+    run = run_command(client, "points.debit", {"debitId": "d1", "points": 4}, {"points_account": "a1"}, client_id=client_id)
+    assert run.result["status"] == "pending"
+    assert get(client, f"/ledger/commands/{client_id}", "alice")[1]["status"] == "pending"
+
+    assert ledger.host().run_once()["handled"] == 1
+
+    status, body = get(client, f"/ledger/commands/{client_id}", "alice")
+    assert status == 200
+    assert body["status"] == "accepted"
+    assert [event["type"] for event in body["events"]] == ["points.debited"]
+    assert [payload["status"] for payload in PUBLISHER.on(f"ledger.command.{client_id}")] == ["accepted"]
+
+
+def test_the_result_of_a_command_is_only_for_its_user(client: TestClient) -> None:
+    client_id = str(uuid.uuid4())
+    run_command(client, "points.open", {"accountId": "a1", "owner": "alice"}, client_id=client_id)
+    assert get(client, f"/ledger/commands/{client_id}", "bob")[0] == 404
+    assert get(client, f"/ledger/commands/{uuid.uuid4()}", "alice")[0] == 404
+
+
+def test_a_presenter_has_a_policy(client: TestClient) -> None:
+    open_account(client)
+    status, body = get(client, "/ledger/presenters/points_account/a1", "alice")
+    assert status == 200
+    assert body["data"] == {"balance": 0, "status": "open"}
+    assert body["streamName"] == "points-a1"
+    assert body["version"] == "1"
+
+    assert get(client, "/ledger/presenters/points_account/a1", "bob")[0] == 403
+    assert get(client, "/ledger/presenters/nothing/a1", "alice")[0] == 404
+
+
+def test_the_topic_policy_for_dovetail(client: TestClient) -> None:
+    client_id = str(uuid.uuid4())
+    run_command(client, "points.open", {"accountId": "a1", "owner": "alice"}, client_id=client_id)
+
+    assert ledger.authorize_topic("alice", f"ledger.command.{client_id}") is True
+    assert ledger.authorize_topic("bob", f"ledger.command.{client_id}") is False
+    assert ledger.authorize_topic("alice", "ledger.entity.points-a1") is True
+    assert ledger.authorize_topic("bob", "ledger.entity.points-a1") is False
+    assert ledger.authorize_topic("alice", "ledger.entity.points-a1", "write") is False
+    assert ledger.authorize_topic("alice", "note:1") is None
+
+
+def test_a_rolled_back_session_leaves_no_state_and_no_topics() -> None:
+    store = ledger.store
+    assert isinstance(store, SqlAlchemyStore)
+    with SESSIONS() as session, store.bind(session):
+        ledger.runtime.send_command("points.open", data={"accountId": "a3", "owner": "alice"})
+        ledger.runtime.send_command("points.credit", data={"accountId": "a3", "creditId": "r1", "points": 50})
+        session.rollback()
+    assert PUBLISHER.publications == []
+
+    result = ledger.runtime.send_command("points.open", data={"accountId": "a3", "owner": "bob"})
+    assert result.status == "accepted"
+    entity, version, _info = ledger.runtime.store_for("points").fetch("a3")
+    assert (entity.owner, entity.balance, version) == ("bob", 0, 1)
+
+
+def test_topics_are_published_after_the_commit() -> None:
+    store = ledger.store
+    assert isinstance(store, SqlAlchemyStore)
+    with SESSIONS() as session, store.bind(session):
+        ledger.runtime.send_command("points.open", data={"accountId": "a2", "owner": "alice"})
+        assert PUBLISHER.publications == []
+        session.commit()
+    topics = ["ledger.command." if topic.startswith("ledger.command.") else topic for topic, _payload in PUBLISHER.publications]
+    assert topics == ["ledger.command.", "ledger.entity.points-a2"]
+
+
+def test_the_scribe_catalog_has_the_ledger_commands(client: TestClient) -> None:
+    status, body = get(client, "/scribe/commands", "alice")
+    assert status == 200
+    commands = {command["id"]: command["attributes"] for command in body["data"]}
+
+    assert sorted(commands) == ["points.credit", "points.debit", "points.open"]
+    assert commands["points.credit"]["title"] == "Credit points"
+    assert commands["points.credit"]["needs"] == ["points_account"]
+    assert "accountId" not in commands["points.credit"]["arguments"]["properties"]
+    assert sorted(commands["points.credit"]["arguments"]["required"]) == ["creditId", "points"]
+
+
+def test_the_command_line_writes_the_contract(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    path = tmp_path / "ledger-contract.json"
+    assert main(["contract", "test_fastapi:ledger", "--output", str(path)]) == 0
+    assert "Wrote" in capsys.readouterr().out
+    contract = json.loads(path.read_text("utf-8"))
+    schema = json.loads((root() / "contract.schema.json").read_text("utf-8"))
+    jsonschema.Draft202012Validator(schema).validate(contract)
+    assert contract["server"].startswith("ledger-fastapi ")
+    commands = {command["type"]: command for command in contract["commands"]}
+    assert commands["points.credit"]["entityFrom"] == "points_account"
+    assert commands["points.debit"]["mode"] == "async"
+
+
+def test_the_command_line_reads_each_category_once(client: TestClient, capsys: pytest.CaptureFixture[str]) -> None:
+    open_account(client)
+    run_command(client, "points.credit", {"creditId": "r1", "points": 10}, {"points_account": "a1"})
+    run_command(client, "points.debit", {"debitId": "d1", "points": 4}, {"points_account": "a1"})
+    assert main(["consume", "test_fastapi:ledger", "--once", "--name", "cli"]) == 0
+    assert "handled: 1" in capsys.readouterr().out
+    entity, _version, _info = ledger.runtime.store_for("points").fetch("a1")
+    assert entity.balance == 6
+
+
+def test_a_savepoint_rollback_keeps_the_topics_of_the_session() -> None:
+    store = ledger.store
+    assert isinstance(store, SqlAlchemyStore)
+    client_id = str(uuid.uuid4())
+    with SESSIONS() as session, store.bind(session):
+        ledger.runtime.send_command("points.open", data={"accountId": "a4", "owner": "alice"}, id=client_id)
+        # The same message ID again: the write of the store rolls back its savepoint.
+        replay = ledger.runtime.send_command("points.open", data={"accountId": "a4", "owner": "alice"}, id=client_id)
+        assert replay.replayed is True
+        session.commit()
+    assert [topic for topic, _payload in PUBLISHER.publications] == [f"ledger.command.{client_id}", "ledger.entity.points-a4"]

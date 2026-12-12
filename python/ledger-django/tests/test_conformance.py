@@ -5,12 +5,12 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
-from conftest import ALIASES
 from django.db import connections
 
 from ledger_core.conformance import RuntimeRunner, StoreRunner, account
 from ledger_django.store import DjangoStore
 
+ALIASES = list(connections.settings)
 STORE_CASES = StoreRunner.cases()
 RUNTIME_CASES = RuntimeRunner.cases()
 

@@ -45,7 +45,7 @@ if os.environ.get("LEDGER_MYSQL_URL"):
 
 SCRIBE = {"ACTOR": "ledger_django_testapp.support.actor"}
 LEDGER = {
-    "HANDLERS": ["ledger_django_testapp.points.PointsHandler"],
-    "PRESENTERS": ["ledger_django_testapp.points.PRESENTER"],
+    "HANDLERS": ["ledger_core.conformance.points.PointsHandler"],
+    "PRESENTERS": ["ledger_core.conformance.points.PRESENTER"],
     "PUBLISHER": "ledger_django_testapp.support.PUBLISHER",
 }

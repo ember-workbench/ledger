@@ -3,7 +3,7 @@
 Event sourcing on the server, in classes, for Ember apps. Ledger is part of the
 [Ember Workbench](https://ember-workbench.dev/).
 
-The event sourcing runs on the server: Rails, Django or Node. The Ember app is a client. It runs
+The event sourcing runs on the server: Rails, Django, FastAPI or Node. The Ember app is a client. It runs
 commands, reads presenters and views, and waits on Dovetail topics for results.
 
 Status: 0.x, in development. The plan is [docs/plan.md](docs/plan.md).
@@ -16,7 +16,7 @@ Status: 0.x, in development. The plan is [docs/plan.md](docs/plan.md).
 | `conformance/runtime/`         | The runtime conformance suite (YAML), on the account fixture.       |
 | `conformance/contract.schema.json` | The JSON Schema of `ledger-contract.json`.                      |
 | `ruby/ledger-rails/`           | The Ruby core and the Rails package. This is the reference.         |
-| `python/`                      | The Django and FastAPI packages (phase 4).                          |
+| `python/`                      | `ledger-core`, `ledger-django` and `ledger-fastapi` (a uv workspace). |
 | `packages/`                    | `@ledger-ts/server` and `@ledger-ts/ember` (phases 3 and 5).        |
 | `examples/`                    | The demo: a rewards points registry (phase 11).                     |
 | `docs/`                        | The plan, the HTTP answers, the SQL table and the Scribe changes.   |
@@ -43,6 +43,19 @@ bundle exec rake test       # memory, SQLite and the Rails tests
 LEDGER_DATABASE_URL=postgres://postgres:postgres@localhost:5432/ledger_test \
 LEDGER_MYSQL_URL=trilogy://ledger:ledger@127.0.0.1:3306/ledger_test \
   bundle exec rake test
+```
+
+## Run the Python tests
+
+```sh
+cd python
+uv sync --all-packages
+uv run pytest               # memory, SQLite, Django and FastAPI
+
+# Also PostgreSQL and MySQL (Django 6.1 needs MySQL 8.4 or later):
+LEDGER_DATABASE_URL=postgres://postgres:postgres@localhost:5432/ledger_test \
+LEDGER_MYSQL_URL=mysql://ledger:ledger@127.0.0.1:3306/ledger_test \
+  uv run pytest
 ```
 
 ## Run the Node tests

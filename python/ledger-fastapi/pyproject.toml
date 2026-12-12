@@ -1,0 +1,22 @@
+[project]
+name = "ledger-fastapi"
+version = "0.1.0"
+description = "Ledger for FastAPI: the SQL table store on SQLAlchemy, Scribe commands, and an async router."
+readme = "README.md"
+license = "MIT"
+authors = [{ name = "Joe Gaudet" }]
+requires-python = ">=3.11"
+dependencies = ["ledger-core>=0.1.0,<0.2", "fastapi>=0.121", "sqlalchemy>=2.0", "scribe-fastapi>=1.0,<2"]
+
+[project.urls]
+Homepage = "https://ember-workbench.dev/"
+
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/ledger_fastapi"]
+
+[project.scripts]
+ledger-fastapi = "ledger_fastapi.cli:main"

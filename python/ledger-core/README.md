@@ -13,7 +13,7 @@ from ledger_core import MemoryStore, Runtime
 
 runtime = Runtime(MemoryStore(), handlers=[PointsHandler], presenters=[ACCOUNT])
 result = runtime.send_command("points.credit", data={"accountId": "a1", "creditId": "r1", "points": 10})
-result.status        # "accepted", "rejected", "pending" or "unfinished"
+result.status  # "accepted", "rejected", "pending" or "unfinished"
 ```
 
 `Host(runtime).run()` runs the consumers of the command streams. They handle the async commands,

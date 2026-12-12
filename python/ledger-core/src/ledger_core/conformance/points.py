@@ -1,11 +1,21 @@
-"""A small points domain for the Django tests. It is not the demo."""
+"""A small points domain for the tests of the framework packages. The Rails and Node packages
+test the same commands. It is not the demo.
+
+Import this module only in tests: it registers the message types of the domain. The presenter
+allows only the user "alice".
+"""
 
 from __future__ import annotations
 
 from datetime import datetime
 from typing import Any
 
-from ledger_core import Command, Entity, Event, Handler, Presenter, Projection, Rejection, Reservation, apply, field, handle
+from ..entity import Entity
+from ..fields import field
+from ..handler import Handler, handle
+from ..message import Command, Event, Rejection, Reservation
+from ..presenter import Presenter
+from ..projection import Projection, apply
 
 
 class Account(Entity):
@@ -54,15 +64,14 @@ class DebitRejected(Event):
     reason = field.string(required=True)
 
 
-def _signed_in(user: Any, _context: dict[str, str]) -> bool:
-    return user is not None
-
-
 class Open(Command):
     type = "points.open"
     title = "Open a points account"
     id_field = "account_id"
-    allowed = staticmethod(_signed_in)
+
+    @staticmethod
+    def allowed(user: Any, context: dict[str, str]) -> bool:
+        return user is not None
 
     account_id = field.string(required=True)
     owner = field.string(required=True)
