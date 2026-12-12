@@ -27,6 +27,10 @@ can read the same streams.
 Each language maps camelCase keys to its own idiom, for example `deposit_id` in Ruby and Python
 and `depositId` in TypeScript.
 
+An integer in `data` or `metadata` must be between -(2^53 - 1) and 2^53 - 1. JavaScript reads a
+JSON number as a double, so a larger integer changes in a Node server and in the Ember app. Put a
+larger value in a string, as Ledger does with positions on the wire.
+
 The metadata keys:
 
 | Key                              | Has                                                                |

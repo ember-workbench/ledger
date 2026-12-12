@@ -288,7 +288,7 @@ cases:
               type: E
               data:
                 text: "Unicode: café, 日本, 🪵"
-                big: 9007199254740993
+                big: 9007199254740991
                 negative: -5
                 decimal: "12.50"
                 flag: true
@@ -301,7 +301,7 @@ cases:
         returns:
           - data:
               text: "Unicode: café, 日本, 🪵"
-              big: 9007199254740993
+              big: 9007199254740991
               negative: -5
               decimal: "12.50"
               flag: true

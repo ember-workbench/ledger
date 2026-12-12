@@ -2,9 +2,32 @@
 
 Event sourcing on the server, in classes, for Ember apps.
 
-Status: Draft. Date: 2026-12-12. Revision 5: the changes from the build of phases 0 to 2 (see
-"Changes in revision 5"). Revision 4: two command modes (201 and 202), and the rewards registry is
+Status: Draft. Date: 2026-12-12. Revision 6: the changes from the build of phase 5, Node (see
+"Changes in revision 6"). Revision 5: the changes from the build of phases 0 to 2. Revision 4: two command modes (201 and 202), and the rewards registry is
 the example of the demo site only.
+
+## Changes in revision 6
+
+These changes come from the build of `@ledger-ts/server`. The text below has them.
+
+- **The Node classes are builder functions**, not decorators: `event()`, `command()`,
+  `entity()`, `projection(Entity).apply()`, `handler().handle()`, `presenter()`. The types of the
+  data come from the fields. Decorators need a compile step and give weaker types.
+- **A Ledger command makes its Scribe command in Node too.** `scribeCommands({ runtime })` gives
+  the `defineCommand()` entries. `ledgerFetch()` serves the Scribe routes and the Ledger routes in
+  one fetch handler, so each framework with fetch handlers can mount it. There are no adapters
+  per framework.
+- **The answer to the client ID of another user is `409` with the code `bad-header`** and the
+  source `X-Command-Client-Id`, in Ruby and Node. Scribe has a fixed list of error codes.
+- **Integers in data and metadata are in the range of ±(2^53 − 1).** JavaScript cannot keep
+  larger integers in JSON. Positions are strings, so this rule does not apply to them.
+- **The MySQL category lock is a row in a lock table** (`<table>_locks`), not `GET_LOCK`. A
+  `GET_LOCK` lock does not end with the transaction, and a pool cannot release it on the same
+  connection.
+- **SQLite in Node has no transaction capability.** Kysely keeps one SQLite connection, so a
+  transaction blocks each other read. The late-commit case is skipped on SQLite.
+- **The Node build is `tsc`.** tsup cannot write declarations with TypeScript 7. The package
+  has a copy of the conformance suites, so `@ledger-ts/server/conformance` runs them.
 
 ## Changes in revision 5
 
@@ -309,33 +332,29 @@ class PointsAccountHandler(ledger.Handler):
 ```
 
 ```ts
-// Node. The command uses Scribe's defineCommand() with a ledger option.
-export const redeemPoints = defineCommand({
-  id: "points.redeem",
-  title: "Redeem points",
-  needs: ["points_account"],
-  arguments: {
-    type: "object",
-    properties: { points: { type: "integer", minimum: 1 } },
-    required: ["points"],
+// Node. Builder functions. scribeCommands() makes the Scribe command of each Ledger command.
+export const RedeemPoints = command(
+  "points.redeem",
+  {
+    accountId: field.string({ required: true }),
+    points: field.integer({ required: true }),
   },
-  policy: canRedeem,
-  ledger: {
+  {
+    title: "Redeem points",
     mode: "direct",
-    stream: "pointsAccount",
-    id: (context) => context.points_account,
+    idField: "accountId",
+    entityFrom: "points_account",
+    allowed: canRedeem,
   },
-});
+);
 
-export class PointsAccountProjection extends Projection<PointsAccount> {
-  @apply(PointsRedeemed) redeemed(
-    account: PointsAccount,
-    event: PointsRedeemed,
-  ) {
-    for (const allocation of event.allocations)
-      account.take(allocation.lotId, allocation.points);
-  }
-}
+export const pointsAccountProjection = projection(PointsAccount).apply(
+  PointsRedeemed,
+  (account, redeemed) => {
+    for (const allocation of redeemed.data.allocations)
+      take(account, allocation.lotId, allocation.points);
+  },
+);
 ```
 
 ### The Ember app
@@ -783,8 +802,9 @@ Django ORM adapter. Both suites are green.
 
 ### Phase 5: Node
 
-`@ledger-ts/server` on Scribe's `defineCommand()`, with the adapters for Express, Fastify, Hono
-and Next.js. The Kysely adapter. Both suites are green.
+`@ledger-ts/server` on Scribe's `defineCommand()`, with one fetch handler for each framework that
+takes fetch handlers. The Kysely adapter. Both suites are green. (Done: memory, SQLite,
+PostgreSQL and MySQL.)
 
 ### Phase 6: SQL table adapters on three databases
 

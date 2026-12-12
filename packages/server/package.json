@@ -1,0 +1,70 @@
+{
+  "name": "@ledger-ts/server",
+  "version": "0.1.0",
+  "description": "Event sourcing on the Node server for Ember apps: commands, events, entities, projections, snapshots, consumers, and Scribe commands.",
+  "license": "MIT",
+  "author": "Joe Gaudet",
+  "homepage": "https://ember-workbench.dev/",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./kysely": {
+      "types": "./dist/stores/kysely.d.ts",
+      "default": "./dist/stores/kysely.js"
+    },
+    "./scribe": {
+      "types": "./dist/scribe.d.ts",
+      "default": "./dist/scribe.js"
+    },
+    "./conformance": {
+      "types": "./dist/conformance/index.d.ts",
+      "default": "./dist/conformance/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "conformance",
+    "README.md",
+    "LICENSE"
+  ],
+  "sideEffects": false,
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "build": "rm -rf dist && tsc -p tsconfig.build.json && node scripts/copy-conformance.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "yaml": "^2.9.1"
+  },
+  "peerDependencies": {
+    "@scribe-ts/server": "^1.1.0",
+    "kysely": ">=0.28"
+  },
+  "peerDependenciesMeta": {
+    "@scribe-ts/server": {
+      "optional": true
+    },
+    "kysely": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@scribe-ts/server": "^1.1.0",
+    "@types/better-sqlite3": "^7.6.13",
+    "@types/node": "^22.19.0",
+    "@types/pg": "^8.15.6",
+    "better-sqlite3": "^13.2.0",
+    "kysely": "^0.29.9",
+    "mysql2": "^3.26.6",
+    "pg": "^8.23.1",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

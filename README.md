@@ -45,6 +45,18 @@ LEDGER_MYSQL_URL=trilogy://ledger:ledger@127.0.0.1:3306/ledger_test \
   bundle exec rake test
 ```
 
+## Run the Node tests
+
+```sh
+pnpm install
+pnpm test                   # memory and SQLite
+
+# Also PostgreSQL and MySQL:
+LEDGER_DATABASE_URL=postgres://postgres:postgres@localhost:5432/ledger_test \
+LEDGER_MYSQL_URL=mysql://ledger:ledger@127.0.0.1:3306/ledger_test \
+  pnpm test
+```
+
 ## The documents
 
 | Document                                   | Has                                                       |

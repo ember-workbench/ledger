@@ -113,7 +113,8 @@ class RailsTest < ActionDispatch::IntegrationTest
     document = run_command("points.open", arguments: { accountId: "a1", owner: "bob" }, user: "bob",
                                           client_id: client_id)
     assert_equal 409, response.status
-    assert_equal "conflict", document["errors"].first["code"]
+    assert_equal "bad-header", document["errors"].first["code"]
+    assert_equal "X-Command-Client-Id", document["errors"].first.dig("source", "header")
   end
 
   def test_the_entity_id_comes_from_the_context_and_a_rejection_is_a_result

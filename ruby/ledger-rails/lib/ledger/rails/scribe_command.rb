@@ -45,14 +45,15 @@ module Ledger
         values.merge(Casing.camelize(ledger_command.id_field) => context[key].to_s)
       end
 
-      # A client ID that names a command of another user, or of another type, is a conflict.
-      # The user does not get that result.
+      # A client ID that names a command of another user, or of another type, gets a 409 with the
+      # code bad-header. The user does not get that result. The Node package answers the same.
       def check_replay!(result, user_id)
         command = Rails.runtime.message_store.message_by_id(result.command_id)
         return if command.type == ledger_command.type && command.metadata["userId"].to_s == user_id.to_s
 
-        raise ::Scribe::HttpError.one(409, "conflict", "The client ID names another command",
-                                      detail: "Send a new X-Command-Client-Id.")
+        raise ::Scribe::HttpError.one(409, "bad-header", "The client ID names another command",
+                                      detail: "Send a new X-Command-Client-Id.",
+                                      source: { header: "X-Command-Client-Id" })
       end
     end
   end

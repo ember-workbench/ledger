@@ -1,0 +1,248 @@
+import { Cache } from './cache.js'
+import { ConfigurationError, DuplicateMessageIdError, ExpectedVersionError, UnknownMessageTypeError } from './errors.js'
+import type { Handler } from './handler.js'
+import type { JsonObject, MessageData, NewMessage } from './message-data.js'
+import { followMetadata, toNewMessage, type CommandType, type Message } from './message.js'
+import type { MessageStore } from './message-store.js'
+import type { Presenter } from './presenter.js'
+import { commandTopic, entityTopic, nullPublisher, type Publisher } from './publisher.js'
+import { newResult, resultJson, type Result } from './result.js'
+import { EntityStore, SNAPSHOT_TYPE } from './store.js'
+import { categoryOf, commandStream, entityCategory, idOf, streamName } from './stream-name.js'
+
+export const HANDLED_TYPE = 'ledger.handled'
+export const RESERVED_TYPE = 'ledger.reserved'
+export const INTERNAL_TYPES: readonly string[] = [HANDLED_TYPE, RESERVED_TYPE, SNAPSHOT_TYPE]
+
+export type ConsumeOutcome = 'handled' | 'skipped' | 'ignored' | 'unfinished'
+
+export interface RuntimeOptions {
+  messageStore: MessageStore
+  handlers: Handler<any>[]
+  presenters?: Presenter[]
+  publisher?: Publisher
+  clock?: () => Date
+  maxAttempts?: number
+  cache?: Cache
+  snapshots?: boolean
+}
+
+export interface SendOptions {
+  data?: JsonObject
+  /** The message ID: give the client ID of the request (check 1). */
+  id?: string | null
+  mode?: 'direct' | 'async'
+  metadata?: JsonObject
+}
+
+/**
+ * Sends commands, handles them, and gives their results.
+ *
+ * Each command goes through four idempotence checks. A handler cannot turn them off:
+ *
+ * 1. The message ID. The store refuses a second command with the same ID. The runtime gives the
+ *    result of the first command.
+ * 2. The command position. Each handled command writes a `ledger.handled` marker with the events,
+ *    and the entity keeps the position of its last handled command. A command at or before that
+ *    position does not run again. A direct command first handles the earlier commands of its
+ *    entity, in the order of its command stream.
+ * 3. Reservation streams. A command with a business key writes `<category>-<key>` with expected
+ *    version -1. A second command with the same key is rejected.
+ * 4. The expected version. The events of a command are written with the version of the entity
+ *    that the handler read. On a conflict, the handler runs again, up to `maxAttempts` times.
+ */
+export class Runtime {
+  readonly messageStore: MessageStore
+  readonly handlers: Handler<any>[]
+  readonly presenters: Map<string, Presenter>
+  readonly publisher: Publisher
+  readonly clock: () => Date
+  readonly maxAttempts: number
+  readonly cache: Cache
+  readonly snapshots: boolean
+  /** A test hook: it gets the stream name before each write of the events of a command. */
+  beforeEntityWrite: ((stream: string) => void | Promise<void>) | null = null
+
+  readonly #commands = new Map<string, [Handler<any>, CommandType<any>]>()
+  readonly #stores = new Map<string, EntityStore<any>>()
+
+  constructor(options: RuntimeOptions) {
+    this.messageStore = options.messageStore
+    this.handlers = options.handlers
+    this.presenters = new Map((options.presenters ?? []).map((presenter) => [presenter.name, presenter]))
+    this.publisher = options.publisher ?? nullPublisher
+    this.clock = options.clock ?? (() => new Date())
+    this.maxAttempts = options.maxAttempts ?? 3
+    this.cache = options.cache ?? new Cache()
+    this.snapshots = options.snapshots ?? true
+    for (const handler of this.handlers) {
+      for (const [type, [commandType]] of handler.handlers) this.#commands.set(type, [handler, commandType])
+    }
+  }
+
+  get commandTypes(): CommandType<any>[] {
+    return [...this.#commands.values()].map(([, commandType]) => commandType)
+  }
+
+  commandType(type: string): CommandType<any> {
+    return this.#entry(type)[1]
+  }
+
+  storeFor(category: string): EntityStore<any> {
+    let store = this.#stores.get(category)
+    if (!store) {
+      const handler = this.handlers.find((item) => item.category === category)
+      if (!handler) throw new ConfigurationError(`No handler has the category ${category}`)
+      store = new EntityStore(this.messageStore, handler.projection, category, this.cache, this.snapshots)
+      this.#stores.set(category, store)
+    }
+    return store
+  }
+
+  /** Sends a command: a message, or a type and its data in the stored form. */
+  async sendCommand(command: Message<any> | string, options: SendOptions = {}): Promise<Result> {
+    const message = typeof command === 'string' ? this.#build(command, options.data ?? {}) : command
+    const commandType = this.commandType(message.type)
+    const mode = options.mode ?? commandType.mode
+    const stored = toNewMessage(message)
+    if (options.id) stored.id = options.id
+    stored.metadata = { ...stored.metadata, ...(options.metadata ?? {}) }
+    const stream = commandStream(commandType.category ?? '', commandType.entityId(message))
+
+    try {
+      await this.messageStore.write([stored], stream)
+    } catch (error) {
+      if (error instanceof DuplicateMessageIdError) return { ...(await this.result(stored.id)), replayed: true }
+      throw error
+    }
+
+    const written = await this.messageStore.messageById(stored.id)
+    if (!written) throw new ConfigurationError(`The command ${stored.id} was not read after its write`)
+    if (mode === 'async') return newResult(written.id, 'pending')
+
+    const [outcome, attempts] = await this.#handleThrough(written)
+    const final = { ...(await this.result(written.id)), attempts }
+    return outcome === 'unfinished' ? { ...final, status: 'unfinished' } : final
+  }
+
+  /** The result of a command, from the message store. */
+  async result(commandId: string): Promise<Result> {
+    const command = await this.messageStore.messageById(commandId)
+    if (!command) return newResult(commandId, 'not_found')
+    const entityStream = this.#entityStreamOf(command)
+    const caused = (await this.messageStore.readByCausation(commandId)).filter((message) => message.streamName === entityStream)
+    const handled = caused.find((message) => message.type === HANDLED_TYPE)
+    if (!handled) return newResult(commandId, 'pending')
+    return newResult(commandId, handled.data['status'] as Result['status'], {
+      reason: (handled.data['reason'] as string | undefined) ?? null,
+      events: caused.filter((message) => !INTERNAL_TYPES.includes(message.type)),
+    })
+  }
+
+  /** Handles a command that a consumer read from a command stream. */
+  async consumeCommand(command: MessageData): Promise<ConsumeOutcome> {
+    if (!this.#commands.has(command.type)) return 'ignored'
+    const store = this.storeFor(entityCategory(categoryOf(command.streamName)))
+    const { commandPosition } = await store.fetch(idOf(command.streamName) ?? '')
+    if (commandPosition >= command.position) return 'skipped'
+    const [outcome] = await this.#handleThrough(command)
+    return outcome === 'done' ? 'handled' : 'unfinished'
+  }
+
+  /** Runs a presenter on an entity. */
+  async present(name: string, id: string): Promise<Record<string, unknown>> {
+    const presenter = this.presenters.get(name)
+    if (!presenter) throw new ConfigurationError(`No presenter is named ${name}`)
+    const { entity } = await this.storeFor(presenter.category).fetch(id)
+    return presenter.present(entity, this.clock())
+  }
+
+  #entry(type: string): [Handler<any>, CommandType<any>] {
+    const entry = this.#commands.get(type)
+    if (!entry) throw new UnknownMessageTypeError(`No handler handles the command ${type}`)
+    return entry
+  }
+
+  #build(type: string, data: JsonObject): Message<any> {
+    const commandType = this.commandType(type)
+    return commandType.create(commandType.shape.load(data))
+  }
+
+  #entityStreamOf(command: MessageData): string {
+    return streamName(entityCategory(categoryOf(command.streamName)), idOf(command.streamName) ?? '')
+  }
+
+  /** Handles the commands of one entity in order, up to and including `command` (check 2). */
+  async #handleThrough(command: MessageData): Promise<['done' | 'unfinished', number]> {
+    const category = entityCategory(categoryOf(command.streamName))
+    const entityId = idOf(command.streamName) ?? ''
+    const store = this.storeFor(category)
+    let attempts = 0
+    let conflicts = 0
+    for (;;) {
+      const fetched = await store.fetch(entityId)
+      if (fetched.commandPosition >= command.position) return ['done', attempts]
+      const [next] = await this.messageStore.readStream(command.streamName, { position: fetched.commandPosition + 1, batchSize: 1 })
+      if (!next) return ['done', attempts]
+      attempts += 1
+      try {
+        await this.#handleOne(next, fetched.entity, fetched.version, store, entityId)
+      } catch (error) {
+        if (!(error instanceof ExpectedVersionError)) throw error
+        conflicts += 1
+        if (conflicts >= this.maxAttempts) return ['unfinished', attempts]
+      }
+    }
+  }
+
+  async #handleOne(stored: MessageData, entity: unknown, version: number | null, store: EntityStore<any>, entityId: string) {
+    const [handler, commandType] = this.#entry(stored.type)
+    const command = commandType.build(stored)
+    const outcome = (await this.#reserve(command, commandType)) ?? (await handler.call(command, entity))
+
+    const entityStream = store.streamName(entityId)
+    const messages: NewMessage[] = outcome.events.map((event) => {
+      const data = toNewMessage(event)
+      return { ...data, metadata: { ...followMetadata(command), ...data.metadata } }
+    })
+    messages.push({
+      type: HANDLED_TYPE,
+      data: Object.fromEntries(
+        Object.entries({ commandId: command.id, commandType: command.type, status: outcome.status, reason: outcome.reason }).filter(
+          ([, value]) => value !== null,
+        ),
+      ),
+      metadata: followMetadata(command),
+    })
+    await this.beforeEntityWrite?.(entityStream)
+    const newVersion = await this.messageStore.write(messages, entityStream, { expectedVersion: version ?? -1 })
+    await this.#publish(command.id ?? '', entityStream, newVersion)
+  }
+
+  /** Check 3. Gives the rejection when another command holds the business key, or null. */
+  async #reserve(command: Message<any>, commandType: CommandType<any>) {
+    const reservation = commandType.reservation
+    if (!reservation) return null
+    const stream = streamName(reservation.category, String((command.data as Record<string, unknown>)[reservation.field]))
+    const marker = { type: RESERVED_TYPE, data: { commandId: command.id, commandType: command.type }, metadata: followMetadata(command) }
+    try {
+      await this.messageStore.write([marker], stream, { expectedVersion: -1 })
+      return null
+    } catch (error) {
+      if (!(error instanceof ExpectedVersionError)) throw error
+      const [owner] = await this.messageStore.readStream(stream, { batchSize: 1 })
+      if (owner && owner.data['commandId'] === command.id) return null
+      const event = reservation.rejection.follow(command, { reason: reservation.reason })
+      return { events: [event], status: 'rejected' as const, reason: reservation.reason }
+    }
+  }
+
+  async #publish(commandId: string, entityStream: string, version: number): Promise<void> {
+    try {
+      await this.publisher.publish(commandTopic(commandId), resultJson(await this.result(commandId)))
+      await this.publisher.publish(entityTopic(entityStream), { stream: entityStream, version: String(version) })
+    } catch (error) {
+      console.warn(`[ledger] publish failed: ${(error as Error).message}`)
+    }
+  }
+}

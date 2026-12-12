@@ -52,7 +52,7 @@ Positions are strings, so a JavaScript client does not lose precision.
 | Direct mode, 3 version conflicts         | `201`, `result.status` unfinished, with the topic | `202`, `{ id, topic }`, `Location`       |
 | The same client ID, the same user        | `200`, the first answer (Scribe reply)            | The same, and `Idempotent-Replayed`      |
 | The same client ID, no Scribe reply      | `201`, the first result, `replayed: true`         | The same                                 |
-| The client ID of another user or command | `409`, code `conflict`                            | The same                                 |
+| The client ID of another user or command | `409`, code `bad-header`, source the header       | The same                                 |
 | Arguments do not match their schema      | `422`, no write                                   | The same                                 |
 | The policy refuses the user              | `403`, no write                                   | The same                                 |
 
