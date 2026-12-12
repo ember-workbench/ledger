@@ -3,6 +3,11 @@
   "node": "22",
   "npm": { "packages": "packages/*", "legalFiles": ["LICENSE"] },
   "pages": true,
+  "pypi": [
+    { "dir": "python/ledger-core", "name": "ledger-core" },
+    { "dir": "python/ledger-django", "name": "ledger-django" },
+    { "dir": "python/ledger-fastapi", "name": "ledger-fastapi" }
+  ],
   "rubygems": [{ "dir": "ruby/ledger-rails", "name": "ledger-rails" }],
   "rubygemsOwner": "257293"
 }
