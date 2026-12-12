@@ -25,11 +25,15 @@ The Workbench release kit is in `scripts/release-kit/` (a copy) and `release-kit
 edit the copy or `.github/workflows/release.yml`. Change `release-kit.json`, then run
 `node scripts/release-kit/release-kit.mjs`.
 
-The Python packages are not on PyPI yet, and `release-kit.json` has no `pypi` key. Release with:
+Release with:
 
 ```
-bash ~/.claude/skills/oss-release/release.sh --skip-pypi
+bash ~/.claude/skills/oss-release/release.sh
 ```
 
-To add PyPI later, add the `pypi` key (`python/ledger-core`, `python/ledger-django`,
-`python/ledger-fastapi`), run the kit again, and remove `--skip-pypi`.
+The release publishes the npm packages, the gem `ledger-rails`, and the PyPI packages `ledger-core`,
+`ledger-django` and `ledger-fastapi`. The versions of the gem and the PyPI packages are in their
+own files: a release publishes only a version that the registry does not have.
+
+The CI job of the Rewards demo does not run the Django demo server yet. Run it locally (see
+`examples/rewards/README.md`).
