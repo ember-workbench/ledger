@@ -23,6 +23,10 @@ can use the same table. The default name is `ledger_messages`.
 
 The column is `message_id`, not `id`. Active Record and Django give `id` to the primary key.
 
+The lock table `<table>_locks` has one column, `category` (varchar(255), the primary key). Only
+the MySQL adapters use it. Each language must use the same lock, so that a Rails app and a worker
+in another language can write to the same table.
+
 ## Indexes
 
 | Name                              | Columns                        | Unique |
@@ -57,7 +61,7 @@ same problem, and it locks the category. Ledger does the same:
 | Database   | Lock                                                                       |
 | ---------- | -------------------------------------------------------------------------- |
 | PostgreSQL | `pg_advisory_xact_lock(hash_64(category))`. The lock ends with the transaction. |
-| MySQL      | `GET_LOCK('ledger:<category>', 30)`. The adapter calls `RELEASE_LOCK` when the transaction ends. |
+| MySQL      | `INSERT INTO <table>_locks (category) VALUES (?) ON DUPLICATE KEY UPDATE category = category`. The upsert locks the row of the category until the transaction ends. |
 | SQLite     | None. SQLite has one writer at a time (`BEGIN IMMEDIATE`).                 |
 
 The store suite has a test for this: `a consumer does not skip a message that commits late`. It

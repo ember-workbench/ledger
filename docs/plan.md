@@ -876,7 +876,7 @@ Each is a branch in its own repo:
 
 - **Late commits in SQL tables.** Two transactions can commit out of order. A consumer can then
   skip a message. Decided in phase 2: a lock on the category until the transaction ends, as in
-  Message DB (`pg_advisory_xact_lock` on Postgres, `GET_LOCK` on MySQL; SQLite has one writer).
+  Message DB (`pg_advisory_xact_lock` on Postgres, a row lock in a lock table on MySQL; SQLite has one writer).
   The cost: the writes of one category are serial. See [sql-table.md](sql-table.md).
 - **Scribe protocol.** Scribe uses JSON:API and polls jobs for long commands. Ledger needs
   `202` with a topic, the client ID in the command, and undo by a compensating command. See

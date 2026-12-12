@@ -15,7 +15,7 @@ module Ledger
     # must not get a global position before a write that a consumer read. The lock prevents this.
     #
     #   PostgreSQL  pg_advisory_xact_lock on the hash_64 of the category.
-    #   MySQL       GET_LOCK on the category, released when the transaction ends.
+    #   MySQL       A row lock on the category in the table `<table>_locks`.
     #   SQLite      The database has one writer at a time (BEGIN IMMEDIATE).
     class ActiveRecord
       COLUMNS = %w[global_position message_id stream_name position type data metadata time].freeze
@@ -24,7 +24,8 @@ module Ledger
       module Schema
         module_function
 
-        # Creates the table and its indexes. `connection` can also be a migration.
+        # Creates the tables and their indexes. `connection` can also be a migration. The lock
+        # table is used on MySQL only.
         def create(connection, table_name: "ledger_messages")
           connection.create_table(table_name, primary_key: :global_position) do |t|
             t.string :message_id, null: false, limit: 64
@@ -44,10 +45,14 @@ module Ledger
                                                                     name: "#{table_name}_stream_position"
           connection.add_index table_name, %i[category global_position], name: "#{table_name}_category"
           connection.add_index table_name, :causation_id, name: "#{table_name}_causation_id"
+          connection.create_table("#{table_name}_locks", id: false) do |t|
+            t.string :category, null: false, primary_key: true
+          end
         end
 
         def drop(connection, table_name: "ledger_messages")
           connection.drop_table(table_name, if_exists: true)
+          connection.drop_table("#{table_name}_locks", if_exists: true)
         end
       end
 
@@ -146,21 +151,13 @@ module Ledger
           when /postg/i
             connection.execute("SELECT pg_advisory_xact_lock(#{StreamName.group_hash(category)})")
           when /mysql|trilogy/i
-            lock_mysql(connection, category)
+            # The upsert takes an exclusive lock on the row of the category. InnoDB keeps it until
+            # the transaction ends.
+            locks = connection.quote_table_name("#{table_name}_locks")
+            connection.execute("INSERT INTO #{locks} (category) VALUES (#{connection.quote(category)}) " \
+                               "ON DUPLICATE KEY UPDATE category = category")
           end
         end
-      end
-
-      # MySQL has no transaction lock. GET_LOCK holds until RELEASE_LOCK, and a session can take
-      # it again (each GET_LOCK needs one RELEASE_LOCK). The release runs when the transaction ends.
-      def lock_mysql(connection, category)
-        name = connection.quote("ledger:#{category}"[0, 64])
-        locked = connection.select_value("SELECT GET_LOCK(#{name}, 30)")
-        raise Error, "The lock of the category #{category} was not available in 30 seconds" unless locked.to_i == 1
-
-        release = -> { connection.select_value("SELECT RELEASE_LOCK(#{name})") }
-        model.current_transaction.after_commit(&release)
-        model.current_transaction.after_rollback(&release)
       end
 
       def check_expected_version(expected_version, current, stream_name)
