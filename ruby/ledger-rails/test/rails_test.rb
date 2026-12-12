@@ -1,0 +1,274 @@
+# frozen_string_literal: true
+
+require "test_helper"
+require "tmpdir"
+require "logger"
+require "rails"
+require "active_record/railtie"
+require "action_controller/railtie"
+require "active_job/railtie"
+require "ledger/rails"
+require "json_schemer"
+require_relative "support/points"
+
+ENV["DATABASE_URL"] = "sqlite3:#{File.join(Dir.mktmpdir('ledger-rails'), 'app.sqlite3')}"
+
+module LedgerDummy
+  class Application < Rails::Application
+    config.root = Dir.mktmpdir("ledger-dummy")
+    config.load_defaults 8.1
+    config.eager_load = false
+    config.logger = Logger.new(nil)
+    config.secret_key_base = "ledger" * 16
+    config.hosts.clear
+    config.api_only = true
+    config.active_job.queue_adapter = :test
+  end
+
+  PUBLISHER = Ledger::Publisher::Memory.new
+end
+
+Scribe.configure do |config|
+  config.current_user = ->(controller) { controller.request.headers["X-User"].presence }
+  config.user_id = ->(user) { user&.to_s }
+end
+
+Ledger::Rails.configure do |config|
+  config.handlers = ["Points::Handler"]
+  config.presenters = ["Points::PRESENTER"]
+  config.publisher = LedgerDummy::PUBLISHER
+end
+
+Rails.application.initialize!
+Rails.application.routes.draw do
+  mount Scribe::Rails::Engine => "/scribe"
+  mount Ledger::Rails::Engine => "/ledger"
+end
+
+ActiveRecord::Migration.verbose = false
+Dir[File.join(Gem.loaded_specs["scribe-rails"].full_gem_path, "db/migrate/*.rb")].each { |file| require file }
+ActiveRecord::Base.with_connection do |connection|
+  CreateScribeTables.new.migrate(:up)
+  Ledger::Stores::ActiveRecord::Schema.create(connection)
+end
+
+class RailsTest < ActionDispatch::IntegrationTest
+  self.app = Rails.application
+
+  def setup
+    Ledger::Stores::ActiveRecord.new.clear! # The runtime cache stays: the store finds stale entries.
+    [Scribe::Reply, Scribe::Run, Scribe::Change, Scribe::LogEntry].each(&:delete_all)
+    LedgerDummy::PUBLISHER.publications.clear
+  end
+
+  def run_command(command, arguments: {}, context: {}, user: "alice", client_id: SecureRandom.uuid)
+    body = { data: { type: "command-runs", attributes: { command: command, arguments: arguments, context: context } } }
+    headers = { "CONTENT_TYPE" => "application/vnd.api+json", "X-Command-Client-Id" => client_id }
+    headers["X-User"] = user if user
+    post "/scribe/command-runs", params: JSON.generate(body), headers: headers
+    JSON.parse(response.body)
+  end
+
+  def result_of(document) = document.dig("data", "attributes", "result")
+
+  def open_account(id = "a1", user: "alice")
+    result_of(run_command("points.open", arguments: { accountId: id, owner: user }, user: user))
+  end
+
+  def test_a_direct_command_answers_201_with_the_result
+    client_id = SecureRandom.uuid
+    document = run_command("points.open", arguments: { accountId: "a1", owner: "alice" }, client_id: client_id)
+
+    assert_equal 201, response.status
+    result = result_of(document)
+    assert_equal "accepted", result["status"]
+    assert_equal ["points.opened"], result["events"].map { |event| event["type"] }
+    assert_equal "ledger.command.#{client_id}", result["topic"]
+    assert_equal "/ledger/commands/#{client_id}", result["location"]
+
+    command = Ledger::Rails.runtime.message_store.message_by_id(client_id)
+    assert_equal "points:command-a1", command.stream_name
+    assert_equal "alice", command.metadata["userId"]
+  end
+
+  def test_the_same_client_id_replays_the_first_answer
+    client_id = SecureRandom.uuid
+    first = run_command("points.open", arguments: { accountId: "a1", owner: "alice" }, client_id: client_id)
+    again = run_command("points.open", arguments: { accountId: "a1", owner: "alice" }, client_id: client_id)
+    assert_equal 200, response.status
+    assert_equal first, again
+
+    # With no Scribe reply (a crash after the write), Ledger's check 1 gives the first result.
+    Scribe::Reply.delete_all
+    third = result_of(run_command("points.open", arguments: { accountId: "a1", owner: "alice" }, client_id: client_id))
+    assert_equal 201, response.status
+    assert third["replayed"]
+    assert_equal "accepted", third["status"]
+    assert_equal 2, Ledger::Rails.runtime.message_store.read_stream("points-a1").size
+  end
+
+  def test_the_client_id_of_another_user_is_a_conflict
+    client_id = SecureRandom.uuid
+    run_command("points.open", arguments: { accountId: "a1", owner: "alice" }, client_id: client_id)
+    document = run_command("points.open", arguments: { accountId: "a1", owner: "bob" }, user: "bob",
+                                          client_id: client_id)
+    assert_equal 409, response.status
+    assert_equal "conflict", document["errors"].first["code"]
+  end
+
+  def test_the_entity_id_comes_from_the_context_and_a_rejection_is_a_result
+    open_account
+    arguments = { creditId: "r1", points: 10 }
+    first = result_of(run_command("points.credit", arguments: arguments, context: { points_account: "a1" }))
+    assert_equal "accepted", first["status"]
+
+    second = result_of(run_command("points.credit", arguments: arguments, context: { points_account: "a1" }))
+    assert_equal 201, response.status
+    assert_equal "rejected", second["status"]
+    assert_equal "duplicate_reference", second["reason"]
+    assert_equal ["points.credit_rejected"], second["events"].map { |event| event["type"] }
+  end
+
+  def test_scribe_checks_the_arguments_the_needs_and_the_policy
+    run_command("points.credit", arguments: { creditId: "r1" }, context: { points_account: "a1" })
+    assert_equal 422, response.status
+
+    run_command("points.credit", arguments: { creditId: "r1", points: 5 })
+    assert_equal 422, response.status
+
+    run_command("points.open", arguments: { accountId: "a1", owner: "x" }, user: nil)
+    assert_equal 403, response.status
+
+    assert_empty Ledger::Rails.runtime.message_store.read_category("points:command")
+  end
+
+  def test_an_async_command_is_pending_until_the_consumer_handles_it
+    open_account
+    run_command("points.credit", arguments: { creditId: "r1", points: 10 }, context: { points_account: "a1" })
+    client_id = SecureRandom.uuid
+    result = result_of(run_command("points.debit", arguments: { debitId: "d1", points: 4 },
+                                                   context: { points_account: "a1" }, client_id: client_id))
+    # Scribe 1.0 answers 201 for each run. The status of the result is pending.
+    assert_equal "pending", result["status"]
+
+    get "/ledger/commands/#{client_id}", headers: { "X-User" => "alice" }
+    assert_equal "pending", JSON.parse(response.body)["status"]
+
+    counts = Ledger::Rails::Host.new.run_once
+    assert_equal 1, counts[:handled]
+
+    get "/ledger/commands/#{client_id}", headers: { "X-User" => "alice" }
+    body = JSON.parse(response.body)
+    assert_equal "accepted", body["status"]
+    assert_equal ["points.debited"], body["events"].map { |event| event["type"] }
+
+    published = LedgerDummy::PUBLISHER.on("ledger.command.#{client_id}")
+    assert_equal ["accepted"], published.map { |payload| payload["status"] }
+  end
+
+  def test_the_result_of_a_command_is_only_for_its_user
+    client_id = SecureRandom.uuid
+    run_command("points.open", arguments: { accountId: "a1", owner: "alice" }, client_id: client_id)
+
+    get "/ledger/commands/#{client_id}", headers: { "X-User" => "bob" }
+    assert_equal 404, response.status
+    get "/ledger/commands/#{SecureRandom.uuid}", headers: { "X-User" => "alice" }
+    assert_equal 404, response.status
+  end
+
+  def test_a_presenter_has_a_policy
+    open_account
+    get "/ledger/presenters/points_account/a1", headers: { "X-User" => "alice" }
+    assert_equal 200, response.status
+    body = JSON.parse(response.body)
+    assert_equal({ "balance" => 0, "status" => "open" }, body["data"])
+    assert_equal "points-a1", body["streamName"]
+    assert_equal "1", body["version"]
+
+    get "/ledger/presenters/points_account/a1", headers: { "X-User" => "bob" }
+    assert_equal 403, response.status
+    get "/ledger/presenters/nothing/a1", headers: { "X-User" => "alice" }
+    assert_equal 404, response.status
+  end
+
+  def test_the_topic_policy_for_dovetail
+    client_id = SecureRandom.uuid
+    run_command("points.open", arguments: { accountId: "a1", owner: "alice" }, client_id: client_id)
+
+    assert Ledger::Rails.authorize_topic("alice", "ledger.command.#{client_id}")
+    refute Ledger::Rails.authorize_topic("bob", "ledger.command.#{client_id}")
+    assert Ledger::Rails.authorize_topic("alice", "ledger.entity.points-a1")
+    refute Ledger::Rails.authorize_topic("bob", "ledger.entity.points-a1")
+    refute Ledger::Rails.authorize_topic("alice", "ledger.entity.points-a1", "write")
+    assert_nil Ledger::Rails.authorize_topic("alice", "note:1")
+  end
+
+  # The cache must not keep the events of a transaction that rolled back.
+  def test_a_rolled_back_request_leaves_no_state_in_the_cache
+    runtime = Ledger::Rails.runtime
+    ActiveRecord::Base.transaction do
+      runtime.send_command("points.open", data: { "accountId" => "a3", "owner" => "alice" })
+      runtime.send_command("points.credit", data: { "accountId" => "a3", "creditId" => "r1", "points" => 50 })
+      raise ActiveRecord::Rollback
+    end
+
+    result = runtime.send_command("points.open", data: { "accountId" => "a3", "owner" => "bob" })
+    assert_equal :accepted, result.status
+    entity, version, = runtime.store_for("points").fetch("a3")
+    assert_equal ["bob", 0, 1], [entity.owner, entity.balance, version]
+  end
+
+  def test_topics_are_published_after_the_commit
+    publications = LedgerDummy::PUBLISHER.publications
+    ActiveRecord::Base.transaction do
+      Ledger::Rails.runtime.send_command("points.open", data: { "accountId" => "a2", "owner" => "alice" })
+      assert_empty publications
+    end
+    assert_equal ["ledger.command.", "ledger.entity.points-a2"],
+                 publications.map { |(topic, _)| topic.start_with?("ledger.command.") ? "ledger.command." : topic }
+  end
+
+  def test_the_dovetail_publisher_sends_json_api_documents
+    server = Ledger::Publisher::Memory.new
+    publisher = Ledger::Rails::DovetailPublisher.new(server: server)
+    publisher.publish("ledger.command.c1", { "status" => "accepted" })
+    publisher.publish("ledger.entity.points-a1", { "stream" => "points-a1", "version" => "3" })
+
+    assert_equal({ "data" => { "type" => "ledger-command-results", "id" => "c1",
+                               "attributes" => { "status" => "accepted" } } }, server.on("ledger.command.c1").first)
+    assert_equal "ledger-entity-changes", server.on("ledger.entity.points-a1").first.dig("data", "type")
+    assert_equal "points-a1", server.on("ledger.entity.points-a1").first.dig("data", "id")
+  end
+
+  def test_the_scribe_catalog_has_the_ledger_commands
+    get "/scribe/commands", headers: { "X-User" => "alice" }
+    commands = JSON.parse(response.body)["data"].to_h { |command| [command["id"], command["attributes"]] }
+
+    assert_equal ["points.credit", "points.debit", "points.open"], commands.keys.sort
+    assert_equal "Credit points", commands["points.credit"]["title"]
+    assert_equal ["points_account"], commands["points.credit"]["needs"]
+    refute_includes commands["points.credit"]["arguments"]["properties"].keys, "accountId"
+    assert_equal %w[creditId points], commands["points.credit"]["arguments"]["required"].sort
+  end
+
+  def test_the_contract_task_writes_the_contract
+    require "rake"
+    Rails.application.load_tasks if Rake::Task.tasks.none? { |task| task.name == "ledger:contract" }
+    path = File.join(Dir.mktmpdir("ledger-contract"), "ledger-contract.json")
+    ENV["CONTRACT"] = path
+    assert_output(/Wrote/) { Rake::Task["ledger:contract"].execute }
+    assert_equal 3, JSON.parse(File.read(path))["commands"].size
+  ensure
+    ENV.delete("CONTRACT")
+  end
+
+  def test_the_contract_matches_its_schema
+    contract = JSON.parse(Ledger::Contract.new(Ledger::Rails.runtime).to_json)
+    schema = JSONSchemer.schema(Pathname.new(File.join(Ledger::Conformance.root, "contract.schema.json")))
+    assert_empty schema.validate(contract).map { |error| error["error"] }
+
+    credit = contract["commands"].find { |command| command["type"] == "points.credit" }
+    assert_equal({ "category" => "creditReference", "field" => "creditId" }, credit["reservation"])
+    assert_equal "async", contract["commands"].find { |command| command["type"] == "points.debit" }["mode"]
+  end
+end

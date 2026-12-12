@@ -25,56 +25,80 @@ module Ledger
 
     # Gives the entity, its version (nil when the stream has no messages) and an Info.
     # `schema_version` reads as if the entity class had that schema version (for tests).
+    #
+    # A cached entity is used only when the stream still has its last message, at its version.
+    # A transaction that rolled back, or a store that was cleared, makes the entry stale. The
+    # store then reads the entity again.
     def fetch(id, use_cache: true, snapshots: @snapshots, schema_version: nil)
       stream = stream_name(id)
       schema_version ||= entity_class.schema_version
       entry = use_cache ? cache.get(stream) : nil
-      snapshot_used = false
-
-      if entry
-        entity = entry.entity
-        version = entry.version
-        snapshot_version = entry.snapshot_version
-      else
-        entity = entity_class.new
-        version = nil
-        snapshot_version = nil
-        if snapshots && (snapshot = read_snapshot(id, schema_version))
-          entity, version = snapshot
-          snapshot_version = version
-          snapshot_used = true
-        end
-      end
-
-      version = apply_stream(entity, id, version)
+      state = entry && from_cache(entry, id)
+      cache.delete(stream) if entry && state.nil?
+      state ||= from_store(id, snapshots, schema_version)
+      entity, version, snapshot_version, snapshot_used, last_id = state
 
       if snapshots && schema_version == entity_class.schema_version && snapshot_due?(version, snapshot_version)
         write_snapshot(id, entity, version)
         snapshot_version = version
       end
-      cache.put(stream, entity, version, snapshot_version) if use_cache && !version.nil?
+      cache.put(stream, entity, version, snapshot_version, last_id) if use_cache && !version.nil?
 
       [entity, version, Info.new(version: version, snapshot_used: snapshot_used, snapshot_version: snapshot_version)]
     end
 
     private
 
-    def apply_stream(entity, id, version)
-      stream = stream_name(id)
-      command_stream = StreamName.command_stream(category, id)
+    # Gives [entity, version, snapshot version, snapshot used, last ID], or nil when the entry is
+    # stale.
+    def from_cache(entry, id)
+      batch = message_store.read_stream(stream_name(id), position: entry.version, batch_size: batch_size)
+      return nil unless batch.first && batch.first.id == entry.last_id
+
+      version, last_id = apply_messages(entry.entity, id, batch.drop(1), entry.version, entry.last_id)
+      version, last_id = apply_stream(entry.entity, id, version, last_id) if batch.size == batch_size
+      [entry.entity, version, entry.snapshot_version, false, last_id]
+    end
+
+    def from_store(id, snapshots, schema_version)
+      entity = entity_class.new
+      version = nil
+      snapshot_version = nil
+      snapshot_used = false
+      if snapshots && (snapshot = read_snapshot(id, schema_version))
+        entity, version = snapshot
+        snapshot_version = version
+        snapshot_used = true
+      end
+      version, last_id = apply_stream(entity, id, version, nil)
+      # After a snapshot with no newer events, the last message is the one at the snapshot version.
+      if snapshot_used && last_id.nil?
+        last_id = message_store.read_stream(stream_name(id), position: version, batch_size: 1).first&.id
+      end
+      [entity, version, snapshot_version, snapshot_used, last_id]
+    end
+
+    def apply_stream(entity, id, version, last_id)
       position = version.nil? ? 0 : version + 1
       loop do
-        batch = message_store.read_stream(stream, position: position, batch_size: batch_size)
-        batch.each do |message_data|
-          projection.new(entity).call(message_data)
-          track_command_position(entity, message_data, command_stream)
-          version = message_data.position
-        end
+        batch = message_store.read_stream(stream_name(id), position: position, batch_size: batch_size)
+        version, last_id = apply_messages(entity, id, batch, version, last_id)
         break if batch.size < batch_size
 
         position = version + 1
       end
-      version
+      [version, last_id]
+    end
+
+    def apply_messages(entity, id, messages, version, last_id)
+      command_stream = StreamName.command_stream(category, id)
+      messages.each do |message_data|
+        projection.new(entity).call(message_data)
+        track_command_position(entity, message_data, command_stream)
+        version = message_data.position
+        last_id = message_data.id
+      end
+      [version, last_id]
     end
 
     def track_command_position(entity, message_data, command_stream)

@@ -1,0 +1,113 @@
+# ledger-rails
+
+The Ruby core and the Rails engine of [Ledger](../../README.md): event sourcing on the server, in
+classes, for Ember apps. Commands run through [Scribe](https://rubygems.org/gems/scribe-rails).
+
+Status: 0.x, in development.
+
+## Install
+
+```ruby
+# Gemfile
+gem "ledger-rails"
+```
+
+```ruby
+# db/migrate/20261212000000_create_ledger_messages.rb
+class CreateLedgerMessages < ActiveRecord::Migration[8.1]
+  def up = Ledger::Stores::ActiveRecord::Schema.create(self)
+  def down = Ledger::Stores::ActiveRecord::Schema.drop(self)
+end
+```
+
+```ruby
+# config/initializers/ledger.rb
+Ledger::Rails.configure do |config|
+  config.handlers = ["Points::Handler"]
+  config.presenters = ["Points::PRESENTER"]
+  config.publisher = Ledger::Rails::DovetailPublisher.new # without Dovetail: no topics
+end
+
+# config/routes.rb
+mount Scribe::Rails::Engine => "/scribe"
+mount Ledger::Rails::Engine => "/ledger"
+```
+
+Run the consumers in their own process: `bin/rails ledger:consume`. They handle the async
+commands, and finish the direct commands that a request did not finish.
+
+## Classes
+
+```ruby
+module Points
+  class Account < Ledger::Entity
+    snapshot every: 100
+    attribute :balance, :integer, default: 0
+    attribute :status, :string
+  end
+
+  class Credited < Ledger::Event
+    type "points.credited"
+    attribute :account_id, :string, required: true
+    attribute :credit_id, :string, required: true
+    attribute :points, :integer, required: true
+  end
+
+  class Credit < Ledger::Command
+    type "points.credit"                # also the Scribe ID
+    title "Credit points"
+    id_field :account_id
+    entity_from :points_account         # the ID comes from the Scribe context
+    policy PointsAccountPolicy, :credit?
+    reserve :credit_reference, field: :credit_id, rejection: CreditRejected
+    attribute :account_id, :string, required: true
+    attribute :credit_id, :string, required: true
+    attribute :points, :integer, required: true
+  end
+
+  class Projection < Ledger::Projection
+    entity Account
+    apply(Credited) { |credited| entity.balance += credited.points }
+  end
+
+  class Handler < Ledger::Handler
+    category :points
+    projection Projection
+
+    handle Credit do |command, account|
+      next reject(CreditRejected, command, reason: :not_open) unless account.status == "open"
+
+      write Credited.follow(command)
+    end
+  end
+
+  PRESENTER = Ledger::Presenter.new(:points_account, category: :points, fields: { balance: :integer },
+                                                     allowed: ->(user, id) { user.account_ids.include?(id) }) do |account, _at|
+    { balance: account.balance }
+  end
+end
+```
+
+The engine makes a Scribe command class for each command of the handlers. Its arguments schema
+comes from the attributes. See [docs/http.md](../../docs/http.md) for the answers and the topics.
+
+## Stores
+
+| Store                              | Use                                              |
+| ---------------------------------- | ------------------------------------------------ |
+| `Ledger::Stores::Memory`           | Tests and demos.                                 |
+| `Ledger::Stores::ActiveRecord`     | One SQL table on PostgreSQL, MySQL or SQLite. See [docs/sql-table.md](../../docs/sql-table.md). |
+
+A new store adapter must pass the store suite. `Ledger::Conformance::StoreRunner` runs it:
+
+```ruby
+runner = Ledger::Conformance::StoreRunner.new(MyStore.new)
+runner.cases.each { |kase| runner.run(kase) if runner.supported?(kase) }
+```
+
+## Tasks
+
+| Task                         | Does                                                       |
+| ---------------------------- | ---------------------------------------------------------- |
+| `bin/rails ledger:consume`   | Runs the consumers of the command streams.                 |
+| `bin/rails ledger:contract`  | Writes `ledger-contract.json` for Millwork codegen. `CONTRACT=<path>` sets the file. |

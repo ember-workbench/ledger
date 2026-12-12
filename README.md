@@ -19,6 +19,7 @@ Status: 0.x, in development. The plan is [docs/plan.md](docs/plan.md).
 | `python/`                      | The Django and FastAPI packages (phase 4).                          |
 | `packages/`                    | `@ledger-ts/server` and `@ledger-ts/ember` (phases 3 and 5).        |
 | `examples/`                    | The demo: a rewards points registry (phase 11).                     |
+| `docs/`                        | The plan, the HTTP answers, the SQL table and the Scribe changes.   |
 
 ## The concepts
 
@@ -27,17 +28,31 @@ Status: 0.x, in development. The plan is [docs/plan.md](docs/plan.md).
 - A **projection** applies events to an entity. The **store** reads an entity from its cache, its
   last **snapshot** and the events after it.
 - A **consumer** reads a category of streams in order. It runs handlers, views and processes.
-- Each command goes through four idempotence checks: the message ID, the sequence, reservation
-  streams for business keys, and the expected version of each write.
+- Each command goes through four idempotence checks: the message ID, the command position (a
+  `ledger.handled` marker in the entity stream), reservation streams for business keys, and the
+  expected version of each write.
 
 ## Run the Ruby tests
 
 ```sh
 cd ruby/ledger-rails
 bundle install
-bundle exec rake test                                  # memory and SQLite
-LEDGER_DATABASE_URL=postgres://localhost/ledger_test bundle exec rake test   # also Postgres
+bundle exec rake test       # memory, SQLite and the Rails tests
+
+# Also PostgreSQL and MySQL:
+LEDGER_DATABASE_URL=postgres://postgres:postgres@localhost:5432/ledger_test \
+LEDGER_MYSQL_URL=trilogy://ledger:ledger@127.0.0.1:3306/ledger_test \
+  bundle exec rake test
 ```
+
+## The documents
+
+| Document                                   | Has                                                       |
+| ------------------------------------------ | --------------------------------------------------------- |
+| [docs/plan.md](docs/plan.md)               | The plan.                                                 |
+| [docs/http.md](docs/http.md)               | The HTTP answers of the two modes, and the topics.        |
+| [docs/sql-table.md](docs/sql-table.md)     | The table of the SQL adapters, and the category lock.     |
+| [docs/scribe-changes.md](docs/scribe-changes.md) | The changes that Ledger needs in Scribe.            |
 
 ## Licence
 

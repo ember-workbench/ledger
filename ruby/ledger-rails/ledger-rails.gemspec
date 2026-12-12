@@ -15,6 +15,10 @@ Gem::Specification.new do |spec|
   spec.required_ruby_version = ">= 3.2"
   spec.metadata["rubygems_mfa_required"] = "true"
 
-  spec.files = Dir["lib/**/*.rb", "conformance/**/*", "README.md", "LICENSE"]
+  spec.files = Dir["lib/**/*.{rb,rake}", "app/**/*.rb", "config/**/*.rb", "conformance/**/*", "README.md", "LICENSE"]
   spec.require_paths = ["lib"]
+
+  spec.add_dependency "activerecord", ">= 7.2"
+  spec.add_dependency "railties", ">= 7.2"
+  spec.add_dependency "scribe-rails", "~> 1.0"
 end

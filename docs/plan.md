@@ -2,8 +2,31 @@
 
 Event sourcing on the server, in classes, for Ember apps.
 
-Status: Draft. Date: 2026-12-12. Revision 4: two command modes (201 and 202), and the rewards
-registry is the example of the demo site only.
+Status: Draft. Date: 2026-12-12. Revision 5: the changes from the build of phases 0 to 2 (see
+"Changes in revision 5"). Revision 4: two command modes (201 and 202), and the rewards registry is
+the example of the demo site only.
+
+## Changes in revision 5
+
+These changes come from the specs and the Rails reference. The text below has them.
+
+- **Check 2 uses the command position.** The sequence check of Eventide (the global position of
+  the command) fails when two direct requests write their commands out of order. The entity now
+  keeps the position of its last handled command in its command stream. A direct command first
+  handles the earlier commands of its entity, in order.
+- **The `ledger.handled` marker is in the entity stream**, with the events, in one write. Thus
+  the marker and the events commit together, and the expected version covers both.
+- **The client ID is Scribe's `X-Command-Client-Id`**, not an `Idempotency-Key` header.
+- **Late commits: a category lock**, as Message DB does, not a high water mark. The store suite
+  case fails on PostgreSQL and MySQL without the lock. See [sql-table.md](sql-table.md).
+- **A Ledger command declares its Scribe entry** (`title`, `needs`, `entity_from`, `policy`). The
+  engine makes the Scribe command class. Thus the core has no Rails dependency.
+- **A cached entity is checked** against the last message of its stream. A rolled back
+  transaction does not leave its events in the cache.
+- **Two store operations:** `message_by_id` and `read_by_causation`, for results and replays.
+- **MySQL is in the Ruby tests now**, through the Trilogy adapter.
+- **Scribe 1.0 answers `201` for each run.** The `202` answers need Scribe change 1. See
+  [scribe-changes.md](scribe-changes.md).
 
 ## Summary
 
@@ -133,7 +156,7 @@ Each command class declares its mode: `direct` or `async`. The default is `direc
 | Case                                        | Direct mode                                           | Async mode                                  |
 | ------------------------------------------- | ----------------------------------------------------- | ------------------------------------------- |
 | The command is written                      | `201 Created`, the result, `Location`                 | `202 Accepted`, `{ id, topic }`, `Location` |
-| The same `Idempotency-Key` again            | The first response again, `Idempotent-Replayed: true` | The same                                    |
+| The same `X-Command-Client-Id` again        | The first response again, `Idempotent-Replayed: true` | The same                                    |
 | The arguments do not match their schema     | `422 Unprocessable Content`, no write                 | The same                                    |
 | The policy refuses the user                 | `403 Forbidden`, no write                             | The same                                    |
 | The handling does not finish in the request | `202 Accepted`, `{ id, topic }`                       |                                             |
@@ -147,22 +170,23 @@ Each command class declares its mode: `direct` or `async`. The default is `direc
 - The host runs a consumer on the command streams of each category. In async mode, it handles
   the commands. In direct mode, it finishes a command that a request wrote but did not finish,
   for example after a crash or after 3 version conflicts. Idempotence check 2 stops a second run.
-- After it handles a command, the runtime writes a `handled` message to the command stream. It
-  has the status and the positions of the events. The `Location`, the replay of a duplicate and
-  the topic all read it.
+- After it handles a command, the runtime writes a `ledger.handled` message to the entity stream,
+  in the same write as the events. It has the command ID, the status and the reason. The
+  `Location`, the replay of a duplicate and the topic all read it.
 
 ### Idempotence
 
 Idempotence is a rule of Ledger. The runtime does these four checks. A handler cannot turn them
 off.
 
-1. **Message ID.** The client sends an `Idempotency-Key` header with each command. It becomes the
-   message ID. The store refuses a second message with that ID. The server then returns the first
-   response.
-2. **Sequence.** Each event records the global position of its command. The runtime keeps the
-   last sequence on the entity. A command with a sequence that is not more than the entity
-   sequence does not run again. This covers a consumer that gets a message two times, and a
-   direct command that the consumer sees after the request handled it.
+1. **Message ID.** The client sends an `X-Command-Client-Id` header with each command. It becomes
+   the message ID. The store refuses a second message with that ID. The server then returns the
+   first result.
+2. **Command position.** The entity keeps the position of its last handled command in its
+   command stream. A command at or before that position does not run again. This covers a
+   consumer that gets a message two times, and a direct command that the consumer sees after the
+   request handled it. A direct command first handles the earlier commands of its entity, in the
+   order of the command stream.
 3. **Reservation streams.** A command can declare a business key, for example the reference of a
    purchase. The runtime writes `<name>-<key>` with expected version `-1`. A second command with
    the same key fails that write and gets a rejection.
@@ -176,7 +200,7 @@ consumer that gets it again, and a new request with the same business key.
 ### The steps of a command
 
 1. The Ember app runs a Scribe command, from code or from the palette. The client adds the
-   `Idempotency-Key`.
+   `X-Command-Client-Id`.
 2. The Scribe command server checks the arguments with their JSON Schema and runs the policy.
 3. Ledger writes the command to its command stream. For a known message ID, it returns the first
    response (check 1).
@@ -184,7 +208,8 @@ consumer that gets it again, and a new request with the same business key.
 5. The runtime writes the reservation stream, if the command declares a business key (check 3).
 6. The store reads the entity. It uses the cache, then the last snapshot, then the events after
    the snapshot.
-7. The runtime skips the command if the entity has its sequence (check 2). If not, it runs the
+7. The runtime skips the command if the entity has its command position (check 2). If not, it
+   handles the earlier commands of the entity, then this one. It runs the
    handler.
 8. The runtime writes the events with the expected version (check 4), and the `handled` message.
    With the `transaction` capability, the reservation, the events and the `handled` message
@@ -199,16 +224,15 @@ Ledger has its own code in each language. It does not use the Eventide gems. The
 from the demo.
 
 ```ruby
-class RedeemPoints < Ledger::Command # a subclass of Scribe::Command
-  id "points.redeem" # the Scribe ID is also the message type
+class RedeemPoints < Ledger::Command # the engine makes its Scribe command class
+  type "points.redeem" # the message type is also the Scribe ID
   title "Redeem points"
   mode :direct # or :async
-  needs :points_account
-  arguments type: "object",
-            properties: { points: { type: "integer", minimum: 1 } },
-            required: ["points"]
+  id_field :account_id
+  entity_from :points_account # the ID comes from the Scribe context, and is a need
   policy PointsAccountPolicy, :redeem?
-  stream :points_account, id: -> { context["points_account"] }
+  attribute :account_id, :string, required: true
+  attribute :points, :integer, required: true # the arguments schema comes from the attributes
 end
 
 class PointsRedeemed < Ledger::Event
@@ -450,7 +474,7 @@ The suite tests:
 - one write wins when 20 writers give the same expected version at the same time,
 - a duplicate message ID is refused,
 - category reads in global position order, with batch sizes,
-- a consumer does not skip a message that commits late (the high water mark test),
+- a consumer does not skip a message that commits late (the category lock test),
 - consumer groups: the fixed hash vectors, and each stream goes to one member,
 - correlation filters,
 - positions above 2^53, Unicode data, metadata and time with microseconds,
@@ -765,7 +789,8 @@ and Next.js. The Kysely adapter. Both suites are green.
 ### Phase 6: SQL table adapters on three databases
 
 ActiveRecord, Django ORM and Kysely on Postgres, MySQL and SQLite. Start with a spike on late
-commits (see Risks). The high water mark test passes on each database.
+commits (see Risks). The category lock test passes on each database. (Active Record: done in
+phase 2.)
 
 ### Phase 7: Consumers, views and processes
 
@@ -812,7 +837,7 @@ Async Django handlers.
 
 Each is a branch in its own repo:
 
-- **Scribe:** the `Idempotency-Key` header, `201` with the Ledger result, `202` with a Dovetail
+- **Scribe:** the client ID in the command, `Location`, `202` with a Dovetail
   topic in place of a polled job, the palette wait on a topic, and undo by a compensating command
   (for example, the undo of `points.redeem` is `points.refund`).
 - **Millwork:** the Ledger normalizer for codegen.
@@ -835,7 +860,7 @@ Each is a branch in its own repo:
    `202 Accepted` with a Dovetail topic. A rejection is a result, not an HTTP error.
 5. **Idempotence is enforced.** The runtime does four checks on each command. A handler cannot
    skip them.
-6. **Each command goes to a command stream first.** Both modes then have a sequence for check 2,
+6. **Each command goes to a command stream first.** Both modes then have a command position for check 2,
    and the consumer can finish a direct command that a request did not finish.
 7. **An entity and its projection are two classes.** The entity has the state and the rules. The
    projection applies events. The store saves the entity as a snapshot.
@@ -850,11 +875,12 @@ Each is a branch in its own repo:
 ## Risks and open items
 
 - **Late commits in SQL tables.** Two transactions can commit out of order. A consumer can then
-  skip a message. Proposal: on Postgres, store the transaction ID and read only below the oldest
-  open transaction (a high water mark, as in Marten). On MySQL, take a named lock for each write.
-  SQLite has one writer, so it has no gap. Decide in the Phase 6 spike.
+  skip a message. Decided in phase 2: a lock on the category until the transaction ends, as in
+  Message DB (`pg_advisory_xact_lock` on Postgres, `GET_LOCK` on MySQL; SQLite has one writer).
+  The cost: the writes of one category are serial. See [sql-table.md](sql-table.md).
 - **Scribe protocol.** Scribe uses JSON:API and polls jobs for long commands. Ledger needs
-  `201`, `202` with a topic, the `Idempotency-Key` header, and undo by a compensating command.
+  `202` with a topic, the client ID in the command, and undo by a compensating command. See
+  [scribe-changes.md](scribe-changes.md).
 - **Dovetail topics.** Confirm the name, the payload and the authorization of a Dovetail topic
   before Phase 3. A user must not get the topic of an entity that the policy hides.
 - **The time limit of `run()`.** Choose the time that `run()` waits on a topic before it returns

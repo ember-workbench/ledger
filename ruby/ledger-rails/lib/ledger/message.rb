@@ -157,6 +157,60 @@ module Ledger
       end
 
       def rejections = @rejections ||= []
+
+      # The catalog entry of the command in Scribe. The Rails engine makes a Scribe command class
+      # from it. The Scribe ID is the message type.
+      def title(value = nil)
+        @title = value if value
+        @title
+      end
+
+      # The context keys that the command needs (Scribe `needs`).
+      def needs(*keys)
+        @needs = (needs + keys.flatten.map(&:to_s)).uniq unless keys.empty?
+        @needs || []
+      end
+
+      # The ID of the entity comes from a context key, not from the arguments. The key is also a
+      # need.
+      #
+      #   entity_from :points_account
+      def entity_from(key = nil)
+        if key
+          @entity_from = key.to_s
+          needs(key)
+        end
+        @entity_from
+      end
+
+      # The policy: a Pundit policy and a query, or a block of the user and the context. A
+      # command with no policy is allowed (as in Scribe).
+      def policy(policy_class, query)
+        @policy = ->(user, context) { policy_class.new(user, context).public_send(query) }
+      end
+
+      def allowed(&block)
+        @policy = block
+      end
+
+      def allowed?(user, context) = @policy ? @policy.call(user, context) == true : true
+
+      # More class macros for the Scribe command class (section, aliases, steps).
+      def scribe(&block)
+        scribe_blocks << block
+      end
+
+      def scribe_blocks = @scribe_blocks ||= []
+
+      # The JSON Schema of the arguments: the data, with no ID field when the ID comes from
+      # the context.
+      def arguments_schema
+        schema = json_schema
+        return schema unless entity_from && id_field
+
+        key = Casing.camelize(id_field)
+        schema.merge("properties" => schema["properties"].except(key), "required" => schema["required"] - [key])
+      end
     end
 
     def entity_id

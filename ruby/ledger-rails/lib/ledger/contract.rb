@@ -37,8 +37,7 @@ module Ledger
           { "event" => rejection[:event].type, "reasons" => rejection[:reasons] }
         end
       }
-      title = command_class.respond_to?(:command_title) ? command_class.command_title : nil
-      entry["title"] = title if title
+      entry["title"] = command_class.title if command_class.title
       if (reservation = command_class.reservation)
         entry["reservation"] = { "category" => reservation.category, "field" => Casing.camelize(reservation.field) }
       end
