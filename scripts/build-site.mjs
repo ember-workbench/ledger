@@ -20,7 +20,7 @@ const loadLanguages = require('prismjs/components/index.js')
 loadLanguages.silent = true
 loadLanguages(['ruby', 'python', 'typescript', 'bash', 'json', 'http', 'yaml', 'sql', 'markup-templating', 'handlebars'])
 
-const REPO = 'https://github.com/joegaudet/ledger'
+const REPO = 'https://github.com/ember-workbench/ledger'
 const SITE = 'https://ember-workbench.dev/ledger/'
 
 /** The pages of the guide: the group in the side list, the title, the source, the page. */

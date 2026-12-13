@@ -51,7 +51,7 @@ The packages are not on RubyGems, PyPI or npm yet. Until the first release, clon
 next to your app, and use its folders as path dependencies.
 
 ```sh
-git clone https://github.com/joegaudet/ledger.git
+git clone https://github.com/ember-workbench/ledger.git
 ```
 
 Rails:

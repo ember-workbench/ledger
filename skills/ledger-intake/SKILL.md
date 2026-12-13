@@ -7,7 +7,7 @@ description: Run an intake for a new event-sourced component of a Ledger app (Ra
 
 This skill asks questions about a new component, then writes the code and the tests. A component
 is one entity type with its commands, events, projection and handler. Ledger is in
-`https://github.com/joegaudet/ledger`. Its terms are in `docs/plan.md` ("Terms").
+`https://github.com/ember-workbench/ledger`. Its terms are in `docs/plan.md` ("Terms").
 
 Write in Simplified Technical English: short sentences, one instruction in each sentence, the
 active voice, no em dashes and no filler.
