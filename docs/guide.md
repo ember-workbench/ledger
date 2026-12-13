@@ -31,12 +31,12 @@ Status: 0.x, in development. The plan, with each decision and its reason, is
 
 ## Choose a server package
 
-| Server  | Package             | Page                                    |
-| ------- | ------------------- | --------------------------------------- |
-| Rails   | `ledger-rails`      | [Rails](../ruby/ledger-rails/README.md) |
-| Django  | `ledger-django`     | [Django](../python/ledger-django/README.md) |
+| Server  | Package             | Page                                          |
+| ------- | ------------------- | --------------------------------------------- |
+| Rails   | `ledger-rails`      | [Rails](../ruby/ledger-rails/README.md)       |
+| Django  | `ledger-django`     | [Django](../python/ledger-django/README.md)   |
 | FastAPI | `ledger-fastapi`    | [FastAPI](../python/ledger-fastapi/README.md) |
-| Node    | `@ledger-ts/server` | [Node](../packages/server/README.md)    |
+| Node    | `@ledger-ts/server` | [Node](../packages/server/README.md)          |
 
 Django and FastAPI use the classes of `ledger-core`: see
 [the Python core](../python/ledger-core/README.md). The Ember app uses `@ledger-ts/ember`: see
@@ -51,7 +51,7 @@ The packages are not on RubyGems, PyPI or npm yet. Until the first release, clon
 next to your app, and use its folders as path dependencies.
 
 ```sh
-git clone https://github.com/joegaudet/ledger.git
+git clone https://github.com/ember-workbench/ledger.git
 ```
 
 Rails:

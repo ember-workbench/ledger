@@ -7,7 +7,7 @@ description: Run an intake for a new event-sourced component of a Ledger app (Ra
 
 This skill asks questions about a new component, then writes the code and the tests. A component
 is one entity type with its commands, events, projection and handler. Ledger is in
-`https://github.com/joegaudet/ledger`. Its terms are in `docs/plan.md` ("Terms").
+`https://github.com/ember-workbench/ledger`. Its terms are in `docs/plan.md` ("Terms").
 
 Write in Simplified Technical English: short sentences, one instruction in each sentence, the
 active voice, no em dashes and no filler.
@@ -32,19 +32,19 @@ its label. Ask again when an answer opens a new question.
 
 Ask about each of these subjects. Skip a subject that does not apply.
 
-| Subject | What to find out |
-| ------- | ---------------- |
-| The entity | Its name, its ID (one value, or a compound ID such as `program+member`), and its states. |
-| The commands | Each change that a user or a system asks for. For each: direct (`201`) or async (`202` and a topic), the fields, and who can send it (the policy). |
-| The rejections | Each reason that a command can fail, as a reason code, for example `insufficient_points`. |
-| The events | One event for each fact. The fields that a later reader needs, so a reader does not read another stream. |
-| Business keys | The fields that must be unique across entities, for example a purchase reference. Each is a reservation stream (idempotence check 3). |
-| Time | The rules that use the time. The handler gets the time of the command. The entity does not read the clock. |
-| Views | The tables that pages read. For each: inline (in the transaction of the events) or async (in the host). |
-| Processes | The work across two entities, for example a transfer. The events that start it, the commands that it sends, and what it does when a command is rejected. |
-| Clocks | The work at an interval, for example expiry. The interval, and the view that the clock reads. |
-| Presenters | The fields of the entity that the Ember app shows, and the policy. |
-| Snapshots | The interval. 100 events is the default. |
+| Subject        | What to find out                                                                                                                                         |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The entity     | Its name, its ID (one value, or a compound ID such as `program+member`), and its states.                                                                 |
+| The commands   | Each change that a user or a system asks for. For each: direct (`201`) or async (`202` and a topic), the fields, and who can send it (the policy).       |
+| The rejections | Each reason that a command can fail, as a reason code, for example `insufficient_points`.                                                                |
+| The events     | One event for each fact. The fields that a later reader needs, so a reader does not read another stream.                                                 |
+| Business keys  | The fields that must be unique across entities, for example a purchase reference. Each is a reservation stream (idempotence check 3).                    |
+| Time           | The rules that use the time. The handler gets the time of the command. The entity does not read the clock.                                               |
+| Views          | The tables that pages read. For each: inline (in the transaction of the events) or async (in the host).                                                  |
+| Processes      | The work across two entities, for example a transfer. The events that start it, the commands that it sends, and what it does when a command is rejected. |
+| Clocks         | The work at an interval, for example expiry. The interval, and the view that the clock reads.                                                            |
+| Presenters     | The fields of the entity that the Ember app shows, and the policy.                                                                                       |
+| Snapshots      | The interval. 100 events is the default.                                                                                                                 |
 
 ## 3. Write the plan
 

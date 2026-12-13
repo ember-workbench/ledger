@@ -12,37 +12,37 @@ Rules for an agent that writes Ledger code:
 
 ## Start
 
-- [Start here](https://ember-workbench.dev/ledger/guide/index.html): the parts, the server packages, install, and the path of one command. Markdown: https://raw.githubusercontent.com/joegaudet/ledger/main/docs/guide.md
-- [The terms](https://ember-workbench.dev/ledger/guide/terms.html): the nearest terms in Eventide, Axon, Marten and DDD. Markdown: https://raw.githubusercontent.com/joegaudet/ledger/main/docs/terms.md
+- [Start here](https://ember-workbench.dev/ledger/guide/index.html): the parts, the server packages, install, and the path of one command. Markdown: https://raw.githubusercontent.com/ember-workbench/ledger/main/docs/guide.md
+- [The terms](https://ember-workbench.dev/ledger/guide/terms.html): the nearest terms in Eventide, Axon, Marten and DDD. Markdown: https://raw.githubusercontent.com/ember-workbench/ledger/main/docs/terms.md
 
 ## Servers
 
-- [Rails](https://ember-workbench.dev/ledger/guide/rails.html): ledger-rails: the Ruby core and the Rails engine. Markdown: https://raw.githubusercontent.com/joegaudet/ledger/main/ruby/ledger-rails/README.md
-- [Django](https://ember-workbench.dev/ledger/guide/django.html): ledger-django. Markdown: https://raw.githubusercontent.com/joegaudet/ledger/main/python/ledger-django/README.md
-- [FastAPI](https://ember-workbench.dev/ledger/guide/fastapi.html): ledger-fastapi. Markdown: https://raw.githubusercontent.com/joegaudet/ledger/main/python/ledger-fastapi/README.md
-- [The Python core](https://ember-workbench.dev/ledger/guide/python-core.html): ledger-core: the classes of Django and FastAPI. Markdown: https://raw.githubusercontent.com/joegaudet/ledger/main/python/ledger-core/README.md
-- [Node](https://ember-workbench.dev/ledger/guide/node.html): @ledger-ts/server. Markdown: https://raw.githubusercontent.com/joegaudet/ledger/main/packages/server/README.md
+- [Rails](https://ember-workbench.dev/ledger/guide/rails.html): ledger-rails: the Ruby core and the Rails engine. Markdown: https://raw.githubusercontent.com/ember-workbench/ledger/main/ruby/ledger-rails/README.md
+- [Django](https://ember-workbench.dev/ledger/guide/django.html): ledger-django. Markdown: https://raw.githubusercontent.com/ember-workbench/ledger/main/python/ledger-django/README.md
+- [FastAPI](https://ember-workbench.dev/ledger/guide/fastapi.html): ledger-fastapi. Markdown: https://raw.githubusercontent.com/ember-workbench/ledger/main/python/ledger-fastapi/README.md
+- [The Python core](https://ember-workbench.dev/ledger/guide/python-core.html): ledger-core: the classes of Django and FastAPI. Markdown: https://raw.githubusercontent.com/ember-workbench/ledger/main/python/ledger-core/README.md
+- [Node](https://ember-workbench.dev/ledger/guide/node.html): @ledger-ts/server. Markdown: https://raw.githubusercontent.com/ember-workbench/ledger/main/packages/server/README.md
 
 ## Client
 
-- [The Ember client](https://ember-workbench.dev/ledger/guide/ember.html): @ledger-ts/ember: run(), entity(), the inspector, FakeLedger. Markdown: https://raw.githubusercontent.com/joegaudet/ledger/main/packages/ember/README.md
+- [The Ember client](https://ember-workbench.dev/ledger/guide/ember.html): @ledger-ts/ember: run(), entity(), the inspector, FakeLedger. Markdown: https://raw.githubusercontent.com/ember-workbench/ledger/main/packages/ember/README.md
 
 ## Reference
 
-- [HTTP and topics](https://ember-workbench.dev/ledger/guide/http.html): the answers of the two modes, and the Dovetail topics. Markdown: https://raw.githubusercontent.com/joegaudet/ledger/main/docs/http.md
-- [Views, processes and clocks](https://ember-workbench.dev/ledger/guide/views-and-processes.html): the host, views, processes and clocks. Markdown: https://raw.githubusercontent.com/joegaudet/ledger/main/docs/views-and-processes.md
-- [The SQL table](https://ember-workbench.dev/ledger/guide/sql-table.html): the table ledger_messages and the category lock. Markdown: https://raw.githubusercontent.com/joegaudet/ledger/main/docs/sql-table.md
-- [Testing](https://ember-workbench.dev/ledger/guide/testing.html): the test kits. Markdown: https://raw.githubusercontent.com/joegaudet/ledger/main/docs/testing.md
-- [The command line](https://ember-workbench.dev/ledger/guide/cli.html): the commands of each package, and the inspect routes. Markdown: https://raw.githubusercontent.com/joegaudet/ledger/main/docs/cli.md
-- [The conformance suites](https://ember-workbench.dev/ledger/guide/conformance.html): the store suite and the runtime suite, and the stored form of a message. Markdown: https://raw.githubusercontent.com/joegaudet/ledger/main/conformance/README.md
-- [The Scribe changes](https://ember-workbench.dev/ledger/guide/scribe-changes.html): the changes that Ledger needs in Scribe. Markdown: https://raw.githubusercontent.com/joegaudet/ledger/main/docs/scribe-changes.md
+- [HTTP and topics](https://ember-workbench.dev/ledger/guide/http.html): the answers of the two modes, and the Dovetail topics. Markdown: https://raw.githubusercontent.com/ember-workbench/ledger/main/docs/http.md
+- [Views, processes and clocks](https://ember-workbench.dev/ledger/guide/views-and-processes.html): the host, views, processes and clocks. Markdown: https://raw.githubusercontent.com/ember-workbench/ledger/main/docs/views-and-processes.md
+- [The SQL table](https://ember-workbench.dev/ledger/guide/sql-table.html): the table ledger_messages and the category lock. Markdown: https://raw.githubusercontent.com/ember-workbench/ledger/main/docs/sql-table.md
+- [Testing](https://ember-workbench.dev/ledger/guide/testing.html): the test kits. Markdown: https://raw.githubusercontent.com/ember-workbench/ledger/main/docs/testing.md
+- [The command line](https://ember-workbench.dev/ledger/guide/cli.html): the commands of each package, and the inspect routes. Markdown: https://raw.githubusercontent.com/ember-workbench/ledger/main/docs/cli.md
+- [The conformance suites](https://ember-workbench.dev/ledger/guide/conformance.html): the store suite and the runtime suite, and the stored form of a message. Markdown: https://raw.githubusercontent.com/ember-workbench/ledger/main/conformance/README.md
+- [The Scribe changes](https://ember-workbench.dev/ledger/guide/scribe-changes.html): the changes that Ledger needs in Scribe. Markdown: https://raw.githubusercontent.com/ember-workbench/ledger/main/docs/scribe-changes.md
 
 ## Project
 
-- [The demo](https://ember-workbench.dev/ledger/guide/demo.html): the rewards points registry on Rails, Django and Node. Markdown: https://raw.githubusercontent.com/joegaudet/ledger/main/examples/rewards/README.md
-- [The plan](https://ember-workbench.dev/ledger/guide/plan.html): each decision and its reason. Markdown: https://raw.githubusercontent.com/joegaudet/ledger/main/docs/plan.md
+- [The demo](https://ember-workbench.dev/ledger/guide/demo.html): the rewards points registry on Rails, Django and Node. Markdown: https://raw.githubusercontent.com/ember-workbench/ledger/main/examples/rewards/README.md
+- [The plan](https://ember-workbench.dev/ledger/guide/plan.html): each decision and its reason. Markdown: https://raw.githubusercontent.com/ember-workbench/ledger/main/docs/plan.md
 
 ## Optional
 
 - [Live demo](https://ember-workbench.dev/ledger/demo/): the rewards demo, with the Node server in the browser.
-- [Source](https://github.com/joegaudet/ledger)
+- [Source](https://github.com/ember-workbench/ledger)
