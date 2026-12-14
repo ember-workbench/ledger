@@ -67,7 +67,7 @@ test('the built landing page has the current rack at the top of #servers', async
   const at = html.indexOf('<section class="section" id="servers"')
   assert.ok(at >= 0, 'the page has no #servers section')
   const top = html.slice(at, html.indexOf(START))
-  assert.match(top, /<p class="eyebrow">Servers<\/p>/)
+  assert.match(top, /<p class="eyebrow">Works on<\/p>/)
   assert.doesNotMatch(top, /<pre|<ul class="cards"/)
 
   // Only the landing page loads the rack.
