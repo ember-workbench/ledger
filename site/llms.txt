@@ -45,4 +45,4 @@ Rules for an agent that writes Ledger code:
 ## Optional
 
 - [Live demo](https://ember-workbench.dev/ledger/demo/): the rewards demo, with the Node server in the browser.
-- [Source](https://github.com/joegaudet/ledger)
+- [Source](https://github.com/ember-workbench/ledger)
