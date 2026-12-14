@@ -1,0 +1,58 @@
+{
+  "tool": "ledger",
+  "name": "Ledger",
+  "repo": "https://github.com/ember-workbench/ledger",
+  "branch": "main",
+  "accent": [
+    "#23704a",
+    "#8fd6a6"
+  ],
+  "shelves": [
+    {
+      "label": "Frameworks and runtimes",
+      "entries": [
+        {
+          "host": "rails",
+          "package": "ledger-rails",
+          "registry": "rubygems",
+          "version": "0.1.0",
+          "path": "ruby/ledger-rails",
+          "install": "bundle add ledger-rails",
+          "note": "The Ruby core and a Rails engine for Rails 7.2 or later: the ActiveRecord store, a migration, and rake tasks for the host and the command line.",
+          "guide": "guide/rails.html"
+        },
+        {
+          "host": "django",
+          "package": "ledger-django",
+          "registry": "pypi",
+          "version": null,
+          "path": "python/ledger-django",
+          "install": "pip install ledger-django",
+          "note": "A Django app for Django 5.2 or later: a migration for the table, the Scribe commands, inline and async views, and management commands.",
+          "guide": "guide/django.html"
+        },
+        {
+          "host": "fastapi",
+          "package": "ledger-fastapi",
+          "registry": "pypi",
+          "version": null,
+          "path": "python/ledger-fastapi",
+          "install": "pip install ledger-fastapi",
+          "note": "The SQLAlchemy store, an async router, the Scribe commands and the ledger-fastapi command.",
+          "guide": "guide/fastapi.html"
+        },
+        {
+          "host": "node",
+          "package": "@ledger-ts/server",
+          "registry": "npm",
+          "version": "0.1.0",
+          "path": "packages/server",
+          "install": "pnpm add @ledger-ts/server",
+          "note": "The Kysely store, and ledgerFetch for Hono, Next.js route handlers or another server with fetch. The ledger-ts command.",
+          "guide": "guide/node.html"
+        }
+      ]
+    }
+  ],
+  "targets": []
+}

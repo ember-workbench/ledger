@@ -4,6 +4,11 @@ site/index.html
 site/guide/
 site/demo/
 site/workbench-footer.css
+# The Workbench "Works on" kit: a copy, and its settings, which --registries writes.
+scripts/workbench-works-on/
+workbench-works-on.json
+site/workbench-works-on.css
+site/workbench-works-on.js
 pnpm-lock.yaml
 node_modules/
 dist/

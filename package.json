@@ -12,10 +12,10 @@
     "build": "pnpm -r build",
     "site": "node scripts/build-site.mjs",
     "site:check": "node scripts/build-site.mjs --check && node scripts/workbench-footer/footer.mjs --check",
-    "site:test": "node --test scripts/build-site.test.mjs",
+    "site:test": "node --test scripts/build-site.test.mjs scripts/workbench-works-on.test.mjs",
     "site:demo": "pnpm --filter rewards-demo-app build --outDir ../../../site/demo --emptyOutDir",
     "site:card": "node scripts/render-social-card.mjs",
-    "format:site": "prettier --check site/_src site/site.css site/site.js scripts/build-site.mjs scripts/build-site.test.mjs scripts/render-social-card.mjs docs/social-card.html",
+    "format:site": "prettier --check site/_src site/site.css site/site.js scripts/build-site.mjs scripts/build-site.test.mjs scripts/workbench-works-on.test.mjs scripts/render-social-card.mjs docs/social-card.html",
     "release": "pnpm build && node scripts/release-kit/publish.mjs"
   },
   "devDependencies": {

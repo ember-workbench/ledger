@@ -13,6 +13,7 @@ import { dirname, join, posix, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Marked } from 'marked'
 import { renderFooter } from './workbench-footer/footer.mjs'
+import { readConfig as readRackConfig, readHosts, renderRack, stampPage } from './workbench-works-on/works-on.mjs'
 
 const require = createRequire(import.meta.url)
 const Prism = require('prismjs')
@@ -243,14 +244,25 @@ function landingPage(root, config, family) {
     .replace('<!-- workbench-footer -->', footerBlock(footer))
 }
 
+// The Works on rack of Ember Workbench: a gem for each host of the server packages. The copy of
+// the kit is in scripts/workbench-works-on/ (do not edit it), and the settings are in
+// workbench-works-on.json. The settings have `"targets": []`, because this script writes the
+// rack between the two markers of the kit in site/_src/index.html. After a release, run
+// `node scripts/workbench-works-on/works-on.mjs --registries`, then `pnpm site`.
+function worksOn(root, html) {
+  return stampPage(html, renderRack(readRackConfig(root), readHosts(root)), '')
+}
+
 /** Each file of the site: a map from the path in the repo to its text. */
 export function buildSite(root) {
   const config = JSON.parse(readFileSync(join(root, 'workbench-footer.json'), 'utf8'))
   const family = JSON.parse(readFileSync(join(root, 'scripts/workbench-footer/family.json'), 'utf8'))
   const files = new Map()
-  files.set('site/index.html', landingPage(root, config, family))
+  files.set('site/index.html', worksOn(root, landingPage(root, config, family)))
   for (const entry of PAGES) files.set(`site/guide/${entry[3]}`, guidePage(root, config, family, entry))
   files.set('site/workbench-footer.css', readFileSync(join(root, 'scripts/workbench-footer/footer.css'), 'utf8'))
+  files.set('site/workbench-works-on.css', readFileSync(join(root, 'scripts/workbench-works-on/rack.css'), 'utf8'))
+  files.set('site/workbench-works-on.js', readFileSync(join(root, 'scripts/workbench-works-on/rack.js'), 'utf8'))
   return files
 }
 
