@@ -31,12 +31,12 @@ Status: 0.x, in development. The plan, with each decision and its reason, is
 
 ## Choose a server package
 
-| Server  | Package             | Page                                    |
-| ------- | ------------------- | --------------------------------------- |
-| Rails   | `ledger-rails`      | [Rails](../ruby/ledger-rails/README.md) |
-| Django  | `ledger-django`     | [Django](../python/ledger-django/README.md) |
+| Server  | Package             | Page                                          |
+| ------- | ------------------- | --------------------------------------------- |
+| Rails   | `ledger-rails`      | [Rails](../ruby/ledger-rails/README.md)       |
+| Django  | `ledger-django`     | [Django](../python/ledger-django/README.md)   |
 | FastAPI | `ledger-fastapi`    | [FastAPI](../python/ledger-fastapi/README.md) |
-| Node    | `@ledger-ts/server` | [Node](../packages/server/README.md)    |
+| Node    | `@ledger-ts/server` | [Node](../packages/server/README.md)          |
 
 Django and FastAPI use the classes of `ledger-core`: see
 [the Python core](../python/ledger-core/README.md). The Ember app uses `@ledger-ts/ember`: see

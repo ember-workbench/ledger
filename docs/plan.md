@@ -301,7 +301,7 @@ example runs on Rails, Django and Node. It is not part of the library.
 
 Deliverables:
 
-- The repo `joegaudet/ledger` (public, MIT).
+- The repo `ember-workbench/ledger` (public, MIT).
 - The `ledger-rails` gem, the `ledger-core`, `ledger-django` and `ledger-fastapi` Python
   packages, and the `@ledger-ts/server` and `@ledger-ts/ember` npm packages.
 - The store conformance suite and the runtime conformance suite.
@@ -566,27 +566,23 @@ class PointsAccountHandler(Handler):
 ```ts
 // Node. Builder functions. scribeCommands() makes the Scribe command of each Ledger command.
 export const RedeemPoints = command(
-  "points.redeem",
+  'points.redeem',
   {
     accountId: field.string({ required: true }),
     points: field.integer({ required: true }),
   },
   {
-    title: "Redeem points",
-    mode: "direct",
-    idField: "accountId",
-    entityFrom: "points_account",
+    title: 'Redeem points',
+    mode: 'direct',
+    idField: 'accountId',
+    entityFrom: 'points_account',
     allowed: canRedeem,
   },
-);
+)
 
-export const pointsAccountProjection = projection(PointsAccount).apply(
-  PointsRedeemed,
-  (account, redeemed) => {
-    for (const allocation of redeemed.data.allocations)
-      take(account, allocation.lotId, allocation.points);
-  },
-);
+export const pointsAccountProjection = projection(PointsAccount).apply(PointsRedeemed, (account, redeemed) => {
+  for (const allocation of redeemed.data.allocations) take(account, allocation.lotId, allocation.points)
+})
 ```
 
 ### The Ember app
@@ -685,10 +681,10 @@ reservation, the events, the `handled` message and an inline view commit togethe
 
 The adapters in 1.0:
 
-| Adapter   | Ruby         | Python                  | Node   | Databases               |
-| --------- | ------------ | ----------------------- | ------ | ----------------------- |
-| Memory    | yes          | yes                     | yes    |                         |
-| SQL table | ActiveRecord | Django ORM, SQLAlchemy  | Kysely | Postgres, MySQL, SQLite |
+| Adapter   | Ruby         | Python                 | Node   | Databases               |
+| --------- | ------------ | ---------------------- | ------ | ----------------------- |
+| Memory    | yes          | yes                    | yes    |                         |
+| SQL table | ActiveRecord | Django ORM, SQLAlchemy | Kysely | Postgres, MySQL, SQLite |
 
 The SQL table adapter is the reference store. It has one table:
 
@@ -844,28 +840,28 @@ These are the answers to questions 14 to 31.
 
 ### Messages
 
-| Commands                   | Mode   | Events                                                        |
-| -------------------------- | ------ | ------------------------------------------------------------- |
-| `points.open_account`      | direct | `AccountOpened`                                               |
-| `points.earn`              | async  | `PointsEarned`, `EarnRejected`                                |
-| `points.redeem`            | direct | `PointsRedeemed`, `RedemptionRejected`                        |
-| `points.reserve`           | direct | `PointsReserved`, `ReservationRejected`                       |
-| `points.capture`           | direct | `PointsRedeemed` (with the hold ID), `CaptureRejected`        |
-| `points.release`           | direct | `ReservationReleased`                                         |
-| `points.reverse_earn`      | async  | `EarnReversed`, `ReversalRejected`                            |
-| `points.refund`            | async  | `RedemptionRefunded`, `RefundRejected`                        |
-| `points.adjust`            | direct | `PointsAdjusted`, `AdjustmentRejected`                        |
-| `points.expire`            | async  | `PointsExpired` (one for each lot), `HoldEnded`               |
-| `points.extend_expiry`     | async  | `ExpiryExtended`                                              |
-| `points.suspend_account`   | direct | `AccountSuspended`                                            |
-| `points.reinstate_account` | direct | `AccountReinstated`                                           |
-| `points.close_account`     | direct | `AccountClosed`, `PointsForfeited`                            |
-| `points.transfer`          | async  | `TransferStarted`, `TransferFailed`                           |
-| `points.send_transfer`     | direct | `TransferSent`, `TransferDeclined` (sent by the process)      |
-| `points.receive_transfer`  | direct | `TransferReceived`, `TransferRefused` (sent by the process)   |
-| `points.return_transfer`   | direct | `TransferReturned`, `PointsForfeited` (sent by the process)   |
-| `points.complete_transfer` | direct | `TransferCompleted` (sent by the process)                     |
-| `points.fail_transfer`     | direct | `TransferFailed` (sent by the process)                        |
+| Commands                   | Mode   | Events                                                      |
+| -------------------------- | ------ | ----------------------------------------------------------- |
+| `points.open_account`      | direct | `AccountOpened`                                             |
+| `points.earn`              | async  | `PointsEarned`, `EarnRejected`                              |
+| `points.redeem`            | direct | `PointsRedeemed`, `RedemptionRejected`                      |
+| `points.reserve`           | direct | `PointsReserved`, `ReservationRejected`                     |
+| `points.capture`           | direct | `PointsRedeemed` (with the hold ID), `CaptureRejected`      |
+| `points.release`           | direct | `ReservationReleased`                                       |
+| `points.reverse_earn`      | async  | `EarnReversed`, `ReversalRejected`                          |
+| `points.refund`            | async  | `RedemptionRefunded`, `RefundRejected`                      |
+| `points.adjust`            | direct | `PointsAdjusted`, `AdjustmentRejected`                      |
+| `points.expire`            | async  | `PointsExpired` (one for each lot), `HoldEnded`             |
+| `points.extend_expiry`     | async  | `ExpiryExtended`                                            |
+| `points.suspend_account`   | direct | `AccountSuspended`                                          |
+| `points.reinstate_account` | direct | `AccountReinstated`                                         |
+| `points.close_account`     | direct | `AccountClosed`, `PointsForfeited`                          |
+| `points.transfer`          | async  | `TransferStarted`, `TransferFailed`                         |
+| `points.send_transfer`     | direct | `TransferSent`, `TransferDeclined` (sent by the process)    |
+| `points.receive_transfer`  | direct | `TransferReceived`, `TransferRefused` (sent by the process) |
+| `points.return_transfer`   | direct | `TransferReturned`, `PointsForfeited` (sent by the process) |
+| `points.complete_transfer` | direct | `TransferCompleted` (sent by the process)                   |
+| `points.fail_transfer`     | direct | `TransferFailed` (sent by the process)                      |
 
 The demo has both modes. A member waits for a redemption, so it is direct. A purchase earns
 points after checkout, so the earn is async, and the wallet shows the new points when the result
