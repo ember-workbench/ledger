@@ -113,10 +113,11 @@ export function ledgerRoutes(options: LedgerHttpOptions) {
 
 async function answer(options: LedgerHttpOptions, user: unknown, parts: string[], query: URLSearchParams): Promise<Response | null> {
   const [route, first = '', second = ''] = parts
-  if (parts.length === 2) return route === 'commands' && first ? commandRoute(options, user, first) : null
+  if (parts.length === 2 && first) return route === 'commands' ? commandRoute(options, user, first) : null
   if (parts.length !== 3 || !second) return null
-  if (route === 'presenters') return first ? presenterRoute(options, user, first, second) : null
-  return route === 'inspect' ? inspectRoute(options, user, [first, second], query) : null
+  if (route === 'inspect') return inspectRoute(options, user, [first, second], query)
+  if (route !== 'presenters' || !first) return null
+  return presenterRoute(options, user, first, second)
 }
 
 async function commandRoute(options: LedgerHttpOptions, user: unknown, id: string): Promise<Response> {
