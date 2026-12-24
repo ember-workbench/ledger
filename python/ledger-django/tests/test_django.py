@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import json
+import os
 import re
+import signal
 import uuid
 from datetime import UTC, datetime
 from pathlib import Path
@@ -17,12 +19,25 @@ from django.core.management.base import CommandError
 from django.db import transaction
 from django.test import Client, override_settings
 from ledger_django_testapp.models import PointsBalance
-from ledger_django_testapp.support import PUBLISHER
+from ledger_django_testapp.support import PUBLISHER, inspect_allowed
 from scribe_django.models import CommandChange, CommandLog, CommandRun
 
 import ledger_django
-from ledger_core import DovetailPublisher, Host
-from ledger_core.conformance import root
+from ledger_core import (
+    Clock,
+    Consumer,
+    DovetailPublisher,
+    DuplicateMessageIdError,
+    ExpectedVersionError,
+    Host,
+    MemoryStore,
+    MessageData,
+    NullPublisher,
+    Process,
+)
+from ledger_core import stream_name as streams
+from ledger_core.conformance import points, root
+from ledger_django.conf import default_current_user, default_user_id, ledger_settings
 from ledger_django.store import DjangoStore
 
 
@@ -363,6 +378,100 @@ def test_the_inspect_routes_are_for_the_allowed_users(client: Client) -> None:
 def test_the_host_has_the_command_consumers() -> None:
     host = Host(ledger_django.runtime())
     assert [consumer.category for consumer, _handle in host.consumers] == ["points:command"]
+
+
+def test_the_rewind_command_moves_the_consumers_with_the_name() -> None:
+    store = ledger_django.runtime().message_store
+    Consumer(store, "points:command", name="host").seek(7)
+    out = _Output()
+    call_command("ledger_rewind", "host", stdout=out)
+    assert Consumer(store, "points:command", name="host").position() == 1
+    assert "the consumers named host start again" in out.text
+
+
+def test_the_consume_command_runs_until_sigterm(monkeypatch: pytest.MonkeyPatch) -> None:
+    runs: list[float] = []
+
+    def run(host: Host, interval: float) -> None:
+        runs.append(interval)
+        os.kill(os.getpid(), signal.SIGTERM)
+        assert host._stopped.wait(5)
+
+    monkeypatch.setattr(Host, "run", run)
+    handlers = {number: signal.getsignal(number) for number in (signal.SIGINT, signal.SIGTERM)}
+    try:
+        with override_settings(LEDGER={**settings.LEDGER, "POLL_INTERVAL": "0.5"}):
+            call_command("ledger_consume", stdout=_Output())
+    finally:
+        for number, handler in handlers.items():
+            signal.signal(number, handler)
+    assert runs == [0.5]
+
+
+def test_the_settings_have_defaults() -> None:
+    with override_settings(LEDGER={}):
+        options = ledger_settings()
+        store = options.store()
+    assert isinstance(store, DjangoStore)
+    assert store.using == options.database == "default"
+    assert options.handlers == options.presenters == options.views == options.processes == options.clocks == []
+    assert isinstance(options.publisher, NullPublisher)
+    assert (options.current_user, options.user_id) == (default_current_user, default_user_id)
+    assert (options.max_attempts, options.poll_interval, options.clock) == (3, 0.1, None)
+    assert options.inspect_allowed("admin") is False
+
+
+def test_the_settings_take_objects_and_paths() -> None:
+    made = MemoryStore()
+    given = {
+        "HANDLERS": [points.PointsHandler],
+        "PROCESSES": ["ledger_core.Process"],
+        "CLOCKS": ["ledger_core.Clock"],
+        "DATABASE": "other",
+        "STORE": made,
+        "CURRENT_USER": "ledger_django_testapp.support.inspect_allowed",
+        "USER_ID": str,
+        "MAX_ATTEMPTS": "5",
+    }
+    with override_settings(LEDGER=given):
+        options = ledger_settings()
+    assert options.store() is options.store() is made
+    assert (options.handlers, options.processes, options.clocks) == ([points.PointsHandler], [Process], [Clock])
+    assert (options.current_user, options.user_id, options.max_attempts) == (inspect_allowed, str, 5)
+    with override_settings(LEDGER={"STORE": "ledger_core.MemoryStore", "DATABASE": "other"}):
+        assert isinstance(ledger_settings().store(), MemoryStore)
+    with override_settings(LEDGER={"DATABASE": "other"}):
+        store = ledger_settings().store()
+        assert isinstance(store, DjangoStore) and store.using == "other"
+
+
+def test_a_write_that_breaks_a_unique_index_gives_a_ledger_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    store = DjangoStore()
+    real_hash = streams.group_hash
+    first = MessageData(type="First")
+
+    def race(stream: str, message: MessageData) -> None:
+        """Writes `first` after the checks of the write of `message`, before its insert."""
+
+        def group_hash(value: str | None) -> int:
+            monkeypatch.setattr(streams, "group_hash", real_hash)
+            store.write([first], "race-1")
+            return real_hash(value)
+
+        monkeypatch.setattr(streams, "group_hash", group_hash)
+        store.write([message], stream)
+
+    with pytest.raises(ExpectedVersionError, match="A write to race-1 had a version conflict"):
+        race("race-1", MessageData(type="Second"))
+    with pytest.raises(DuplicateMessageIdError, match="UNIQUE constraint failed: ledger_messages.message_id"):
+        race("other-1", MessageData(type="Second", id=first.id))
+
+
+def test_a_write_of_no_messages_gives_the_version() -> None:
+    store = DjangoStore()
+    assert store.write([], "empty-1") == -1
+    assert store.write([MessageData(type="One"), MessageData(type="Two")], "empty-1") == 1
+    assert store.write([], "empty-1", expected_version=1) == 1
 
 
 class _Output:
