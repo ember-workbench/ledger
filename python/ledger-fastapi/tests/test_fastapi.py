@@ -19,12 +19,13 @@ from ledger_fastapi_testsupport import engine_for
 from scribe_fastapi import Registry, Scribe
 from scribe_fastapi.models import Base as ScribeBase
 from scribe_fastapi.models import CommandRun
-from sqlalchemy import BigInteger, Integer, String, delete, select, update
+from sqlalchemy import BigInteger, Integer, String, create_engine, delete, select, update
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
+from sqlalchemy.schema import CreateTable
 
 from ledger_core import ConfigurationError, MemoryPublisher, View, apply
 from ledger_core.conformance import points, root
-from ledger_fastapi import Ledger, SqlAlchemyStore
+from ledger_fastapi import Ledger, SqlAlchemyStore, ledger_tables
 from ledger_fastapi.cli import main
 
 ENGINE = engine_for("sqlite")
@@ -272,6 +273,12 @@ def test_a_presenter_has_a_policy(client: TestClient) -> None:
 
     assert get(client, "/ledger/presenters/points_account/a1", "bob")[0] == 403
     assert get(client, "/ledger/presenters/nothing/a1", "alice")[0] == 404
+
+
+def test_the_time_column_has_microseconds_on_mysql_and_mariadb() -> None:
+    for url in ("mysql+mysqldb://host/name", "mariadb+mysqldb://host/name"):
+        ddl = str(CreateTable(ledger_tables().messages).compile(create_engine(url)))
+        assert "time DATETIME(6) NOT NULL" in ddl, url
 
 
 def test_the_topic_policy_for_dovetail(client: TestClient) -> None:
