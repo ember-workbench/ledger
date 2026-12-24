@@ -76,7 +76,8 @@ describe('a time with no offset', () => {
 describe('an integer field', () => {
   it('refuses text with no number', () => {
     const Count = event('test.count', { count: field.integer() })
-    for (const count of ['', '  ', 'x', '1.5']) expect(() => Count.shape.load({ count }), JSON.stringify(count)).toThrow('is not an integer')
+    for (const count of ['', '  ', 'x', '1.5'])
+      expect(() => Count.shape.load({ count }), JSON.stringify(count)).toThrow('is not an integer')
     expect(Count.shape.load({ count: '12' }).count).toBe(12)
     expect(Count.shape.load({ count: null }).count).toBeNull()
   })
@@ -110,7 +111,7 @@ describe('Host.run', () => {
     await stopped.run(60_000)
     const running = host()
     let runs = 0
-    running.runOnce = async () => {
+    running.runOnce = async (): Promise<Record<string, number>> => {
       runs += 1
       if (runs === 3) running.stop()
       return runs === 1 ? { handled: 1 } : {}
