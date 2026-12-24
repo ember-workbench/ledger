@@ -38,14 +38,7 @@ module Ledger
 
       # Builds a message from its stored form, with the upcasters of the older schema versions.
       def build(message_data)
-        data = (message_data.data || {}).dup
-        version = message_data.schema_version
-        while version < schema_version
-          upcaster = upcasters[version]
-          data = upcaster.call(data.dup) if upcaster
-          version += 1
-        end
-        message = from_data(data)
+        message = from_data(upcast_data(message_data))
         message.id = message_data.id
         message.stream_name = message_data.stream_name
         message.position = message_data.position
@@ -67,6 +60,20 @@ module Ledger
         values.each { |name, value| message.public_send("#{name}=", value) }
         message.metadata = Message.follow_metadata(preceding)
         message
+      end
+
+      private
+
+      # A copy of the data, in the schema version of this class.
+      def upcast_data(message_data)
+        data = (message_data.data || {}).dup
+        version = message_data.schema_version
+        while version < schema_version
+          upcaster = upcasters[version]
+          data = upcaster.call(data.dup) if upcaster
+          version += 1
+        end
+        data
       end
     end
 

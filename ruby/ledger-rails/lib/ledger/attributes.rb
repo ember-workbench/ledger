@@ -16,6 +16,17 @@ module Ledger
   module Attributes
     TYPES = %i[string integer number boolean time date json].freeze
 
+    # The JSON Schema of each type. The type :json has no schema.
+    SCHEMAS = {
+      string: { "type" => "string" },
+      integer: { "type" => "integer" },
+      number: { "type" => "number" },
+      boolean: { "type" => "boolean" },
+      time: { "type" => "string", "format" => "date-time" },
+      date: { "type" => "string", "format" => "date" }
+    }.freeze
+    private_constant :SCHEMAS
+
     Attribute = Struct.new(:name, :key, :type, :array, :default, :required, :enum, keyword_init: true) do
       def default_value
         Attributes.deep_copy(default.respond_to?(:call) ? default.call : default)
@@ -47,21 +58,27 @@ module Ledger
 
       def dump_one(value)
         case type
-        when :time then value.is_a?(String) ? value : Utc.from(value).iso8601(6)
-        when :date then value.is_a?(String) ? value : value.iso8601
+        when :time, :date then value.is_a?(String) ? value : dump_time(value)
         when :integer then Integer(value)
         when Class then value.respond_to?(:to_data) ? value.to_data : value
         else value
         end
       end
 
+      def dump_time(value) = type == :time ? Utc.from(value).iso8601(6) : value.iso8601
+
       def load_one(value)
+        return load_text(value) if value.is_a?(String)
+
+        type.is_a?(Class) && value.is_a?(Hash) ? type.from_data(value) : value
+      end
+
+      def load_text(text)
         case type
-        when :time then value.is_a?(String) ? Utc.from(value) : value
-        when :date then value.is_a?(String) ? Date.iso8601(value) : value
-        when :integer then value.is_a?(String) ? Integer(value) : value
-        when Class then value.is_a?(Hash) ? type.from_data(value) : value
-        else value
+        when :time then Utc.from(text)
+        when :date then Date.iso8601(text)
+        when :integer then Integer(text)
+        else text
         end
       end
     end
@@ -86,6 +103,7 @@ module Ledger
         @attributes ||= superclass.respond_to?(:attributes) ? superclass.attributes.dup : {}
       end
 
+      # skillsaw-exempt CQ-PARAM: each keyword is one property of the attribute.
       def attribute(name, type = :json, array: false, default: nil, required: false, enum: nil)
         unless TYPES.include?(type) || type.is_a?(Class)
           raise ConfigurationError, "#{self.name}: the type of #{name} is not known: #{type.inspect}"
@@ -131,19 +149,13 @@ module Ledger
     end
 
     def self.schema_for(attribute)
-      one = case attribute.type
-            when :string then { "type" => "string" }
-            when :integer then { "type" => "integer" }
-            when :number then { "type" => "number" }
-            when :boolean then { "type" => "boolean" }
-            when :time then { "type" => "string", "format" => "date-time" }
-            when :date then { "type" => "string", "format" => "date" }
-            when Class then attribute.type.respond_to?(:json_schema) ? attribute.type.json_schema : { "type" => "object" }
-            else {}
-            end
+      one = attribute.type.is_a?(Class) ? class_schema(attribute.type) : SCHEMAS.fetch(attribute.type, {}).dup
       one = one.merge("enum" => attribute.enum.map(&:to_s)) if attribute.enum
       attribute.array ? { "type" => "array", "items" => one } : one
     end
+
+    def self.class_schema(type) = type.respond_to?(:json_schema) ? type.json_schema : { "type" => "object" }
+    private_class_method :class_schema
 
     def initialize(**values)
       assign_defaults
