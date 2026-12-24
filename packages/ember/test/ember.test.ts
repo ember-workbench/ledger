@@ -38,6 +38,24 @@ describe('LedgerService', () => {
     await flush()
     expect(hasPendingWaiters()).toBe(false)
   })
+
+  it('sends the headers of the host with the commands and with the Ledger requests', async () => {
+    const ledger = new FakeLedger().command('points.debit', { status: 'accepted' }).presenter(Account, 'a1', { balance: 1 })
+    const seen: Array<string | null> = []
+    const service = LedgerService.create()
+    service.configure({
+      scribeUrl: '/scribe',
+      baseUrl: '/ledger',
+      fetch: (request) => {
+        seen.push(`${request.method} ${request.headers.get('authorization')}`)
+        return ledger.fetch(request)
+      },
+      headers: () => ({ authorization: 'Bearer t1' }),
+    })
+    await service.run(Debit, { debitId: 'd1', points: 3 }, { points_account: 'a1' })
+    await service.present(Account, 'a1')
+    expect(seen).toEqual(['POST Bearer t1', 'GET Bearer t1'])
+  })
 })
 
 describe('entity()', () => {
