@@ -11,7 +11,9 @@ from functools import partial
 from .consumer import Consumer
 from .errors import ConfigurationError
 from .message_data import MessageData
+from .process import Process
 from .runtime import Runtime
+from .view import View
 
 Handle = Callable[[MessageData], str]
 
@@ -50,17 +52,20 @@ class Host:
         for category in dict.fromkeys(handler.category_name() for handler in runtime.handlers):
             self._add(f"{category}:command", name, runtime.consume_command)
         for view_class in runtime.views:
-            if not view_class.is_inline():
-                for category in view_class.reads:
-                    self._add(category, view_class.name(), partial(runtime.apply_view, view_class))
+            self._add_view(view_class)
         for process_class in runtime.processes:
-            for source in process_class.reads:
-                self._add(
-                    source.category,
-                    process_class.name(),
-                    partial(runtime.run_process, process_class),
-                    correlation=source.correlation,
-                )
+            self._add_process(process_class)
+
+    def _add_view(self, view_class: type[View]) -> None:
+        if view_class.is_inline():
+            return
+        for category in view_class.reads:
+            self._add(category, view_class.name(), partial(self.runtime.apply_view, view_class))
+
+    def _add_process(self, process_class: type[Process]) -> None:
+        for source in process_class.reads:
+            handle = partial(self.runtime.run_process, process_class)
+            self._add(source.category, process_class.name(), handle, correlation=source.correlation)
 
     def _add(self, category: str, name: str, handle: Handle, correlation: str | None = None) -> None:
         member, size = self._group

@@ -16,6 +16,7 @@ from ledger_core import (
     Host,
     MemoryStore,
     MessageData,
+    Rejection,
     Runtime,
     contract,
     to_cloud_event,
@@ -94,6 +95,15 @@ def test_a_conflict_in_each_attempt_leaves_the_command_unfinished() -> None:
     assert runtime.consume_command(command) == "skipped"
 
 
+def test_a_consumed_command_does_not_handle_the_next_one() -> None:
+    runtime = account.runtime(MemoryStore())
+    runtime.send_command("account.open", data={"accountId": "a1", "customerId": "c"}, id="c1", mode="async")
+    runtime.send_command("account.open", data={"accountId": "a1", "customerId": "c"}, id="c2", mode="async")
+    [first, _second] = runtime.message_store.read_stream("account:command-a1")
+    assert runtime.consume_command(first) == "handled"
+    assert (runtime.result("c1").status, runtime.result("c2").status) == ("accepted", "pending")
+
+
 def test_send_command_takes_the_id_the_mode_and_the_metadata() -> None:
     runtime = account.runtime(MemoryStore())
     command = account.Open(account_id="a1", customer_id="c")
@@ -167,6 +177,7 @@ def test_the_entity_store_reads_from_its_cache_then_from_a_snapshot() -> None:
     assert (entity.balance, version, info.snapshot_used, info.snapshot_version) == (17, 16, True, 11)
     assert entities.fetch("a1", use_cache=False, snapshots=False)[2].snapshot_used is False
     assert entities.fetch("a1", use_cache=False, schema_version=2)[2].snapshot_used is False
+    assert len(store.read_stream("account:snapshot-a1")) == 1
 
 
 def test_a_snapshot_with_no_newer_event_goes_into_the_cache() -> None:
@@ -191,6 +202,9 @@ def test_a_stale_entry_of_the_cache_is_read_again() -> None:
     assert entities.cache.get("account-a1") is None
     store.write(deposits(3, amount=2), "account-a1")
     assert entities.fetch("a1")[0].balance == 6
+    store.clear()
+    store.write(deposits(3, amount=5), "account-a1")
+    assert entities.fetch("a1")[0].balance == 15
 
 
 def test_a_snapshot_that_is_not_written_does_not_fail_the_read(caplog: pytest.LogCaptureFixture) -> None:
@@ -247,6 +261,20 @@ def test_the_contract_of_the_points_domain() -> None:
     assert built["presenters"] == [{"name": "points_account", "category": "points", "fields": fields}]
     assert "title" not in contract(account.runtime(MemoryStore()))["commands"][0]
     assert contract(runtime)["server"].startswith("ledger-core ")
+
+
+def test_the_contract_has_an_event_of_two_commands_one_time(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(points.Open, "rejects", [Rejection(points.DebitRejected, ["closed"])])
+    built = contract(Runtime(MemoryStore(), handlers=[points.PointsHandler]))
+    assert [event["type"] for event in built["events"]].count("points.debit_rejected") == 1
+
+
+def test_the_result_of_a_command_has_only_the_events_of_its_entity() -> None:
+    store = MemoryStore()
+    runtime = account.runtime(store)
+    runtime.send_command("account.open", data={"accountId": "a1", "customerId": "c"}, id="c1")
+    store.write([MessageData(type="Copy", metadata={"causationMessageId": "c1"})], "copies-1")
+    assert [event.type for event in runtime.result("c1").events] == ["AccountOpened"]
 
 
 def test_a_cloud_event_has_no_empty_attribute() -> None:
