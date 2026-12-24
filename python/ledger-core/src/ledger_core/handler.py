@@ -88,7 +88,7 @@ class Handler:
         """Runs the method of the command. Gives the events, the status and the reason."""
         _command_class, name = self.handlers[self.command.message_type()]
         getattr(self, name)(self.command, self.entity)
-        return self.events, ("rejected" if self.rejection else "accepted"), self.rejection
+        return self.events, ("accepted" if self.rejection is None else "rejected"), self.rejection
 
     def write(self, event: Event) -> Event:
         """Adds an event to the result."""

@@ -18,6 +18,7 @@ from ledger_core import (
     Entity,
     EntityStore,
     Event,
+    Handler,
     MemoryPublisher,
     MemoryStore,
     MessageData,
@@ -26,11 +27,13 @@ from ledger_core import (
     apply,
     contract,
     field,
+    handle,
     stream_name,
 )
 from ledger_core.conformance import account, root
 from ledger_core.message import parse_time
 from ledger_core.testing import FixedClock
+from ledger_core.testing import handle as run_handler
 
 CONTRACT_SCHEMA = json.loads((root() / "contract.schema.json").read_text("utf-8"))
 
@@ -231,3 +234,25 @@ def test_a_model_as_a_default_is_a_copy() -> None:
     first, second = Parcel(), Parcel()
     first.line.quantity = 9
     assert second.line.quantity == 1
+
+
+def test_a_rejection_with_an_empty_reason_is_a_rejection() -> None:
+    class Refused(Event):
+        type = "test.refused"
+        reason = field.string()
+
+    class Ask(Command):
+        type = "test.ask"
+        id_field = "board_id"
+        board_id = field.string()
+
+    class BoardHandler(Handler):
+        category = "board"
+        projection = BoardProjection
+
+        @handle(Ask)
+        def ask(self, command: Ask, _board: Board) -> None:
+            self.reject(Refused, command, reason="")
+
+    result = run_handler(BoardHandler, Ask(board_id="1"))
+    assert (result.status, result.reason, result.types) == ("rejected", "", ["test.refused"])
