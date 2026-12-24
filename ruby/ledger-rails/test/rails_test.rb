@@ -185,6 +185,22 @@ class RailsTest < ActionDispatch::IntegrationTest
     assert_equal 404, response.status
   end
 
+  # A process and a clock send commands with no user. A user with no ID did not send them.
+  def test_a_user_with_no_id_does_not_get_the_result_of_a_command_with_no_user
+    user_id = Ledger::Rails.config.user_id
+    result = Ledger::Rails.runtime.send_command("points.open", data: { "accountId" => "a1", "owner" => "alice" })
+    [nil, ""].each do |id|
+      Ledger::Rails.configure { |config| config.user_id = ->(_user) { id } }
+      refute Ledger::Rails.command_allowed?("guest", result.command_id)
+      refute Ledger::Rails.authorize_topic("guest", "ledger.command.#{result.command_id}")
+    end
+    Ledger::Rails.configure { |config| config.user_id = ->(user) { user.size } }
+    mine = Ledger::Rails.runtime.send_command("points.open", data: { "accountId" => "a2", "owner" => "x" }, metadata: { "userId" => 5 })
+    assert Ledger::Rails.command_allowed?("alice", mine.command_id)
+  ensure
+    Ledger::Rails.configure { |config| config.user_id = user_id }
+  end
+
   def test_a_presenter_has_a_policy
     open_account
     get "/ledger/presenters/points_account/a1", headers: { "X-User" => "alice" }
