@@ -18,9 +18,7 @@ module Ledger
 
     Attribute = Struct.new(:name, :key, :type, :array, :default, :required, :enum, keyword_init: true) do
       def default_value
-        value = default.respond_to?(:call) ? default.call : default
-        value = value.dup if value.is_a?(Array) || value.is_a?(Hash)
-        value
+        Attributes.deep_copy(default.respond_to?(:call) ? default.call : default)
       end
 
       def dump(value)
@@ -74,6 +72,7 @@ module Ledger
       when Hash then value.to_h { |key, item| [key, deep_copy(item)] }
       when Array then value.map { |item| deep_copy(item) }
       when String then value.dup
+      when Attributes then value.class.from_data(deep_copy(value.to_data))
       else value
       end
     end

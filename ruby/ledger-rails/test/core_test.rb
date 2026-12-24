@@ -44,4 +44,19 @@ class CoreTest < Minitest::Test
     board.copy.title << " two"
     assert_equal "one", board.title
   end
+
+  class Parcel
+    include Ledger::Attributes
+    attribute :label, Label, default: Label.new(text: "a")
+    attribute :tags, :json, default: { "list" => [] }
+    attribute :note, :string, default: +""
+  end
+
+  def test_each_instance_has_its_own_copy_of_a_default
+    first = Parcel.new
+    first.label.text = "b"
+    first.tags["list"] << "x"
+    first.note << "y"
+    assert_equal ["a", { "list" => [] }, ""], Parcel.new.then { |parcel| [parcel.label.text, parcel.tags, parcel.note] }
+  end
 end
