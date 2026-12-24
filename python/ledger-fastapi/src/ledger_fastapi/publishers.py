@@ -50,8 +50,8 @@ class AfterCommitPublisher:
         for _savepoint, topic, payload in pending:
             try:
                 self.publisher.publish(topic, payload)
-            except Exception as error:  # noqa: BLE001 - the transaction has committed
-                log.warning("[ledger] publish failed: %s", error)
+            except Exception as error:
+                log.warning("[ledger] publish failed: %s", error, exc_info=True)
 
     @staticmethod
     def _after_soft_rollback(session: Session, rolled_back: SessionTransaction) -> None:
