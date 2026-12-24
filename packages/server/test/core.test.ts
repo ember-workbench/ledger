@@ -105,6 +105,15 @@ describe('Host.run', () => {
     await done
   }, 2_000)
 
+  it('does not wait after a stop during a read', async () => {
+    const running = host()
+    running.runOnce = async () => {
+      running.stop()
+      return {}
+    }
+    await running.run(60_000)
+  }, 2_000)
+
   it('does not run after a stop, and waits the interval between two empty runs', async () => {
     const stopped = host()
     stopped.stop()

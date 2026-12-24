@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { main } from '../src/cli.js'
-import { ConfigurationError, MemoryStore, type Runtime } from '../src/index.js'
+import { ConfigurationError, groupMember, MemoryStore, type Runtime } from '../src/index.js'
 import { Tools } from '../src/tools.js'
 import { accountRuntime } from './support/account.js'
 import { runtime as cliRuntime } from './support/cli-runtime.js'
@@ -113,6 +113,24 @@ describe('ledger-ts', () => {
     const member = await cli('host', module, '--once', '--name', 'group', '--group-member', '0', '--group-size', '1')
     expect(member.lines).toEqual([expect.stringMatching(/(^|, )skipped: \d+$/)])
     expect(await cliRuntime.messageStore.lastMessage('account:command+position-group')).not.toBeNull()
+  })
+
+  it('gives the options of a command to the tools', async () => {
+    const contract = vi.spyOn(Tools.prototype, 'contract').mockResolvedValue(0)
+    const drop = vi.spyOn(Tools.prototype, 'dropSnapshots').mockResolvedValue(0)
+    await cli('contract', module)
+    await cli('snapshots-drop', module, 'account', 'a1')
+    await cli('snapshots-drop', module, 'account')
+    expect(contract).toHaveBeenCalledWith('ledger-contract.json')
+    expect(drop.mock.calls).toEqual([
+      ['account', 'a1'],
+      ['account', null],
+    ])
+    vi.restoreAllMocks()
+    const member = groupMember('account:command-a1', 2)
+    const lines = async (of: number) => (await cli('host', module, '--once', '--name', `two-${of}`, '--group-member', String(of), '--group-size', '2')).lines[0]
+    expect(await lines(member)).toMatch(/skipped: \d+$/)
+    expect(await lines(1 - member)).not.toContain('skipped')
   })
 
   it('stops the host on a signal', async () => {

@@ -187,6 +187,10 @@ function schemaWithout(schema: JsonSchema, omitted: string): JsonSchema {
   return { ...schema, properties: others, required: required.filter((name) => name !== omitted) }
 }
 
+const allNeeds = (needs: string[], entityFrom: string | undefined): string[] => [
+  ...new Set([...needs, ...(entityFrom ? [entityFrom] : [])]),
+]
+
 const reservationOf = <D>({ category, field, rejection, reason }: NonNullable<CommandOptions<D>['reserve']>): Reservation => ({
   category,
   field,
@@ -215,7 +219,6 @@ export function command<F extends Fields>(
   const base = messageType('command', type, fields, options)
   if (!(options.idField in fields)) throw new ConfigurationError(`${type}: the ID field ${options.idField} is not a field`)
   const reservation = options.reserve ? reservationOf(options.reserve) : null
-  const needs = [...new Set([...(options.needs ?? []), ...(options.entityFrom ? [options.entityFrom] : [])])]
 
   return Object.assign(base, {
     kind: 'command' as const,
@@ -225,7 +228,7 @@ export function command<F extends Fields>(
     reservation,
     rejections: rejectionsOf(reservation, options.rejects ?? []),
     title: options.title ?? null,
-    needs,
+    needs: allNeeds(options.needs ?? [], options.entityFrom),
     entityFrom: options.entityFrom ?? null,
     allowed: options.allowed ?? null,
     entityId(message: Message<DataOf<F>>) {

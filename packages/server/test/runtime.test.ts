@@ -248,7 +248,9 @@ describe('EntityStore', () => {
       ['account-a1', 15],
     ])
     expect(short(await accounts.fetch('a1', { useCache: false }))).toEqual([17, 16, true, 11])
+    accounts.cache.clear()
     expect((await accounts.fetch('a1', { useCache: false, snapshots: false })).snapshotUsed).toBe(false)
+    expect(accounts.cache.get('account-a1')).toBeNull()
     expect((await accounts.fetch('a1', { useCache: false, schemaVersion: 2 })).snapshotUsed).toBe(false)
     expect(await store.readStream('account:snapshot-a1')).toHaveLength(1)
   })
@@ -316,6 +318,19 @@ describe('command()', () => {
     })
     expect(Plain.argumentsSchema()).toEqual(Plain.jsonSchema())
     expect(() => command('test.bad', fields, { idField: 'other' as never })).toThrow('test.bad: the ID field other is not a field')
+  })
+
+  it('does not change the reasons that the app gives', () => {
+    const rejects = [
+      { event: Refused, reasons: ['a'] },
+      { event: Refused, reasons: ['b'] },
+    ]
+    const Twice = command('test.twice', fields, { idField: 'boardId', rejects })
+    Twice.rejections[0]!.reasons.push('c')
+    expect(Twice.rejections).toEqual([{ event: Refused, reasons: ['a', 'b', 'c'] }])
+    expect(rejects.map((item) => item.reasons)).toEqual([['a'], ['b']])
+    const Once = command('test.once', fields, { idField: 'boardId', rejects: [rejects[0]!] })
+    expect(Once.rejections[0]!.reasons).not.toBe(rejects[0]!.reasons)
   })
 
   it('merges the reasons of the reservation and of the rejections, and the needs', () => {
