@@ -112,12 +112,23 @@ export function ledgerRoutes(options: LedgerHttpOptions) {
 }
 
 async function answer(options: LedgerHttpOptions, user: unknown, parts: string[], query: URLSearchParams): Promise<Response | null> {
-  const [route, first = '', second = ''] = parts
-  if (parts.length === 2 && first) return route === 'commands' ? commandRoute(options, user, first) : null
-  if (parts.length !== 3 || !second) return null
+  const [route = '', ...names] = parts
+  if (route === 'commands') return names.length === 1 && names[0] ? commandRoute(options, user, names[0]) : null
+  const [first = '', second = ''] = names
+  if (names.length !== 2 || !second) return null
+  return nestedRoute(options, user, [route, first, second], query)
+}
+
+/** The routes with two names after the route: a presenter and an ID, or the kind and the name of an inspection. */
+async function nestedRoute(
+  options: LedgerHttpOptions,
+  user: unknown,
+  [route, first, second]: [string, string, string],
+  query: URLSearchParams,
+): Promise<Response | null> {
   if (route === 'inspect') return inspectRoute(options, user, [first, second], query)
-  if (route !== 'presenters' || !first) return null
-  return presenterRoute(options, user, first, second)
+  if (route === 'presenters' && first) return presenterRoute(options, user, first, second)
+  return null
 }
 
 async function commandRoute(options: LedgerHttpOptions, user: unknown, id: string): Promise<Response> {
