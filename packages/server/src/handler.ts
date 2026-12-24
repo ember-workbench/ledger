@@ -81,7 +81,7 @@ export class Handler<D> {
     if (!entry) throw new ConfigurationError(`No function handles ${command.type}`)
     const context = new HandlerContext(command)
     await entry[1](command, entity, context)
-    return { events: context.events, status: context.rejection ? 'rejected' : 'accepted', reason: context.rejection }
+    return { events: context.events, status: context.rejection === null ? 'accepted' : 'rejected', reason: context.rejection }
   }
 }
 

@@ -78,3 +78,14 @@ describe('an integer field', () => {
     expect(Count.shape.load({ count: null }).count).toBeNull()
   })
 })
+
+describe('a rejection', () => {
+  it('with an empty reason is a rejection', async () => {
+    const Refused = event('test.refused', { reason: field.string({ required: true }) })
+    const Ask = command('test.ask', { boardId: field.string({ required: true }) }, { idField: 'boardId' })
+    const boards = handler({ category: 'board', projection: boardProjection }).handle(Ask, (asked, _board, h) => {
+      h.reject(Refused, asked, { reason: '' })
+    })
+    expect(await handle(boards, Ask.create({ boardId: '1' }))).toMatchObject({ status: 'rejected', reason: '', types: ['test.refused'] })
+  })
+})
