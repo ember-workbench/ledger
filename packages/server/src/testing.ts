@@ -55,7 +55,7 @@ export async function handle<D>(
   if (options.time !== undefined) command.metadata['commandTime'] = formatTime(options.time)
   const shape = handler.projection.entity.shape
   const entity = project(handler.projection, options.given ?? [])
-  const copy = shape.load(shape.dump(entity))
+  const copy = shape.load(structuredClone(shape.dump(entity)))
   const outcome = await handler.call(command, copy)
   return {
     events: outcome.events,

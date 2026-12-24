@@ -107,7 +107,8 @@ export class EntityStore<D> {
       const batch = await this.messageStore.readStream(this.streamName(id), { position, batchSize: this.batchSize })
       for (const message of batch) {
         this.applyMessages(id, state, [message])
-        pairs.push([message, this.entityType.shape.dump(state.entity) as Record<string, unknown>])
+        // The stored form has the value of a json field itself: the next message can change it.
+        pairs.push([message, structuredClone(this.entityType.shape.dump(state.entity))])
       }
       if (batch.length < this.batchSize) return pairs
     }
