@@ -41,7 +41,7 @@ module Ledger
 
       def read_stream(stream_name, position: 0, batch_size: 1000)
         @monitor.synchronize do
-          @streams.fetch(stream_name, []).select { |message| message.position >= position }.first(batch_size).map(&:dup)
+          @streams.fetch(stream_name, []).select { |message| message.position >= position }.first(batch_size).map { |message| copy(message) }
         end
       end
 
@@ -54,12 +54,12 @@ module Ledger
               (consumer_group_size.nil? ||
                 StreamName.group_member(message.stream_name, consumer_group_size) == consumer_group_member)
           end
-          selected.first(batch_size).map(&:dup)
+          selected.first(batch_size).map { |message| copy(message) }
         end
       end
 
       def last_message(stream_name)
-        @monitor.synchronize { @streams.fetch(stream_name, []).last&.dup }
+        @monitor.synchronize { copy(@streams.fetch(stream_name, []).last) }
       end
 
       def stream_version(stream_name)
@@ -67,11 +67,11 @@ module Ledger
       end
 
       def message_by_id(id)
-        @monitor.synchronize { @by_id[id]&.dup }
+        @monitor.synchronize { copy(@by_id[id]) }
       end
 
       def read_by_causation(id)
-        @monitor.synchronize { @all.select { |message| message.causation_id == id }.map(&:dup) }
+        @monitor.synchronize { @all.select { |message| message.causation_id == id }.map { |message| copy(message) } }
       end
 
       # Removes each message. For tests.
@@ -137,6 +137,16 @@ module Ledger
 
         raise ExpectedVersionError,
               "The version of #{stream_name} is #{current.inspect}, not #{expected_version}"
+      end
+
+      # The reader can change the message: the stored form does not change.
+      def copy(message)
+        return nil if message.nil?
+
+        copied = message.dup
+        copied.data = json_copy(message.data)
+        copied.metadata = json_copy(message.metadata)
+        copied
       end
 
       def json_copy(value) = JSON.parse(JSON.generate(value || {}))

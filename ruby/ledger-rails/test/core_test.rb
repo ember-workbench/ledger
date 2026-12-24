@@ -59,4 +59,17 @@ class CoreTest < Minitest::Test
     first.note << "y"
     assert_equal ["a", { "list" => [] }, ""], Parcel.new.then { |parcel| [parcel.label.text, parcel.tags, parcel.note] }
   end
+
+  def test_a_message_from_the_memory_store_is_a_copy
+    store = Ledger::Stores::Memory.new
+    store.write([Ledger::MessageData.new(id: "m1", type: "A", data: { "list" => [] }, metadata: { "causationMessageId" => "c" })], "a-1")
+    reads = { read_stream: ["a-1"], read_category: ["a"], last_message: ["a-1"], message_by_id: ["m1"], read_by_causation: ["c"] }
+    reads.each do |name, arguments|
+      message = [store.public_send(name, *arguments)].flatten.first
+      message.data["list"] << name
+      message.metadata["changed"] = true
+    end
+    message = store.message_by_id("m1")
+    assert_equal [{ "list" => [] }, { "causationMessageId" => "c" }], [message.data, message.metadata]
+  end
 end
