@@ -312,6 +312,24 @@ def test_topics_are_published_after_the_commit() -> None:
     assert topics == ["ledger.command.", "ledger.entity.points-a2"]
 
 
+def test_the_rollback_of_a_savepoint_of_the_app_drops_its_topics() -> None:
+    store = ledger.store
+    assert isinstance(store, SqlAlchemyStore)
+    with SESSIONS() as session, store.bind(session):
+        ledger.runtime.send_command("points.open", data={"accountId": "b1", "owner": "alice"})
+        savepoint = session.begin_nested()
+        with session.begin_nested():
+            ledger.runtime.send_command("points.open", data={"accountId": "b2", "owner": "alice"})
+        ledger.runtime.send_command("points.open", data={"accountId": "b3", "owner": "alice"})
+        savepoint.rollback()
+        with session.begin_nested():
+            ledger.runtime.send_command("points.open", data={"accountId": "b4", "owner": "alice"})
+        session.commit()
+    entities = [topic for topic, _payload in PUBLISHER.publications if topic.startswith("ledger.entity.")]
+    assert entities == ["ledger.entity.points-b1", "ledger.entity.points-b4"]
+    assert ledger.store.read_stream("points-b2") == ledger.store.read_stream("points-b3") == []
+
+
 def test_a_publisher_that_fails_after_the_commit_does_not_fail_the_commit(caplog: pytest.LogCaptureFixture) -> None:
     published: list[str] = []
 
