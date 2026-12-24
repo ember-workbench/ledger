@@ -264,6 +264,10 @@ class Command(Message):
         }
 
     def entity_id(self) -> str:
-        if not type(self).id_field:
+        id_field = type(self).id_field
+        if not id_field:
             raise ConfigurationError(f"{type(self).__name__} has no id_field")
-        return str(getattr(self, type(self).id_field))  # type: ignore[arg-type]
+        value = getattr(self, id_field)
+        if value is None or value == "":
+            raise ConfigurationError(f"{type(self).__name__} has no {id_field}")
+        return str(value)

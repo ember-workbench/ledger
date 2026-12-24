@@ -7,9 +7,11 @@ from datetime import UTC, date, datetime, timedelta, timezone
 from pathlib import Path
 
 import jsonschema
+import pytest
 
 from ledger_core import (
     Command,
+    ConfigurationError,
     DovetailPublisher,
     Entity,
     EntityStore,
@@ -186,3 +188,12 @@ def test_a_json_field_of_a_cached_entity_does_not_change_outside_the_cache() -> 
     again, _version, _info = boards.fetch("1")
     assert again.marks == {"a": True, "b": True}
     assert [entity.marks for _message, entity in boards.replay("1")] == [{"a": True}, {"a": True, "b": True}]
+
+
+def test_a_command_with_no_entity_id_is_not_sent() -> None:
+    store = MemoryStore()
+    runtime = account.runtime(store)
+    for data in ({"customerId": "c1"}, {"accountId": "", "customerId": "c1"}):
+        with pytest.raises(ConfigurationError, match="Open has no account_id"):
+            runtime.send_command("account.open", data=data)
+    assert store.read_category("account:command") == []
