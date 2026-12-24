@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 from sqlalchemy import event
@@ -11,11 +12,16 @@ from ledger_core import Publisher
 
 PENDING = "ledger_publications"
 
+log = logging.getLogger("ledger")
+
 
 class AfterCommitPublisher:
     """Publishes after the root transaction of the session commits. A client that gets a topic
     message can then read the result. A rollback drops the messages. A savepoint does not
-    publish. With no bound session, the write has committed, and it publishes at once."""
+    publish. With no bound session, the write has committed, and it publishes at once.
+
+    The write has committed when a deferred publication runs, so a failure of the publisher must
+    not fail the commit: the publisher logs it, as the runtime does."""
 
     def __init__(self, store: Any, publisher: Publisher) -> None:
         self.store = store
@@ -40,7 +46,10 @@ class AfterCommitPublisher:
         pending = session.info.get(PENDING) or []
         session.info[PENDING] = []
         for topic, payload in pending:
-            self.publisher.publish(topic, payload)
+            try:
+                self.publisher.publish(topic, payload)
+            except Exception as error:  # noqa: BLE001 - the transaction has committed
+                log.warning("[ledger] publish failed: %s", error)
 
     @staticmethod
     def _after_transaction_end(session: Session, transaction: SessionTransaction) -> None:

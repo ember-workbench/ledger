@@ -310,6 +310,25 @@ def test_topics_are_published_after_the_commit() -> None:
     assert topics == ["ledger.command.", "ledger.entity.points-a2"]
 
 
+def test_a_publisher_that_fails_after_the_commit_does_not_fail_the_commit(caplog: pytest.LogCaptureFixture) -> None:
+    published: list[str] = []
+
+    class Failing:
+        def publish(self, topic: str, payload: dict[str, Any]) -> None:
+            published.append(topic)
+            raise RuntimeError("the publisher is down")
+
+    other = Ledger(session_factory=SESSIONS, handlers=[points.PointsHandler], get_user=current_user, publisher=Failing())
+    store = other.store
+    assert isinstance(store, SqlAlchemyStore)
+    with SESSIONS() as session, store.bind(session):
+        other.runtime.send_command("points.open", data={"accountId": "a10", "owner": "alice"})
+        session.commit()
+    assert [topic.split(".")[1] for topic in published] == ["command", "entity"]
+    assert "publish failed: the publisher is down" in caplog.text
+    assert store.stream_version("points-a10") == 1
+
+
 def test_the_scribe_catalog_has_the_ledger_commands(client: TestClient) -> None:
     status, body = get(client, "/scribe/commands", "alice")
     assert status == 200
