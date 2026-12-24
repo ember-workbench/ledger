@@ -195,12 +195,13 @@ export class LedgerClient {
     const stream = streamNameOf(presenter, id)
     this.#watched.set(stream, (this.#watched.get(stream) ?? 0) + 1)
     this.#changed()
-    return new Watch(this, presenter, id, listener, () => {
+    const onStop = () => {
       const count = (this.#watched.get(stream) ?? 1) - 1
       if (count > 0) this.#watched.set(stream, count)
       else this.#watched.delete(stream)
       this.#changed()
-    })
+    }
+    return new Watch({ client: this, presenter, id, listener, onStop })
   }
 
   /** The streams of the entities that the page watches, in the order of their first watch. */
@@ -333,6 +334,14 @@ export class LedgerClient {
   }
 }
 
+interface WatchOptions<D> {
+  client: LedgerClient
+  presenter: PresenterRef<D>
+  id: string
+  listener: (state: EntityState<D>) => void
+  onStop: () => void
+}
+
 class Watch<D> implements EntityWatch<D> {
   state: EntityState<D> = { status: 'loading', value: null, error: null }
   readonly #client: LedgerClient
@@ -346,13 +355,7 @@ class Watch<D> implements EntityWatch<D> {
 
   readonly #onStop: () => void
 
-  constructor(
-    client: LedgerClient,
-    presenter: PresenterRef<D>,
-    id: string,
-    listener: (state: EntityState<D>) => void,
-    onStop: () => void = () => undefined,
-  ) {
+  constructor({ client, presenter, id, listener, onStop }: WatchOptions<D>) {
     this.#client = client
     this.#onStop = onStop
     this.#presenter = presenter

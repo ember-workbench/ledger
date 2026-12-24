@@ -59,11 +59,12 @@ function shape(fields: ContractField[], indent = '  '): string {
   return `{\n${lines.join('\n')}\n}`
 }
 
-/** Writes TypeScript refs for the commands and presenters of a contract, and the event data types. */
-export function generateTypes(contract: LedgerContract, options: GenerateOptions = {}): string {
-  if (contract.format !== 1) throw new Error(`The contract format ${contract.format} is not supported. This generator reads format 1.`)
+/** Gives a name that the file does not have yet. `suffix` tells two equal names apart. */
+type Unique = (name: string, suffix: string) => string
+
+function uniqueNames(): Unique {
   const names = new Set<string>()
-  const unique = (name: string, suffix: string) => {
+  return (name, suffix) => {
     // An identifier does not start with a digit.
     const first = /^\d/.test(name) ? `_${name}` : name
     let chosen = first
@@ -71,13 +72,11 @@ export function generateTypes(contract: LedgerContract, options: GenerateOptions
     names.add(chosen)
     return chosen
   }
-  const out: string[] = [
-    `// Written by ledger-ember-types from ${options.source ?? 'ledger-contract.json'}. Do not edit.`,
-    `// ${contract.server ?? 'Ledger'}, contract format ${contract.format}.`,
-    `import { commandRef, presenterRef } from '${options.importFrom ?? '@ledger-ts/ember'}'`,
-    '',
-  ]
+}
 
+/** The data type of each event, and the map of them. */
+function eventLines(contract: LedgerContract, unique: Unique): string[] {
+  const out: string[] = []
   const events = [...contract.events]
     .sort((a, b) => a.type.localeCompare(b.type))
     .map((event) => ({ ...event, name: unique(`${pascalName(event.type)}Data`, 'Event') }))
@@ -89,26 +88,42 @@ export function generateTypes(contract: LedgerContract, options: GenerateOptions
   out.push('export interface LedgerEvents {')
   for (const event of events) out.push(`  ${JSON.stringify(event.type)}: ${event.name}`)
   out.push('}', '')
+  return out
+}
 
-  for (const command of contract.commands) {
-    // The entity ID of a command with entityFrom comes from the Scribe context, not the arguments.
-    const args = command.fields.filter((field) => !(command.entityFrom && field.name === command.idField))
-    const context = command.entityFrom ? `{ ${key(command.entityFrom)}: string }` : 'Record<string, string>'
-    const reasons = [...new Set(command.rejections.flatMap((rejection) => rejection.reasons))].sort()
-    const reason = reasons.length ? reasons.map((value) => JSON.stringify(value)).join(' | ') : 'never'
-    out.push(`/** ${command.title ?? command.type}. Mode: ${command.mode}. */`)
-    out.push(
-      `export const ${unique(pascalName(command.type), 'Command')} = commandRef<${shape(args)}, ${context}, ${reason}>(${JSON.stringify(command.type)})`,
-      '',
-    )
-  }
+function commandLines(command: LedgerContract['commands'][number], unique: Unique): string[] {
+  // The entity ID of a command with entityFrom comes from the Scribe context, not the arguments.
+  const args = command.fields.filter((field) => !(command.entityFrom && field.name === command.idField))
+  const context = command.entityFrom ? `{ ${key(command.entityFrom)}: string }` : 'Record<string, string>'
+  const reasons = [...new Set(command.rejections.flatMap((rejection) => rejection.reasons))].sort()
+  const reason = reasons.length ? reasons.map((value) => JSON.stringify(value)).join(' | ') : 'never'
+  return [
+    `/** ${command.title ?? command.type}. Mode: ${command.mode}. */`,
+    `export const ${unique(pascalName(command.type), 'Command')} = commandRef<${shape(args)}, ${context}, ${reason}>(${JSON.stringify(command.type)})`,
+    '',
+  ]
+}
 
-  for (const presenter of contract.presenters) {
-    out.push(`/** The presenter \`${presenter.name}\` of the category \`${presenter.category}\`. */`)
-    out.push(
-      `export const ${unique(pascalName(presenter.name), 'Presenter')} = presenterRef<${shape(presenter.fields)}>(${JSON.stringify(presenter.name)}, ${JSON.stringify(presenter.category)})`,
-      '',
-    )
-  }
+function presenterLines(presenter: LedgerContract['presenters'][number], unique: Unique): string[] {
+  return [
+    `/** The presenter \`${presenter.name}\` of the category \`${presenter.category}\`. */`,
+    `export const ${unique(pascalName(presenter.name), 'Presenter')} = presenterRef<${shape(presenter.fields)}>(${JSON.stringify(presenter.name)}, ${JSON.stringify(presenter.category)})`,
+    '',
+  ]
+}
+
+/** Writes TypeScript refs for the commands and presenters of a contract, and the event data types. */
+export function generateTypes(contract: LedgerContract, options: GenerateOptions = {}): string {
+  if (contract.format !== 1) throw new Error(`The contract format ${contract.format} is not supported. This generator reads format 1.`)
+  const unique = uniqueNames()
+  const out: string[] = [
+    `// Written by ledger-ember-types from ${options.source ?? 'ledger-contract.json'}. Do not edit.`,
+    `// ${contract.server ?? 'Ledger'}, contract format ${contract.format}.`,
+    `import { commandRef, presenterRef } from '${options.importFrom ?? '@ledger-ts/ember'}'`,
+    '',
+    ...eventLines(contract, unique),
+  ]
+  for (const command of contract.commands) out.push(...commandLines(command, unique))
+  for (const presenter of contract.presenters) out.push(...presenterLines(presenter, unique))
   return `${out.join('\n').trimEnd()}\n`
 }
