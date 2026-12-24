@@ -8,6 +8,7 @@ import subprocess
 import sys
 import uuid
 from collections.abc import Iterator
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -23,7 +24,7 @@ from sqlalchemy import BigInteger, Integer, String, create_engine, delete, selec
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
 from sqlalchemy.schema import CreateTable
 
-from ledger_core import ConfigurationError, MemoryPublisher, View, apply
+from ledger_core import ConfigurationError, MemoryPublisher, Presenter, View, apply
 from ledger_core.conformance import points, root
 from ledger_fastapi import Ledger, SqlAlchemyStore, ledger_tables
 from ledger_fastapi.cli import main
@@ -273,6 +274,20 @@ def test_a_presenter_has_a_policy(client: TestClient) -> None:
 
     assert get(client, "/ledger/presenters/points_account/a1", "bob")[0] == 403
     assert get(client, "/ledger/presenters/nothing/a1", "alice")[0] == 404
+
+
+def test_a_presenter_gives_times_and_dates_as_text() -> None:
+    def present(_account: Any, _at: datetime) -> dict[str, Any]:
+        return {"at": datetime(2026, 1, 2, 3, 4, 5, 678000, tzinfo=UTC), "day": date(2026, 1, 2), "days": [date(2026, 1, 3)]}
+
+    presenter = Presenter("times", category="points", present=present, allowed=lambda _user, _id: True)
+    other = Ledger(session_factory=SESSIONS, handlers=[points.PointsHandler], presenters=[presenter], get_user=current_user)
+    times_app = FastAPI()
+    other.mount(times_app)
+    with TestClient(times_app) as times_client:
+        status, body = get(times_client, "/ledger/presenters/times/a1", "alice")
+    assert status == 200
+    assert body["data"] == {"at": "2026-01-02T03:04:05.678Z", "day": "2026-01-02", "days": ["2026-01-03"]}
 
 
 def test_the_time_column_has_microseconds_on_mysql_and_mariadb() -> None:

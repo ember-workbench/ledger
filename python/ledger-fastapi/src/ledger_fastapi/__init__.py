@@ -19,9 +19,11 @@ The routes are async. The core is sync: the routes run it in the thread pool, as
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable, Iterable
 from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass
+from datetime import date, datetime
 from typing import Any
 
 from fastapi import APIRouter, Depends, FastAPI
@@ -51,6 +53,7 @@ from ledger_core import (
     entity_topic,
 )
 from ledger_core import stream_name as streams
+from ledger_core.message import format_time
 
 from .publishers import AfterCommitPublisher
 from .schema import LedgerTables, create_tables, drop_tables, ledger_tables
@@ -295,7 +298,7 @@ class Ledger:
         if not found.allowed(user, id):
             return _error(403, "forbidden", "Not allowed")
         entity, version, _info = self.runtime.store_for(found.category).fetch(id)
-        return JSONResponse(
+        return _PresenterResponse(
             {
                 "name": found.name,
                 "id": id,
@@ -319,6 +322,23 @@ class Ledger:
 
     def contract(self) -> dict[str, Any]:
         return contract(self.runtime, f"ledger-fastapi {__version__}")
+
+
+def _json_text(value: Any) -> str:
+    """The text of a value that JSON does not have: a time as in the metadata of a message, or a
+    date. The other server packages answer with the same text."""
+    if isinstance(value, datetime):
+        return format_time(value)
+    if isinstance(value, date):
+        return value.isoformat()
+    raise TypeError(f"Object of type {type(value).__name__} is not JSON serializable")
+
+
+class _PresenterResponse(JSONResponse):
+    """A JSON answer that can have times and dates: a presenter gives the fields of an entity."""
+
+    def render(self, content: Any) -> bytes:
+        return json.dumps(content, ensure_ascii=False, allow_nan=False, separators=(",", ":"), default=_json_text).encode("utf-8")
 
 
 def _error(status: int, code: str, title: str) -> JSONResponse:
