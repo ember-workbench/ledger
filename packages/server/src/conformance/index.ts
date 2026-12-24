@@ -242,7 +242,8 @@ export class StoreRunner {
       written()
       await commitA
     })
-    await wroteA
+    // A transaction that fails before its write gives its error here.
+    await Promise.race([wroteA, transactionA])
     const transactionB = store.write([{ type: 'Early', data: {} }], `${category}-2`)
     await new Promise((resolve) => setTimeout(resolve, 300))
 

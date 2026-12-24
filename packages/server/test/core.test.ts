@@ -15,6 +15,7 @@ import {
   Runtime,
   toNewMessage,
 } from '../src/index.js'
+import { StoreRunner } from '../src/conformance/index.js'
 import { FixedClock, handle } from '../src/testing.js'
 
 const Marked = event('test.marked', { name: field.string({ required: true }) })
@@ -118,5 +119,16 @@ describe('Host.run', () => {
     await running.run(30)
     expect(runs).toBe(3)
     expect(Date.now() - start).toBeGreaterThanOrEqual(25)
+  }, 2_000)
+})
+
+describe('the late_commit step of the store suite', () => {
+  it('fails, and does not wait, when the transaction fails before its write', async () => {
+    class Broken extends MemoryStore {
+      override async transaction<T>(): Promise<T> {
+        throw new Error('no connection')
+      }
+    }
+    await expect(new StoreRunner(new Broken()).perform('late_commit', { category: 'a' })).rejects.toThrow('no connection')
   }, 2_000)
 })
