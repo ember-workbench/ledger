@@ -218,6 +218,25 @@ def test_topics_are_published_after_the_commit() -> None:
     assert topics == ["ledger.command.", "ledger.entity.points-a2"]
 
 
+def test_a_publisher_that_fails_after_the_commit_does_not_fail_the_request(caplog: pytest.LogCaptureFixture) -> None:
+    published: list[str] = []
+
+    class Failing:
+        def publish(self, topic: str, payload: dict[str, Any]) -> None:
+            published.append(topic.split(".")[1])
+            raise RuntimeError("the publisher is down")
+
+    with override_settings(LEDGER={**settings.LEDGER, "PUBLISHER": Failing()}):
+        with transaction.atomic():
+            ledger_django.runtime().send_command("points.open", data={"accountId": "a10", "owner": "alice"})
+            assert published == []
+        assert published == ["command", "entity"]
+        ledger_django.runtime().send_command("points.open", data={"accountId": "a11", "owner": "alice"})
+        assert published == ["command", "entity"] * 2
+    assert caplog.text.count("[ledger] publish failed: the publisher is down") == 4
+    assert DjangoStore().stream_version("points-a10") == DjangoStore().stream_version("points-a11") == 1
+
+
 def test_the_dovetail_publisher_sends_json_api_documents() -> None:
     sent: list[tuple[str, dict[str, Any]]] = []
     publisher = DovetailPublisher(lambda room, document: sent.append((room, document)))
