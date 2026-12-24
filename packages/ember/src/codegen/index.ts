@@ -83,7 +83,7 @@ export function generateTypes(contract: LedgerContract, options: GenerateOptions
     .map((event) => ({ ...event, name: unique(`${pascalName(event.type)}Data`, 'Event') }))
   for (const event of events) {
     out.push(`/** The data of \`${event.type}\`, schema version ${event.schemaVersion}. */`)
-    out.push(`export interface ${event.name} ${shape(event.fields)}`, '')
+    out.push(event.fields.length ? `export interface ${event.name} ${shape(event.fields)}` : `export type ${event.name} = ${shape([])}`, '')
   }
   out.push('/** The data type of each event type. Use it with `eventData<LedgerEvents, ...>()`. */')
   out.push('export interface LedgerEvents {')

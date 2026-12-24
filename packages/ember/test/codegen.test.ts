@@ -53,7 +53,7 @@ describe('generateTypes', () => {
       events: [{ type: '2fa.enabled', schemaVersion: 1, fields: [] }],
       presenters: [],
     })
-    const names = [...source.matchAll(/^export (?:const|interface) (\S+)/gm)].map((match) => match[1])
+    const names = [...source.matchAll(/^export (?:const|interface|type) (\S+)/gm)].map((match) => match[1])
     expect(names).toEqual(['_2faEnabledData', 'LedgerEvents', 'WalletOpen', 'WalletOpenCommand', 'WalletOpenCommand2', 'WalletOpenCommand3', '_2faEnable'])
   })
 
@@ -131,6 +131,11 @@ describe('generateTypes', () => {
       }
       "
     `)
+  })
+
+  it('writes a type for an event with no fields', () => {
+    const contract = { format: 1, commands: [], events: [{ type: 'points.closed', schemaVersion: 1, fields: [] }], presenters: [] }
+    expect(generateTypes(contract)).toContain('export type PointsClosedData = Record<string, never>\n')
   })
 
   it('refuses another contract format', () => {
