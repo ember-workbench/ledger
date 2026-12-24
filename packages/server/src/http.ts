@@ -78,6 +78,15 @@ const json = (status: number, body: unknown) =>
 
 const error = (status: number, code: string, title: string) => json(status, { errors: [{ status: String(status), code, title }] })
 
+/** The parts of a path, or null when one is not valid percent-encoding. */
+function decodedParts(path: string): string[] | null {
+  try {
+    return path.split('/').map(decodeURIComponent)
+  } catch {
+    return null
+  }
+}
+
 /**
  * The Ledger routes on the Web `Request` and `Response`:
  *
@@ -94,7 +103,8 @@ export function ledgerRoutes(options: LedgerHttpOptions) {
     if (request.method !== 'GET') return null
     const path = new URL(request.url).pathname
     if (!path.startsWith(`${mount}/`)) return null
-    const parts = path.slice(mount.length + 1).split('/').map(decodeURIComponent)
+    const parts = decodedParts(path.slice(mount.length + 1))
+    if (!parts) return error(404, 'not-found', 'Not found')
     const user = await options.user(request)
 
     if (parts[0] === 'commands' && parts.length === 2 && parts[1]) {
