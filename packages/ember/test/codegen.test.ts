@@ -45,6 +45,18 @@ describe('generateTypes', () => {
     expect(source).toContain('export const WalletPresenter = presenterRef')
   })
 
+  it('writes valid names that are different', () => {
+    const command = (type: string) => ({ type, category: 'w', idField: 'id', mode: 'direct' as const, fields: [], rejections: [] })
+    const source = generateTypes({
+      format: 1,
+      commands: ['wallet.open', 'wallet_open', 'wallet-open', 'walletOpen', '2fa.enable'].map(command),
+      events: [{ type: '2fa.enabled', schemaVersion: 1, fields: [] }],
+      presenters: [],
+    })
+    const names = [...source.matchAll(/^export (?:const|interface) (\S+)/gm)].map((match) => match[1])
+    expect(names).toEqual(['_2faEnabledData', 'LedgerEvents', 'WalletOpen', 'WalletOpenCommand', 'WalletOpenCommand2', 'WalletOpenCommand3', '_2faEnable'])
+  })
+
   it('refuses another contract format', () => {
     expect(() => generateTypes({ ...pointsContract(), format: 2 })).toThrow('format 2')
   })

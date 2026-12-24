@@ -64,7 +64,10 @@ export function generateTypes(contract: LedgerContract, options: GenerateOptions
   if (contract.format !== 1) throw new Error(`The contract format ${contract.format} is not supported. This generator reads format 1.`)
   const names = new Set<string>()
   const unique = (name: string, suffix: string) => {
-    const chosen = names.has(name) ? `${name}${suffix}` : name
+    // An identifier does not start with a digit.
+    const first = /^\d/.test(name) ? `_${name}` : name
+    let chosen = first
+    for (let count = 1; names.has(chosen); count++) chosen = `${first}${suffix}${count > 1 ? count : ''}`
     names.add(chosen)
     return chosen
   }
