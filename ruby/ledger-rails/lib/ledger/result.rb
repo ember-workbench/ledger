@@ -34,7 +34,7 @@ module Ledger
           { "id" => event.id, "type" => event.type, "streamName" => event.stream_name,
             "position" => event.position.to_s, "globalPosition" => event.global_position.to_s, "data" => event.data }
         end
-      }.compact
+      }
     end
   end
 end

@@ -189,4 +189,9 @@ class CoreTest < Minitest::Test
     end
     assert_equal "no connection", error.message
   end
+
+  def test_the_json_of_a_result_has_the_reason_also_when_it_is_nil
+    json = Ledger::Result.new(command_id: "c1", status: :accepted).as_json
+    assert_equal({ "commandId" => "c1", "status" => "accepted", "reason" => nil, "replayed" => false, "events" => [] }, json)
+  end
 end
