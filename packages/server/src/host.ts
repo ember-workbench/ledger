@@ -18,6 +18,7 @@ export class Host {
   readonly consumers: [Consumer, Handle][] = []
   readonly #lastSlots = new Map<string, number>()
   #stopped = false
+  readonly #waits = new Set<() => void>()
 
   constructor(
     readonly runtime: Runtime,
@@ -75,13 +76,29 @@ export class Host {
     while (!this.#stopped) {
       const counts = await this.runOnce()
       if (Object.values(counts).reduce((sum, value) => sum + value, 0) === 0) {
-        await new Promise((resolve) => setTimeout(resolve, intervalMs))
+        await this.#wait(intervalMs)
       }
     }
   }
 
+  /** Waits, or returns at once when the host stops. */
+  #wait(ms: number): Promise<void> {
+    if (this.#stopped) return Promise.resolve()
+    return new Promise((resolve) => {
+      const end = () => {
+        clearTimeout(timer)
+        this.#waits.delete(end)
+        resolve()
+      }
+      const timer = setTimeout(end, ms)
+      this.#waits.add(end)
+    })
+  }
+
+  /** Ends `run()` after its current read. A wait ends at once. */
   stop(): void {
     this.#stopped = true
+    for (const end of this.#waits) end()
   }
 
   /** Moves each consumer with the name back to the start of its category. The next run gives it each message again. */

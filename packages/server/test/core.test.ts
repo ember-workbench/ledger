@@ -9,8 +9,10 @@ import {
   formatTime,
   handler,
   HandlerContext,
+  Host,
   MemoryStore,
   projection,
+  Runtime,
   toNewMessage,
 } from '../src/index.js'
 import { FixedClock, handle } from '../src/testing.js'
@@ -88,4 +90,33 @@ describe('a rejection', () => {
     })
     expect(await handle(boards, Ask.create({ boardId: '1' }))).toMatchObject({ status: 'rejected', reason: '', types: ['test.refused'] })
   })
+})
+
+describe('Host.run', () => {
+  const host = () => new Host(new Runtime({ messageStore: new MemoryStore(), handlers: [] }))
+
+  it('ends its wait at a stop', async () => {
+    const running = host()
+    const done = running.run(60_000)
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    running.stop()
+    await done
+  }, 2_000)
+
+  it('does not run after a stop, and waits the interval between two empty runs', async () => {
+    const stopped = host()
+    stopped.stop()
+    await stopped.run(60_000)
+    const running = host()
+    let runs = 0
+    running.runOnce = async () => {
+      runs += 1
+      if (runs === 3) running.stop()
+      return runs === 1 ? { handled: 1 } : {}
+    }
+    const start = Date.now()
+    await running.run(30)
+    expect(runs).toBe(3)
+    expect(Date.now() - start).toBeGreaterThanOrEqual(25)
+  }, 2_000)
 })
