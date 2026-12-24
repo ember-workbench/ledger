@@ -57,6 +57,82 @@ describe('generateTypes', () => {
     expect(names).toEqual(['_2faEnabledData', 'LedgerEvents', 'WalletOpen', 'WalletOpenCommand', 'WalletOpenCommand2', 'WalletOpenCommand3', '_2faEnable'])
   })
 
+  it('writes each part of a contract', () => {
+    const field = (name: string, type: string, required = false) => ({ name, type, required })
+    const contract: LedgerContract = {
+      format: 1,
+      commands: [
+        {
+          type: 'points.move',
+          title: 'Move points',
+          category: 'points',
+          idField: 'accountId',
+          mode: 'async',
+          entityFrom: 'points-account',
+          fields: [field('accountId', 'string', true), field('at-time', 'time'), field('other', 'new type')],
+          rejections: [
+            { event: 'a', reasons: ['z', 'b'] },
+            { event: 'c', reasons: ['b'] },
+          ],
+        },
+        { type: 'points.open', category: 'points', idField: 'id', mode: 'direct', fields: [field('id', 'integer', true)], rejections: [] },
+      ],
+      events: [
+        { type: 'points.b', schemaVersion: 2, fields: [field('at', 'date')] },
+        { type: 'points.a', schemaVersion: 1, fields: [field('list', 'array', true)] },
+      ],
+      presenters: [{ name: 'account', category: 'points', fields: [field('data', 'json')] }],
+    }
+    expect(generateTypes(contract)).toMatchInlineSnapshot(`
+      "// Written by ledger-ember-types from ledger-contract.json. Do not edit.
+      // Ledger, contract format 1.
+      import { commandRef, presenterRef } from '@ledger-ts/ember'
+
+      /** The data of \`points.a\`, schema version 1. */
+      export interface PointsAData {
+        list: unknown[]
+      }
+
+      /** The data of \`points.b\`, schema version 2. */
+      export interface PointsBData {
+        at?: string
+      }
+
+      /** The data type of each event type. Use it with \`eventData<LedgerEvents, ...>()\`. */
+      export interface LedgerEvents {
+        "points.a": PointsAData
+        "points.b": PointsBData
+      }
+
+      /** Move points. Mode: async. */
+      export const PointsMove = commandRef<{
+        "at-time"?: string
+        other?: unknown
+      }, { "points-account": string }, "b" | "z">("points.move")
+
+      /** points.open. Mode: direct. */
+      export const PointsOpen = commandRef<{
+        id: number
+      }, Record<string, string>, never>("points.open")
+
+      /** The presenter \`account\` of the category \`points\`. */
+      export const Account = presenterRef<{
+        data?: unknown
+      }>("account", "points")
+      "
+    `)
+    expect(generateTypes({ ...contract, commands: [], events: [], presenters: [], server: 'ledger-rails 1' })).toMatchInlineSnapshot(`
+      "// Written by ledger-ember-types from ledger-contract.json. Do not edit.
+      // ledger-rails 1, contract format 1.
+      import { commandRef, presenterRef } from '@ledger-ts/ember'
+
+      /** The data type of each event type. Use it with \`eventData<LedgerEvents, ...>()\`. */
+      export interface LedgerEvents {
+      }
+      "
+    `)
+  })
+
   it('refuses another contract format', () => {
     expect(() => generateTypes({ ...pointsContract(), format: 2 })).toThrow('format 2')
   })
