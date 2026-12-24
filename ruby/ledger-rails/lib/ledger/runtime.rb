@@ -40,13 +40,8 @@ module Ledger
       @max_attempts = max_attempts
       @cache = cache
       @snapshots = snapshots
-      @commands = {}
+      @commands = command_entries
       @stores = {}
-      handlers.each do |handler_class|
-        handler_class.handlers.each do |type, (command_class, _block)|
-          @commands[type] = [handler_class, command_class]
-        end
-      end
       check_inline_views
     end
 
@@ -73,13 +68,9 @@ module Ledger
     # of the command class.
     def send_command(command, data: nil, id: nil, mode: nil, metadata: {})
       command = command_class(command).from_data(data || {}) if command.is_a?(String)
-      _handler_class, command_class = command_entry(command.type)
+      command_class = command_entry(command.type).last
       mode = (mode || command_class.mode).to_sym
-
-      message_data = command.to_message_data
-      message_data.id = id if id
-      message_data.metadata.merge!(metadata.transform_keys(&:to_s))
-      message_data.metadata["commandTime"] = Message.format_time(message_data.metadata["commandTime"] || clock.call)
+      message_data = command_data(command, id, metadata)
       stream = StreamName.command_stream(command_class.category, command.entity_id)
 
       begin
@@ -171,24 +162,41 @@ module Ledger
 
     private
 
+    # The handler class and the command class of each command type.
+    def command_entries
+      handlers.each_with_object({}) do |handler_class, entries|
+        handler_class.handlers.each do |type, (command_class, _block)|
+          entries[type] = [handler_class, command_class]
+        end
+      end
+    end
+
+    # The stored form of a new command, with its ID, its metadata and its time.
+    def command_data(command, id, metadata)
+      message_data = command.to_message_data
+      message_data.id = id if id
+      message_data.metadata.merge!(metadata.transform_keys(&:to_s))
+      message_data.metadata["commandTime"] = Message.format_time(message_data.metadata["commandTime"] || clock.call)
+      message_data
+    end
+
     def rebuild(view_class)
       view_class.clear
-      view_class.reads.sum do |category|
-        consumer = Consumer.new(message_store: message_store, category: category, name: view_class.view_name)
-        applied = 0
-        last = 0
-        position = 1
-        loop do
-          batch = message_store.read_category(category, position: position, batch_size: 1000)
-          batch.each { |message| applied += 1 if apply_view(view_class, message) == :applied }
-          last = batch.last.global_position unless batch.empty?
-          break if batch.size < 1000
+      view_class.reads.sum { |category| rebuild_category(view_class, category) }
+    end
 
-          position = last + 1
-        end
-        consumer.seek(last) unless view_class.inline?
-        applied
+    def rebuild_category(view_class, category)
+      applied = 0
+      last = 0
+      loop do
+        batch = message_store.read_category(category, position: last + 1, batch_size: 1000)
+        batch.each { |message| applied += 1 if apply_view(view_class, message) == :applied }
+        last = batch.last.global_position unless batch.empty?
+        break if batch.size < 1000
       end
+      consumer = Consumer.new(message_store: message_store, category: category, name: view_class.view_name)
+      consumer.seek(last) unless view_class.inline?
+      applied
     end
 
     def find_named(list, attribute, name)
@@ -222,10 +230,7 @@ module Ledger
 
       loop do
         entity, version, = store.fetch(entity_id)
-        return [:done, attempts] if entity.command_position >= command_data.position
-
-        next_command = message_store.read_stream(command_data.stream_name, position: entity.command_position + 1,
-                                                                           batch_size: 1).first
+        next_command = next_command(entity, command_data)
         return [:done, attempts] unless next_command
 
         attempts += 1
@@ -238,6 +243,14 @@ module Ledger
       end
     end
 
+    # The first command after the last handled command of the entity, or nil when `command_data`
+    # was handled.
+    def next_command(entity, command_data)
+      return nil if entity.command_position >= command_data.position
+
+      message_store.read_stream(command_data.stream_name, position: entity.command_position + 1, batch_size: 1).first
+    end
+
     def handle_one(command_data, entity, version, store, entity_id)
       handler_class, command_class = command_entry(command_data.type)
       command = command_class.build(command_data)
@@ -247,17 +260,20 @@ module Ledger
 
       entity_stream = store.stream_name(entity_id)
       messages = events.map { |event| event_data(event, command) }
-      handled = MessageData.new(
+      messages << handled_marker(command, status, reason)
+
+      before_entity_write&.call(entity_stream)
+      new_version = write_events(messages, entity_stream, version, store.category)
+      publish(command.id, entity_stream, new_version)
+    end
+
+    def handled_marker(command, status, reason)
+      MessageData.new(
         type: HANDLED_TYPE,
         data: { "commandId" => command.id, "commandType" => command.type, "status" => status.to_s,
                 "reason" => reason }.compact,
         metadata: Message.follow_metadata(command)
       )
-
-      before_entity_write&.call(entity_stream)
-      written = messages + [handled]
-      new_version = write_events(written, entity_stream, version, store.category)
-      publish(command.id, entity_stream, new_version)
     end
 
     # Writes the events of a command. The inline views of the category apply them in the same
@@ -292,20 +308,23 @@ module Ledger
       return nil unless reservation
 
       stream = StreamName.build(reservation.category, command.public_send(reservation.field))
+      return nil if reserved?(stream, command)
+
+      handler = handler_class.new(command, entity)
+      handler.reject(reservation.rejection, command, reason: reservation.reason)
+      [handler.events, :rejected, reservation.reason]
+    end
+
+    # Reserves the stream for the command. Gives false when another command holds it.
+    def reserved?(stream, command)
       marker = MessageData.new(type: RESERVED_TYPE,
                                data: { "commandId" => command.id, "commandType" => command.type },
                                metadata: Message.follow_metadata(command))
-      begin
-        message_store.write([marker], stream, expected_version: -1)
-        nil
-      rescue ExpectedVersionError
-        owner = message_store.read_stream(stream, batch_size: 1).first
-        return nil if owner && owner.data["commandId"] == command.id
-
-        handler = handler_class.new(command, entity)
-        handler.reject(reservation.rejection, command, reason: reservation.reason)
-        [handler.events, :rejected, reservation.reason]
-      end
+      message_store.write([marker], stream, expected_version: -1)
+      true
+    rescue ExpectedVersionError
+      owner = message_store.read_stream(stream, batch_size: 1).first
+      !owner.nil? && owner.data["commandId"] == command.id
     end
 
     def event_data(event, command)
