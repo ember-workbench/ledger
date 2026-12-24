@@ -126,8 +126,12 @@ module Ledger
             written << :written
             commit.pop
           end
+        ensure
+          written << :ended
         end
-        written.pop
+        transaction_a.report_on_exception = false
+        # A transaction that fails before its write gives its error here.
+        transaction_a.join if written.pop == :ended
         transaction_b = Thread.new do
           @store_factory.call.write([MessageData.new(type: "Early", data: {})], "#{category}-2")
         end

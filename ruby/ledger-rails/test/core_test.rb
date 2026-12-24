@@ -179,4 +179,14 @@ class CoreTest < Minitest::Test
     assert_operator elapsed, :>=, 0.29
     assert_operator elapsed, :<, 0.59
   end
+
+  def test_the_late_commit_step_fails_and_does_not_wait_when_its_transaction_fails
+    store = Ledger::Stores::Memory.new
+    def store.transaction = raise("no connection")
+    runner = Ledger::Conformance::StoreRunner.new(store)
+    error = assert_raises(RuntimeError) do
+      seconds { runner.run("steps" => [{ "late_commit" => { "category" => "a" } }]) }
+    end
+    assert_equal "no connection", error.message
+  end
 end
