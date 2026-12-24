@@ -24,7 +24,17 @@ from sqlalchemy import BigInteger, Integer, String, create_engine, delete, selec
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
 from sqlalchemy.schema import CreateTable
 
-from ledger_core import ConfigurationError, MemoryPublisher, Presenter, View, apply
+from ledger_core import (
+    ConfigurationError,
+    DuplicateMessageIdError,
+    ExpectedVersionError,
+    MemoryPublisher,
+    MessageData,
+    Presenter,
+    View,
+    apply,
+)
+from ledger_core import stream_name as streams
 from ledger_core.conformance import points, root
 from ledger_fastapi import Ledger, SqlAlchemyStore, ledger_tables
 from ledger_fastapi.cli import main
@@ -467,7 +477,9 @@ def test_the_command_line_reads_the_streams(client: TestClient, capsys: pytest.C
         main(["rewind", "test_fastapi:ledger", "points_balances"])
 
 
-def test_the_console_script_finds_an_app_in_the_current_folder(tmp_path: Path) -> None:
+@pytest.fixture
+def script(tmp_path: Path) -> list[str]:
+    """The console script. The folder tmp_path has the app folder_app:ledger, with a memory store."""
     (tmp_path / "folder_app.py").write_text(
         "from ledger_core import MemoryStore\n"
         "from ledger_core.conformance import points\n"
@@ -475,10 +487,62 @@ def test_the_console_script_finds_an_app_in_the_current_folder(tmp_path: Path) -
         "ledger = Ledger(session_factory=None, store=MemoryStore(), handlers=[points.PointsHandler], get_user=lambda: None)\n",
         "utf-8",
     )
-    script = Path(sys.executable).with_name("ledger-fastapi")
-    done = subprocess.run([script, "streams", "folder_app:ledger", "points"], cwd=tmp_path, capture_output=True, text=True)
+    return [str(Path(sys.executable).with_name("ledger-fastapi"))]
+
+
+def test_the_console_script_finds_an_app_in_the_current_folder(tmp_path: Path, script: list[str]) -> None:
+    done = subprocess.run([*script, "streams", "folder_app:ledger", "points"], cwd=tmp_path, capture_output=True, text=True)
     assert done.returncode == 0, done.stderr
     assert done.stdout.startswith("stream")
+
+
+def test_the_host_of_the_command_line_stops_on_sigterm(tmp_path: Path, script: list[str]) -> None:
+    code = "import sys, ledger_fastapi.cli as cli; from ledger_core import Host; run = Host.run_once\n"
+    code += "def run_once(host):\n    print('ran', flush=True)\n    return run(host)\n"
+    code += "Host.run_once = run_once\nsys.exit(cli.main(['consume', 'folder_app:ledger', '--interval', '0.01']))"
+    with subprocess.Popen([sys.executable, "-c", code], cwd=tmp_path, stdout=subprocess.PIPE, text=True) as host:
+        assert host.stdout is not None
+        assert host.stdout.readline() == "ran\n"
+        host.terminate()
+        host.communicate(timeout=20)
+    assert host.returncode == 0
+
+
+def test_the_command_line_refuses_a_target_that_is_not_a_ledger() -> None:
+    with pytest.raises(SystemExit, match="Give the Ledger object as module:attribute, not test_fastapi"):
+        main(["streams", "test_fastapi", "points"])
+    with pytest.raises(SystemExit, match="test_fastapi:app is not a Ledger object"):
+        main(["streams", "test_fastapi:app", "points"])
+
+
+def test_a_write_that_breaks_a_unique_index_gives_a_ledger_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    store = ledger.store
+    assert isinstance(store, SqlAlchemyStore)
+    real_hash = streams.group_hash
+    first = MessageData(type="First")
+
+    def race(stream: str, message: MessageData) -> None:
+        """Writes `first` after the checks of the write of `message`, before its insert."""
+
+        def group_hash(value: str | None) -> int:
+            monkeypatch.setattr(streams, "group_hash", real_hash)
+            store.write([first], "race-1")
+            return real_hash(value)
+
+        monkeypatch.setattr(streams, "group_hash", group_hash)
+        with SESSIONS() as session, store.bind(session):
+            store.write([message], stream)
+
+    with pytest.raises(ExpectedVersionError, match="A write to race-1 had a version conflict"):
+        race("race-1", MessageData(type="Second"))
+    with pytest.raises(DuplicateMessageIdError, match="UNIQUE constraint failed: ledger_messages.message_id"):
+        race("other-1", MessageData(type="Second", id=first.id))
+
+
+def test_a_write_of_no_messages_gives_the_version() -> None:
+    assert ledger.store.write([], "empty-1") == -1
+    ledger.store.write([MessageData(type="One"), MessageData(type="Two")], "empty-1")
+    assert ledger.store.write([], "empty-1", expected_version=1) == 1
 
 
 def test_the_command_line_runs_the_store_suite(capsys: pytest.CaptureFixture[str]) -> None:
