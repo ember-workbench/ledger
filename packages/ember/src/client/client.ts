@@ -92,11 +92,16 @@ const WAITING: ReadonlySet<string> = new Set(['pending', 'unfinished'])
 
 const sleepFor = (ms: number, signal?: AbortSignal) =>
   new Promise<void>((resolve, reject) => {
-    const timer = setTimeout(resolve, ms)
-    signal?.addEventListener('abort', () => {
+    if (signal?.aborted) return reject(signal.reason)
+    const abort = () => {
       clearTimeout(timer)
-      reject(signal.reason)
-    })
+      reject(signal?.reason)
+    }
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', abort)
+      resolve()
+    }, ms)
+    signal?.addEventListener('abort', abort)
   })
 
 /** True when version `a` is after version `b`. Versions are strings of integers. */
@@ -269,6 +274,8 @@ export class LedgerClient {
   /** Waits on the command topic: it joins, reads the result one time, then waits for a document. */
   #wait(first: LedgerResult, options: { waitMs?: number; signal?: AbortSignal }): Promise<LedgerResult> {
     if (!first.waiting) return Promise.resolve(first)
+    // An abort during the request of the command: the signal sends no event again.
+    if (options.signal?.aborted) return Promise.reject(options.signal.reason)
     const waitMs = options.waitMs ?? this.options.waitMs ?? 10_000
     const topics = this.topics
     if (!topics) return this.#poll(first, waitMs, options.signal)
