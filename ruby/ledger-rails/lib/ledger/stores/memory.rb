@@ -47,6 +47,7 @@ module Ledger
         end
       end
 
+      # skillsaw-exempt CQ-PARAM: the reads of each store adapter have the same keywords.
       def read_category(category, position: 1, batch_size: 1000, correlation: nil, consumer_group_member: nil,
                         consumer_group_size: nil)
         @monitor.synchronize do
@@ -125,20 +126,22 @@ module Ledger
           versions = check_writes(writes)
           time = Time.now.utc
           writes.each do |messages, stream_name, _expected_version|
-            stream = (@streams[stream_name] ||= [])
-            messages.each do |message|
-              @global_position += 1
-              stored = MessageData.new(id: message.id, type: message.type, stream_name: stream_name,
-                                       position: stream.size, global_position: @global_position,
-                                       data: json_copy(message.data), metadata: json_copy(message.metadata),
-                                       time: time)
-              stream << stored
-              @all << stored
-              @by_id[stored.id] = stored
-            end
+            @streams[stream_name] ||= []
+            messages.each { |message| append(message, stream_name, time) }
           end
           versions
         end
+      end
+
+      def append(message, stream_name, time)
+        stream = @streams[stream_name]
+        @global_position += 1
+        stored = MessageData.new(id: message.id, type: message.type, stream_name: stream_name,
+                                 position: stream.size, global_position: @global_position,
+                                 data: json_copy(message.data), metadata: json_copy(message.metadata), time: time)
+        stream << stored
+        @all << stored
+        @by_id[stored.id] = stored
       end
 
       def check_expected_version(expected_version, current, stream_name)
