@@ -163,6 +163,13 @@ describe('LedgerClient.run', () => {
     await expect(waiting).rejects.toThrow('left during the wait')
   }, 2_000)
 
+  it('gives a location for an answer with no location', async () => {
+    const commands = { run: async () => ({ status: 202, run: { attributes: {} } }) }
+    const run = (baseUrl: string) => new LedgerClient({ commands, baseUrl }).run(Debit, { debitId: 'd1', points: 2 }, undefined, { clientId: 'c1', wait: false })
+    expect(await run('/ledger')).toMatchObject({ commandId: 'c1', status: 'pending', replayed: false, topic: 'ledger.command.c1', location: '/ledger/commands/c1' })
+    expect((await run('/ledger/')).location).toBe('/ledger/commands/c1')
+  })
+
   it('polls the result when it has no topics', async () => {
     const ledger = new FakeLedger()
     const sleeps: number[] = []

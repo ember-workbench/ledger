@@ -233,7 +233,7 @@ export class LedgerClient {
       events: Array.isArray(body['events']) ? (body['events'] as LedgerEvent[]) : [],
       replayed: body['replayed'] === true,
       topic: typeof body['topic'] === 'string' ? body['topic'] : commandTopic(id),
-      location: typeof body['location'] === 'string' ? body['location'] : `${this.options.baseUrl}/commands/${id}`,
+      location: typeof body['location'] === 'string' ? body['location'] : `${this.#base}/commands/${id}`,
     }
   }
 
@@ -254,10 +254,14 @@ export class LedgerClient {
     return this.#track(this.#get(`/inspect/categories/${encodeURIComponent(category)}`)) as Promise<InspectedCategory>
   }
 
+  /** The mount path with no slash at its end. */
+  get #base(): string {
+    return this.options.baseUrl.replace(/\/$/, '')
+  }
+
   /** A relative base URL resolves against the page, as in the Scribe client. */
   #url(path: string): string {
-    const base = this.options.baseUrl.replace(/\/$/, '')
-    return new URL(`${base}${path}`, globalThis.location?.href ?? 'http://localhost/').href
+    return new URL(`${this.#base}${path}`, globalThis.location?.href ?? 'http://localhost/').href
   }
 
   async #get(path: string): Promise<unknown> {
