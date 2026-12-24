@@ -89,4 +89,14 @@ class CoreTest < Minitest::Test
     assert_equal 1, result
     assert_equal %w[Before After], store.read_stream("t-1").map(&:type)
   end
+
+  def test_a_command_with_no_entity_id_is_not_sent
+    store = Ledger::Stores::Memory.new
+    runtime = AccountFixture.runtime(store)
+    [{ "customerId" => "c1" }, { "accountId" => "", "customerId" => "c1" }].each do |data|
+      error = assert_raises(Ledger::ConfigurationError) { runtime.send_command("account.open", data: data) }
+      assert_match(/has no account_id\z/, error.message)
+    end
+    assert_empty store.read_category("account:command")
+  end
 end

@@ -219,7 +219,10 @@ module Ledger
 
     def entity_id
       field = self.class.id_field || raise(ConfigurationError, "#{self.class.name} has no id_field")
-      public_send(field)
+      value = public_send(field)
+      raise ConfigurationError, "#{self.class.name} has no #{field}" if value.nil? || value == ""
+
+      value
     end
   end
 end
