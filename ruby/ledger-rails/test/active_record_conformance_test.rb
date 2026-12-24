@@ -39,3 +39,19 @@ ActiveRecordDatabases::DATABASES.each_key do |name|
   Object.const_set("#{name}RuntimeConformanceTest", runtime_test)
   ConformanceTests.runtime_suite(runtime_test) { ActiveRecordDatabases.store(name) }
 end
+
+# MariaDB has no JSON type of its own: Active Record sees the columns data and metadata as text.
+class TextColumnTest < Minitest::Test
+  def test_the_store_reads_and_writes_json_in_text_columns
+    ActiveRecordDatabases.store("Sqlite")
+    connection = ActiveRecordDatabases::SqliteRecord.lease_connection
+    Ledger::Stores::ActiveRecord::Schema.create(connection, table_name: "text_messages")
+    connection.change_column(:text_messages, :data, :text)
+    connection.change_column(:text_messages, :metadata, :text)
+    store = Ledger::Stores::ActiveRecord.new(base_class: ActiveRecordDatabases::SqliteRecord, table_name: "text_messages")
+    message = Ledger::MessageData.new(type: "A", data: { "list" => [1, nil] }, metadata: { "userId" => "u" })
+    store.write([message], "a-1")
+    assert_equal '{"list":[1,null]}', connection.select_value("SELECT data FROM text_messages")
+    assert_equal [message.data, message.metadata], store.last_message("a-1").then { |found| [found.data, found.metadata] }
+  end
+end
