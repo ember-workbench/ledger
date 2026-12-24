@@ -11,10 +11,15 @@ import jsonschema
 from ledger_core import (
     Command,
     DovetailPublisher,
+    Entity,
+    EntityStore,
+    Event,
     MemoryPublisher,
     MemoryStore,
     MessageData,
     Model,
+    Projection,
+    apply,
     contract,
     field,
     stream_name,
@@ -153,3 +158,31 @@ def test_a_message_is_built_from_its_stored_form() -> None:
 
 def test_the_suites_ship_with_the_package() -> None:
     assert (Path(root()) / "store" / "store.yaml").is_file()
+
+
+class Marked(Event):
+    type = "test.marked"
+    name = field.string()
+
+
+class Board(Entity):
+    marks = field.json(default=dict)
+
+
+class BoardProjection(Projection):
+    entity_class = Board
+
+    @apply(Marked)
+    def marked(self, board: Board, marked: Marked) -> None:
+        board.marks[marked.name] = True
+
+
+def test_a_json_field_of_a_cached_entity_does_not_change_outside_the_cache() -> None:
+    store = MemoryStore()
+    boards = EntityStore(store, BoardProjection, "board")
+    store.write([Marked(name="a").to_message_data(), Marked(name="b").to_message_data()], "board-1")
+    first, _version, _info = boards.fetch("1")
+    first.marks["changed by a handler"] = True
+    again, _version, _info = boards.fetch("1")
+    assert again.marks == {"a": True, "b": True}
+    assert [entity.marks for _message, entity in boards.replay("1")] == [{"a": True}, {"a": True, "b": True}]
