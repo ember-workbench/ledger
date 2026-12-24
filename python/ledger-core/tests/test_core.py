@@ -222,3 +222,12 @@ def test_a_time_with_no_offset_is_in_utc_on_a_server_in_another_zone(toronto: No
     command.time = datetime(2026, 3, 1, 14, 30)
     assert account.AccountHandler(command, account.Account()).time == datetime(2026, 3, 1, 14, 30, tzinfo=UTC)
     assert parse_time("2026-03-01T14:30:00-05:00") == datetime(2026, 3, 1, 19, 30, tzinfo=UTC)
+
+
+def test_a_model_as_a_default_is_a_copy() -> None:
+    class Parcel(Model):
+        line = field.value(Line, default=Line(sku="a"))
+
+    first, second = Parcel(), Parcel()
+    first.line.quantity = 9
+    assert second.line.quantity == 1

@@ -56,7 +56,7 @@ class Field:
 
     def default_value(self) -> Any:
         value = self.default() if callable(self.default) else self.default
-        return copy.deepcopy(value) if isinstance(value, list | dict) else value
+        return copy.deepcopy(value) if isinstance(value, list | dict | Model) else value
 
     @property
     def nested(self) -> bool:
