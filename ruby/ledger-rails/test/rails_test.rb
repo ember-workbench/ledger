@@ -201,6 +201,19 @@ class RailsTest < ActionDispatch::IntegrationTest
     Ledger::Rails.configure { |config| config.user_id = user_id }
   end
 
+  def test_a_replay_that_the_transaction_cannot_see_is_a_conflict
+    client_id = SecureRandom.uuid
+    run_command("points.open", arguments: { accountId: "a1", owner: "alice" }, client_id: client_id)
+    Scribe::Reply.delete_all
+    store = Ledger::Rails.runtime.message_store
+    store.define_singleton_method(:message_by_id) { |_id| nil }
+    document = run_command("points.open", arguments: { accountId: "a1", owner: "alice" }, client_id: client_id)
+    assert_equal 409, response.status
+    assert_equal "bad-header", document["errors"].first["code"]
+  ensure
+    Ledger::Rails.reset!
+  end
+
   def test_a_presenter_has_a_policy
     open_account
     get "/ledger/presenters/points_account/a1", headers: { "X-User" => "alice" }
