@@ -1,4 +1,5 @@
 import { ConfigurationError } from './errors.js'
+import { parseTime } from './time.js'
 
 export type FieldKind = 'string' | 'integer' | 'number' | 'boolean' | 'time' | 'date' | 'json' | 'object' | 'array'
 export type JsonSchema = Record<string, unknown>
@@ -69,7 +70,7 @@ export const field = {
   time: factory<Date>(
     'time',
     { type: 'string', format: 'date-time' },
-    (value) => (value instanceof Date ? value : new Date(String(value))),
+    (value) => (value instanceof Date ? value : parseTime(String(value))),
     (value) => value.toISOString(),
   ),
   /** A date with no time, as `YYYY-MM-DD`. */

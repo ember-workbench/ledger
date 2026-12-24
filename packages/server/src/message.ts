@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { ConfigurationError } from './errors.js'
 import { type DataOf, type Fields, type JsonSchema, type Shape, shapeOf } from './fields.js'
 import { type JsonObject, type MessageData, type NewMessage, schemaVersionOf } from './message-data.js'
+import { parseTime } from './time.js'
 
 /** A message in code: its data, its metadata, and after a read, the fields of its stored form. */
 export interface Message<D> {
@@ -97,7 +98,7 @@ export interface CommandOptions<D> extends EventOptions {
 
 /** A time in the form of `commandTime`: ISO 8601, UTC, with milliseconds. */
 export function formatTime(time: Date | string): string {
-  return (typeof time === 'string' ? new Date(time) : time).toISOString()
+  return (typeof time === 'string' ? parseTime(time) : time).toISOString()
 }
 
 export function followMetadata(preceding: Message<any>): JsonObject {

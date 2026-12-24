@@ -1,7 +1,19 @@
 // The parts of the core that the conformance suites do not reach.
-import { describe, expect, it } from 'vitest'
-import { command, entity, EntityStore, event, field, handler, MemoryStore, projection, toNewMessage } from '../src/index.js'
-import { handle } from '../src/testing.js'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import {
+  command,
+  entity,
+  EntityStore,
+  event,
+  field,
+  formatTime,
+  handler,
+  HandlerContext,
+  MemoryStore,
+  projection,
+  toNewMessage,
+} from '../src/index.js'
+import { FixedClock, handle } from '../src/testing.js'
 
 const Marked = event('test.marked', { name: field.string({ required: true }) })
 const Board = entity('Board', { id: field.string(), marks: field.json<Record<string, boolean>>() })
@@ -26,5 +38,34 @@ describe('a json field of an entity', () => {
     })
     const result = await handle(boards, Clear.create({ boardId: '1' }), { given: [Marked.create({ name: 'a' })] })
     expect(result.entity.marks).toEqual({ a: true })
+  })
+})
+
+describe('a time with no offset', () => {
+  const zone = process.env['TZ']
+  beforeAll(() => {
+    process.env['TZ'] = 'America/Toronto'
+  })
+  afterAll(() => {
+    if (zone === undefined) delete process.env['TZ']
+    else process.env['TZ'] = zone
+  })
+
+  it('is in UTC on a server in another zone', async () => {
+    expect(new Date('2026-03-01T14:30:00').toISOString()).toBe('2026-03-01T19:30:00.000Z')
+    const Placed = event('test.placed', { at: field.time() })
+    const load = (at: string) => Placed.shape.load({ at }).at?.toISOString()
+    expect(load('2026-03-01T14:30:00')).toBe('2026-03-01T14:30:00.000Z')
+    expect(load('2026-03-01 14:30')).toBe('2026-03-01T14:30:00.000Z')
+    expect(load('2026-03-01T14:30:00.125')).toBe('2026-03-01T14:30:00.125Z')
+    expect(load('2026-03-01T14:30:00-05:00')).toBe('2026-03-01T19:30:00.000Z')
+    expect(load('2026-03-01T14:30:00Z')).toBe('2026-03-01T14:30:00.000Z')
+    expect(load('2026-03-01')).toBe('2026-03-01T00:00:00.000Z')
+    expect(formatTime('2026-03-01T14:30:00')).toBe('2026-03-01T14:30:00.000Z')
+    expect(new FixedClock('2026-03-01T14:30:00').now().toISOString()).toBe('2026-03-01T14:30:00.000Z')
+    const clock = new FixedClock()
+    expect(clock.set('2026-03-01T14:30:00').toISOString()).toBe('2026-03-01T14:30:00.000Z')
+    const command = Marked.create({ name: 'a' }, { commandTime: '2026-03-01T14:30:00' })
+    expect(new HandlerContext(command).time.toISOString()).toBe('2026-03-01T14:30:00.000Z')
   })
 })
