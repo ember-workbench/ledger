@@ -76,7 +76,8 @@ module Ledger
 
       def capabilities = %i[transaction consumer_groups]
 
-      def transaction(&) = model.transaction(&)
+      # In a transaction that is open, the block is a savepoint: when it fails, its writes are dropped.
+      def transaction(&) = model.transaction(requires_new: true, &)
 
       def write(messages, stream_name, expected_version: nil)
         messages = Array(messages)

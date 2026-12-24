@@ -72,4 +72,21 @@ class CoreTest < Minitest::Test
     message = store.message_by_id("m1")
     assert_equal [{ "list" => [] }, { "causationMessageId" => "c" }], [message.data, message.metadata]
   end
+
+  def test_a_nested_transaction_of_the_memory_store_that_fails_keeps_no_write
+    store = Ledger::Stores::Memory.new
+    write = ->(type, **options) { store.write([Ledger::MessageData.new(type: type)], "t-1", **options) }
+    result = store.transaction do
+      write.call("Before")
+      assert_raises(RuntimeError) do
+        store.transaction do
+          write.call("Inner")
+          raise "failed"
+        end
+      end
+      write.call("After", expected_version: 0)
+    end
+    assert_equal 1, result
+    assert_equal %w[Before After], store.read_stream("t-1").map(&:type)
+  end
 end

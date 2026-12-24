@@ -13,9 +13,11 @@ module Ledger
       def capabilities = %i[transaction consumer_groups]
 
       # Runs the block in a transaction. The writes of the block are not visible to other threads
-      # until the block ends. Then they commit together, or none of them commits.
-      def transaction
-        return yield if Thread.current[transaction_key]
+      # until the block ends. Then they commit together, or none of them commits. A block in a
+      # block is a savepoint: when it fails, only its writes are dropped.
+      def transaction(&)
+        staged = Thread.current[transaction_key]
+        return savepoint(staged, &) if staged
 
         begin
           Thread.current[transaction_key] = []
@@ -85,6 +87,16 @@ module Ledger
       end
 
       private
+
+      def savepoint(staged)
+        count = staged.size
+        finished = false
+        result = yield
+        finished = true
+        result
+      ensure
+        staged.slice!(count..) unless finished
+      end
 
       def transaction_key = :"ledger_memory_transaction_#{object_id}"
 

@@ -241,6 +241,22 @@ class RailsTest < ActionDispatch::IntegrationTest
     refute Points::BalanceRow.exists?(account_id: "a6")
   end
 
+  def test_a_nested_transaction_of_the_store_that_fails_keeps_no_write
+    store = Ledger::Rails.runtime.message_store
+    write = ->(type, **options) { store.write([Ledger::MessageData.new(type: type)], "nested-1", **options) }
+    ActiveRecord::Base.transaction do
+      write.call("Before")
+      assert_raises(RuntimeError) do
+        store.transaction do
+          write.call("Inner")
+          raise "failed"
+        end
+      end
+      write.call("After", expected_version: 0)
+    end
+    assert_equal %w[Before After], store.read_stream("nested-1").map(&:type)
+  end
+
   def test_the_rebuild_task_rebuilds_a_view
     open_account("a7")
     run_command("points.credit", arguments: { creditId: "r7", points: 12 }, context: { points_account: "a7" })
