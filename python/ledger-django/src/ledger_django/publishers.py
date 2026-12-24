@@ -30,5 +30,5 @@ class AfterCommitPublisher:
     def _publish(self, topic: str, payload: dict[str, Any]) -> None:
         try:
             self.publisher.publish(topic, payload)
-        except Exception as error:  # noqa: BLE001 - the transaction has committed
-            log.warning("[ledger] publish failed: %s", error)
+        except Exception as error:
+            log.warning("[ledger] publish failed: %s", error, exc_info=True)
