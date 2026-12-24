@@ -55,7 +55,8 @@ function factory<T>(
 }
 
 const toInteger = (value: unknown): number => {
-  const number = typeof value === 'string' ? Number(value) : (value as number)
+  // Number('') is 0.
+  const number = typeof value === 'string' ? (value.trim() === '' ? NaN : Number(value)) : (value as number)
   if (!Number.isInteger(number)) throw new TypeError(`${String(value)} is not an integer`)
   return number
 }
