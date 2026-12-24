@@ -43,9 +43,16 @@ class MemoryStore:
     @contextmanager
     def transaction(self) -> Iterator[None]:
         """The writes in the block are not visible to other threads until the block ends. Then
-        they commit together, or none of them commits."""
-        if getattr(self._local, "staged", None) is not None:
-            yield
+        they commit together, or none of them commits. A block in a block is a savepoint: when it
+        fails, only its writes are dropped."""
+        staged = getattr(self._local, "staged", None)
+        if staged is not None:
+            count = len(staged)
+            try:
+                yield
+            except BaseException:
+                del staged[count:]
+                raise
             return
         self._local.staged = []
         try:

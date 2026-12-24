@@ -256,3 +256,14 @@ def test_a_rejection_with_an_empty_reason_is_a_rejection() -> None:
 
     result = run_handler(BoardHandler, Ask(board_id="1"))
     assert (result.status, result.reason, result.types) == ("rejected", "", ["test.refused"])
+
+
+def test_a_nested_transaction_of_the_memory_store_that_fails_keeps_no_write() -> None:
+    store = MemoryStore()
+    with store.transaction():
+        store.write([MessageData(type="Before")], "t-1")
+        with pytest.raises(RuntimeError), store.transaction():
+            store.write([MessageData(type="Inner")], "t-1")
+            raise RuntimeError
+        store.write([MessageData(type="After")], "t-1", expected_version=0)
+    assert [message.type for message in store.read_stream("t-1")] == ["Before", "After"]
