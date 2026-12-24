@@ -1,0 +1,47 @@
+# frozen_string_literal: true
+
+require "test_helper"
+
+# The parts of the core that the conformance suites do not reach.
+class CoreTest < Minitest::Test
+  class Marked < Ledger::Event
+    type "test.marked"
+    attribute :name, :string
+  end
+
+  class Label
+    include Ledger::Attributes
+    attribute :text, :string
+  end
+
+  class Board < Ledger::Entity
+    attribute :title, :string
+    attribute :marks, :json, default: -> { {} }
+  end
+
+  class BoardProjection < Ledger::Projection
+    entity Board
+    apply(Marked) { |marked| entity.marks[marked.name] = [true] }
+  end
+
+  def board_store(messages)
+    store = Ledger::Stores::Memory.new
+    store.write(messages, "board-1")
+    Ledger::Store.new(message_store: store, projection: BoardProjection, category: "board")
+  end
+
+  def test_a_json_attribute_of_a_cached_entity_does_not_change_outside_the_cache
+    boards = board_store([Marked.new(name: "a").to_message_data, Marked.new(name: "b").to_message_data])
+    first, = boards.fetch("1")
+    first.marks["a"] << "changed by a handler"
+    again, = boards.fetch("1")
+    assert_equal({ "a" => [true], "b" => [true] }, again.marks)
+    assert_equal [%w[a], %w[a b]], boards.replay("1").map { |_message, entity| entity.marks.keys }
+  end
+
+  def test_a_string_of_a_copy_is_its_own_string
+    board = Board.new(title: +"one")
+    board.copy.title << " two"
+    assert_equal "one", board.title
+  end
+end

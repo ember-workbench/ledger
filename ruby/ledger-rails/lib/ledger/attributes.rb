@@ -68,6 +68,16 @@ module Ledger
       end
     end
 
+    # A copy of a value and of the values in it.
+    def self.deep_copy(value)
+      case value
+      when Hash then value.to_h { |key, item| [key, deep_copy(item)] }
+      when Array then value.map { |item| deep_copy(item) }
+      when String then value.dup
+      else value
+      end
+    end
+
     def self.included(base)
       base.extend(ClassMethods)
     end

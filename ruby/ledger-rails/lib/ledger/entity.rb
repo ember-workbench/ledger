@@ -38,9 +38,10 @@ module Ledger
       def snapshot_interval = @snapshot_interval
     end
 
-    # A deep copy, through the stored form.
+    # A deep copy, through the stored form. The stored form has the value of a json attribute, and
+    # each string, itself, so it is copied too.
     def copy
-      other = self.class.from_data(to_data)
+      other = self.class.from_data(Attributes.deep_copy(to_data))
       other.command_position = command_position
       other
     end
