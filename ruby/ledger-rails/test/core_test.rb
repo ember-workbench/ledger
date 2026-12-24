@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "test_helper"
+require "timeout"
 
 # The parts of the core that the conformance suites do not reach.
 class CoreTest < Minitest::Test
@@ -139,5 +140,43 @@ class CoreTest < Minitest::Test
     assert_equal "2026-03-01T14:30:00.000000Z", Ledger::CloudEvents.from(message, source: "s")["time"]
     assert_equal "2026-03-01T14:30:00.000000Z", Ledger::Inspector.message(message)["time"]
     assert_equal(-18_000, time.utc_offset)
+  end
+
+  def host = Ledger::Host.new(Ledger::Runtime.new(message_store: Ledger::Stores::Memory.new, handlers: []))
+
+  # The seconds that the block runs. It fails after 3 seconds.
+  def seconds(&)
+    start = ::Process.clock_gettime(::Process::CLOCK_MONOTONIC)
+    Timeout.timeout(3, &)
+    ::Process.clock_gettime(::Process::CLOCK_MONOTONIC) - start
+  end
+
+  def test_a_stop_ends_the_wait_of_the_host_also_from_a_signal_handler
+    running = host
+    before = trap("USR1") { running.stop }
+    seconds do
+      thread = Thread.new do
+        sleep 0.05
+        ::Process.kill("USR1", ::Process.pid)
+      end
+      running.run(interval: 60)
+      thread.join
+    end
+  ensure
+    trap("USR1", before || "DEFAULT")
+  end
+
+  def test_the_host_waits_the_interval_after_a_run_with_no_messages
+    running = host
+    runs = [{ handled: 1 }, {}, {}]
+    running.define_singleton_method(:run_once) do
+      counts = runs.shift
+      stop if runs.empty?
+      counts
+    end
+    elapsed = seconds { running.run(interval: 0.3) }
+    assert_empty runs
+    assert_operator elapsed, :>=, 0.29
+    assert_operator elapsed, :<, 0.59
   end
 end
