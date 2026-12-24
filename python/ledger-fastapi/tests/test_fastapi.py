@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 import re
+import subprocess
+import sys
 import uuid
 from collections.abc import Iterator
 from pathlib import Path
@@ -423,6 +425,20 @@ def test_the_command_line_reads_the_streams(client: TestClient, capsys: pytest.C
     assert capsys.readouterr().out == "ledger: dropped the snapshots of 0 entities\n"
     with pytest.raises(ConfigurationError):  # an inline view has no consumer
         main(["rewind", "test_fastapi:ledger", "points_balances"])
+
+
+def test_the_console_script_finds_an_app_in_the_current_folder(tmp_path: Path) -> None:
+    (tmp_path / "folder_app.py").write_text(
+        "from ledger_core import MemoryStore\n"
+        "from ledger_core.conformance import points\n"
+        "from ledger_fastapi import Ledger\n"
+        "ledger = Ledger(session_factory=None, store=MemoryStore(), handlers=[points.PointsHandler], get_user=lambda: None)\n",
+        "utf-8",
+    )
+    script = Path(sys.executable).with_name("ledger-fastapi")
+    done = subprocess.run([script, "streams", "folder_app:ledger", "points"], cwd=tmp_path, capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.startswith("stream")
 
 
 def test_the_command_line_runs_the_store_suite(capsys: pytest.CaptureFixture[str]) -> None:

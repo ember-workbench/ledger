@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import importlib
+import os
 import signal
 import sys
 from collections.abc import Sequence
@@ -25,10 +26,14 @@ from . import Ledger, __version__
 
 
 def load(target: str) -> Ledger:
-    """Finds the Ledger object at `module:attribute`."""
+    """Finds the Ledger object at `module:attribute`, also in a module of the current folder: a
+    console script does not have the current folder on its import path."""
     module_name, _, attribute = target.partition(":")
     if not attribute:
         raise SystemExit(f"Give the Ledger object as module:attribute, not {target}")
+    folder = os.getcwd()
+    if folder not in sys.path:
+        sys.path.append(folder)
     value = getattr(importlib.import_module(module_name), attribute)
     if not isinstance(value, Ledger):
         raise SystemExit(f"{target} is not a Ledger object")
