@@ -30,6 +30,7 @@ class EntityValue<D> implements EntityResource<D> {
   readonly #presenter: PresenterRef<D>
   readonly #id: () => string | null | undefined
   readonly #ledger: LedgerService | LedgerClient | undefined
+  #destroyed = false
   #current: { id: string; state: EntityState<D>; watch: EntityWatch<D> } | null = null
 
   constructor(parent: object, presenter: PresenterRef<D>, id: () => string | null | undefined, options: EntityOptions) {
@@ -37,7 +38,10 @@ class EntityValue<D> implements EntityResource<D> {
     this.#presenter = presenter
     this.#id = id
     this.#ledger = options.ledger
-    registerDestructor(parent, () => this.#stop())
+    registerDestructor(parent, () => {
+      this.#destroyed = true
+      this.#stop()
+    })
   }
 
   #client(): LedgerClient {
@@ -48,9 +52,11 @@ class EntityValue<D> implements EntityResource<D> {
 
   /**
    * The state of the current ID. The ID is read here, so a change of an argument starts a new
-   * watch. The watch writes to the tracked state only after a read, never during a render.
+   * watch. The watch writes to the tracked state only after a read, never during a render. After
+   * the parent is destroyed, nothing stops a new watch, so there is no state.
    */
   #state(): EntityState<D> | null {
+    if (this.#destroyed) return null
     const id = this.#id()
     if (id == null || id === '') {
       this.#stop()

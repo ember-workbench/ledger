@@ -125,6 +125,20 @@ describe('entity()', () => {
     destroy(parent)
   })
 
+  it('starts no watch after its parent is destroyed', async () => {
+    const ledger = new FakeLedger().presenter(Account, 'a1', { balance: 10 })
+    const parent = {}
+    const wallet = entity(parent, Account, () => 'a1', { ledger: serviceOn(ledger) })
+    expect(wallet.value).toBeNull()
+    await flush()
+    destroy(parent)
+    await flush()
+    expect(wallet.value).toBeNull()
+    expect(wallet.isLoading).toBe(false)
+    await wallet.refresh()
+    expect(ledger.topics.subscribers(entityTopic('points-a1'))).toBe(0)
+  })
+
   it('needs the ledger service', () => {
     const wallet = entity({}, Account, () => 'a1')
     expect(() => wallet.value).toThrow('ledger service')
