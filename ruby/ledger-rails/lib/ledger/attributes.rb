@@ -47,7 +47,7 @@ module Ledger
 
       def dump_one(value)
         case type
-        when :time then value.is_a?(String) ? value : value.utc.iso8601(6)
+        when :time then value.is_a?(String) ? value : Utc.from(value).iso8601(6)
         when :date then value.is_a?(String) ? value : value.iso8601
         when :integer then Integer(value)
         when Class then value.respond_to?(:to_data) ? value.to_data : value
@@ -57,7 +57,7 @@ module Ledger
 
       def load_one(value)
         case type
-        when :time then value.is_a?(String) ? Time.iso8601(value).utc : value
+        when :time then value.is_a?(String) ? Utc.from(value) : value
         when :date then value.is_a?(String) ? Date.iso8601(value) : value
         when :integer then value.is_a?(String) ? Integer(value) : value
         when Class then value.is_a?(Hash) ? type.from_data(value) : value

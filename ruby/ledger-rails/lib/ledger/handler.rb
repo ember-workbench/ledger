@@ -52,7 +52,7 @@ module Ledger
     def time
       @time ||= begin
         value = command.metadata["commandTime"]
-        value ? Time.iso8601(value) : (command.time || Time.now.utc)
+        value ? Utc.from(value) : (command.time || Time.now.utc)
       end
     end
 

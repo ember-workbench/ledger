@@ -46,14 +46,14 @@ module Ledger
       attr_reader :now
 
       def initialize(time = Controls.time)
-        @now = time.is_a?(String) ? Time.iso8601(time).utc : time.utc
+        @now = Utc.from(time)
       end
 
       def call = now
 
       def advance(seconds) = @now += seconds
 
-      def set(time) = @now = time.is_a?(String) ? Time.iso8601(time).utc : time.utc
+      def set(time) = @now = Utc.from(time)
     end
 
     # Example data, the same in each run.

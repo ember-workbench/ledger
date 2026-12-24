@@ -13,7 +13,7 @@ module Ledger
         "source" => source,
         "type" => message_data.type,
         "subject" => message_data.stream_name,
-        "time" => message_data.time&.utc&.iso8601(6),
+        "time" => message_data.time && Utc.from(message_data.time).iso8601(6),
         "datacontenttype" => "application/json",
         "data" => message_data.data,
         "ledgerposition" => message_data.position&.to_s,

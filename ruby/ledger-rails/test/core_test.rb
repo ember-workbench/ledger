@@ -99,4 +99,45 @@ class CoreTest < Minitest::Test
     end
     assert_empty store.read_category("account:command")
   end
+
+  class Placed < Ledger::Event
+    type "test.placed"
+    attribute :at, :time
+  end
+
+  def with_zone(zone)
+    before = ENV.fetch("TZ", nil)
+    ENV["TZ"] = zone
+    yield
+  ensure
+    ENV["TZ"] = before
+  end
+
+  def test_a_time_with_no_offset_is_in_utc_on_a_server_in_another_zone
+    time = Time.utc(2026, 3, 1, 14, 30)
+    text = "2026-03-01T14:30:00"
+    with_zone("America/Toronto") do
+      assert_equal 19, Time.iso8601(text).utc.hour
+      assert_equal time, Placed.from_data({ "at" => text }).at
+      assert_equal Time.utc(2026, 3, 1, 19, 30), Placed.from_data({ "at" => "#{text}-05:00" }).at
+      assert_equal "2026-03-01T14:30:00.125Z", Ledger::Message.format_time("#{text}.125")
+      assert_equal time, Ledger::Testing::FixedClock.new(text).now
+      assert_equal time, Ledger::Testing::FixedClock.new.set(text)
+      command = AccountFixture::Deposit.new(account_id: "a1")
+      command.metadata["commandTime"] = text
+      assert_equal time, AccountFixture::Handler.new(command, AccountFixture::Account.new).time
+    end
+  end
+
+  def test_the_stored_form_does_not_change_the_time_that_the_app_gives
+    time = Time.new(2026, 3, 1, 9, 30, 0, "-05:00").freeze
+    placed = Placed.new(at: time)
+    assert_equal "2026-03-01T14:30:00.000000Z", placed.to_data["at"]
+    assert_equal "2026-03-01T14:30:00.000Z", Ledger::Message.format_time(time)
+    assert_equal Time.utc(2026, 3, 1, 14, 30), Ledger::Testing::FixedClock.new(time).now
+    message = Ledger::MessageData.new(type: "A", time: time)
+    assert_equal "2026-03-01T14:30:00.000000Z", Ledger::CloudEvents.from(message, source: "s")["time"]
+    assert_equal "2026-03-01T14:30:00.000000Z", Ledger::Inspector.message(message)["time"]
+    assert_equal(-18_000, time.utc_offset)
+  end
 end
