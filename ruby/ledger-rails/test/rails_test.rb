@@ -348,6 +348,28 @@ class RailsTest < ActionDispatch::IntegrationTest
                  publications.map { |(topic, _)| topic.start_with?("ledger.command.") ? "ledger.command." : topic }
   end
 
+  def test_a_publisher_that_fails_after_the_commit_does_not_fail_the_request
+    published = []
+    failing = Object.new
+    failing.define_singleton_method(:publish) do |topic, _payload|
+      published << topic.split(".")[1]
+      raise "the publisher is down"
+    end
+    Ledger::Rails.configure { |config| config.publisher = failing }
+    _output, warnings = capture_io do
+      ActiveRecord::Base.transaction do
+        Ledger::Rails.runtime.send_command("points.open", data: { "accountId" => "a10", "owner" => "alice" })
+        assert_empty published
+      end
+      Ledger::Rails.runtime.send_command("points.open", data: { "accountId" => "a11", "owner" => "alice" })
+    end
+    assert_equal %w[command entity command entity], published
+    assert_equal 4, warnings.scan("[ledger] publish failed: the publisher is down").size
+    assert_equal [1, 1], %w[a10 a11].map { |id| Ledger::Rails.runtime.message_store.stream_version("points-#{id}") }
+  ensure
+    Ledger::Rails.configure { |config| config.publisher = LedgerDummy::PUBLISHER }
+  end
+
   def test_the_dovetail_publisher_sends_json_api_documents
     server = Ledger::Publisher::Memory.new
     publisher = Ledger::Rails::DovetailPublisher.new(server: server)
