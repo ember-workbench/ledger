@@ -87,28 +87,42 @@ def _parser() -> argparse.ArgumentParser:
 def main(argv: Sequence[str] | None = None) -> int:
     options = _parser().parse_args(argv)
     ledger = load(options.ledger)
+    if options.command == "consume":
+        return _consume(ledger, options)
+    if options.command == "conformance":
+        return _conformance(ledger, options)
+    if options.command in ("streams", "read", "replay"):
+        return _print(ledger, options)
+    return _change(ledger, options)
+
+
+def _print(ledger: Ledger, options: argparse.Namespace) -> int:
+    """The commands that only read."""
     tools = Tools(ledger.runtime)
-    match options.command:
-        case "streams":
-            return tools.streams(options.category)
-        case "read":
-            return tools.read(options.name, position=options.position, limit=options.limit)
-        case "replay":
-            return tools.replay(options.stream)
-        case "rebuild":
-            return tools.rebuild(options.view)
-        case "rewind":
-            return tools.rewind(options.name, ledger.host())
-        case "snapshots-drop":
-            return tools.drop_snapshots(options.category, options.id)
-        case "contract":
-            return tools.contract(options.output, f"ledger-fastapi {__version__}")
-        case "conformance":
-            if not options.yes:
-                print("ledger: the suite writes streams in new test categories. Use a test database, and give --yes")
-                return 1
-            return tools.conformance()
-    return _consume(ledger, options)
+    if options.command == "streams":
+        return tools.streams(options.category)
+    if options.command == "read":
+        return tools.read(options.name, position=options.position, limit=options.limit)
+    return tools.replay(options.stream)
+
+
+def _change(ledger: Ledger, options: argparse.Namespace) -> int:
+    """The commands that write to the message store, to a view or to a file."""
+    tools = Tools(ledger.runtime)
+    if options.command == "rebuild":
+        return tools.rebuild(options.view)
+    if options.command == "rewind":
+        return tools.rewind(options.name, ledger.host())
+    if options.command == "snapshots-drop":
+        return tools.drop_snapshots(options.category, options.id)
+    return tools.contract(options.output, f"ledger-fastapi {__version__}")
+
+
+def _conformance(ledger: Ledger, options: argparse.Namespace) -> int:
+    if not options.yes:
+        print("ledger: the suite writes streams in new test categories. Use a test database, and give --yes")
+        return 1
+    return Tools(ledger.runtime).conformance()
 
 
 def _consume(ledger: Ledger, options: argparse.Namespace) -> int:

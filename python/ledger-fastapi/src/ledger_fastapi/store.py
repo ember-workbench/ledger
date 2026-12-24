@@ -83,47 +83,29 @@ class SqlAlchemyStore:
             session.commit()
 
     def write(self, messages: Sequence[MessageData], stream_name: str, expected_version: int | None = None) -> int:
-        table = self.tables.messages
-        category = streams.category(stream_name)
         try:
             with self._session() as session, session.begin_nested():
-                self._lock(session, category)
-                current = session.scalar(select(func.max(table.c.position)).where(table.c.stream_name == stream_name))
-                check_expected_version(expected_version, current, stream_name)
-                ids = [message.id for message in messages]
-                if len(set(ids)) != len(ids) or session.scalar(select(exists().where(table.c.message_id.in_(ids)))):
-                    raise DuplicateMessageIdError("A message ID is already in the message store")
-
-                time = datetime.now(UTC).replace(tzinfo=None)
-                group_hash = streams.group_hash(streams.cardinal_id(stream_name))
-                position = -1 if current is None else int(current)
-                rows: list[dict[str, Any]] = []
-                for message in messages:
-                    position += 1
-                    metadata = dict(message.metadata or {})
-                    correlation = metadata.get("correlationStreamName")
-                    rows.append(
-                        {
-                            "message_id": message.id,
-                            "stream_name": stream_name,
-                            "category": category,
-                            "position": position,
-                            "type": message.type,
-                            "data": message.data or {},
-                            "metadata": metadata,
-                            "time": time,
-                            "group_hash": group_hash,
-                            "correlation": streams.category(correlation) if correlation else None,
-                            "causation_id": metadata.get("causationMessageId"),
-                        }
-                    )
+                self._lock(session, streams.category(stream_name))
+                current = self._check(session, messages, stream_name, expected_version)
+                rows = _rows_to_insert(messages, stream_name, current)
                 if rows:
-                    session.execute(insert(table), rows)
-                return position
+                    session.execute(insert(self.tables.messages), rows)
+                return current + len(rows)
         except IntegrityError as error:
             if "message_id" in str(error.orig):
                 raise DuplicateMessageIdError(str(error.orig)) from error
             raise ExpectedVersionError(f"A write to {stream_name} had a version conflict") from error
+
+    def _check(self, session: Session, messages: Sequence[MessageData], stream_name: str, expected_version: int | None) -> int:
+        """Checks the expected version and the message IDs of a write. Gives the version of the
+        stream, or -1 when it has no messages."""
+        table = self.tables.messages
+        current = session.scalar(select(func.max(table.c.position)).where(table.c.stream_name == stream_name))
+        check_expected_version(expected_version, current, stream_name)
+        ids = [message.id for message in messages]
+        if len(set(ids)) != len(ids) or session.scalar(select(exists().where(table.c.message_id.in_(ids)))):
+            raise DuplicateMessageIdError("A message ID is already in the message store")
+        return -1 if current is None else int(current)
 
     def read_stream(self, stream_name: str, position: int = 0, batch_size: int = 1000) -> list[MessageData]:
         table = self.tables.messages
@@ -135,6 +117,7 @@ class SqlAlchemyStore:
         )
         return self._rows(query)
 
+    # skillsaw-exempt CQ-PARAM: The MessageStore protocol of ledger-core sets these parameters
     def read_category(
         self,
         category: str,
@@ -210,6 +193,33 @@ class SqlAlchemyStore:
     def _rows(self, query: Select[Any]) -> list[MessageData]:
         with self._session(read=True) as session:
             return [_message(row) for row in session.execute(query).all()]
+
+
+def _rows_to_insert(messages: Sequence[MessageData], stream_name: str, current: int) -> list[dict[str, Any]]:
+    """The table rows of the messages, after the version `current` of the stream."""
+    category = streams.category(stream_name)
+    time = datetime.now(UTC).replace(tzinfo=None)
+    group_hash = streams.group_hash(streams.cardinal_id(stream_name))
+    rows: list[dict[str, Any]] = []
+    for position, message in enumerate(messages, start=current + 1):
+        metadata = dict(message.metadata or {})
+        correlation = metadata.get("correlationStreamName")
+        rows.append(
+            {
+                "message_id": message.id,
+                "stream_name": stream_name,
+                "category": category,
+                "position": position,
+                "type": message.type,
+                "data": message.data or {},
+                "metadata": metadata,
+                "time": time,
+                "group_hash": group_hash,
+                "correlation": streams.category(correlation) if correlation else None,
+                "causation_id": metadata.get("causationMessageId"),
+            }
+        )
+    return rows
 
 
 def _message(row: Row[Any]) -> MessageData:

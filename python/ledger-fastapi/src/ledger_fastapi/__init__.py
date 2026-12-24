@@ -88,6 +88,7 @@ class LedgerScribeCommand(ScribeCommand):
 class Ledger:
     """Ledger in one FastAPI app: the runtime, the Scribe commands and the router."""
 
+    # skillsaw-exempt CQ-PARAM: The public options of an app, each one keyword-only
     def __init__(
         self,
         *,
