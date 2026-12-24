@@ -9,6 +9,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from .entity import Entity
+from .fields import in_utc
 from .handler import Handler
 from .host import Host
 from .ids import uuid5
@@ -96,7 +97,7 @@ class FixedClock:
 def _time(value: datetime | str) -> datetime:
     if isinstance(value, str):
         value = datetime.fromisoformat(value.replace("Z", "+00:00"))
-    return value.astimezone(UTC)
+    return in_utc(value)
 
 
 class controls:  # noqa: N801 - a namespace, as Eventide's controls

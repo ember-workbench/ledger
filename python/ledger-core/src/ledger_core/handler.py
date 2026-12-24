@@ -9,6 +9,7 @@ from typing import Any, ClassVar
 from .casing import camelize
 from .entity import Entity
 from .errors import ConfigurationError
+from .fields import in_utc
 from .message import Command, Event, parse_time
 from .projection import Projection
 
@@ -80,7 +81,7 @@ class Handler:
         if value:
             return parse_time(value)
         if isinstance(self.command.time, datetime):
-            return self.command.time.astimezone(UTC)
+            return in_utc(self.command.time)
         return datetime.now(UTC)
 
     def __call__(self) -> tuple[list[Event], str, str | None]:

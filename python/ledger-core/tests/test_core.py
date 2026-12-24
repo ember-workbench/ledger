@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import time
+from collections.abc import Iterator
 from datetime import UTC, date, datetime, timedelta, timezone
 from pathlib import Path
 
@@ -27,6 +29,8 @@ from ledger_core import (
     stream_name,
 )
 from ledger_core.conformance import account, root
+from ledger_core.message import parse_time
+from ledger_core.testing import FixedClock
 
 CONTRACT_SCHEMA = json.loads((root() / "contract.schema.json").read_text("utf-8"))
 
@@ -197,3 +201,24 @@ def test_a_command_with_no_entity_id_is_not_sent() -> None:
         with pytest.raises(ConfigurationError, match="Open has no account_id"):
             runtime.send_command("account.open", data=data)
     assert store.read_category("account:command") == []
+
+
+@pytest.fixture
+def toronto(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    monkeypatch.setenv("TZ", "America/Toronto")
+    time.tzset()
+    yield
+    monkeypatch.undo()
+    time.tzset()
+
+
+def test_a_time_with_no_offset_is_in_utc_on_a_server_in_another_zone(toronto: None) -> None:
+    assert Order.from_data({"placedAt": "2026-03-01T14:30:00"}).to_data()["placedAt"] == "2026-03-01T14:30:00.000000Z"
+    assert parse_time("2026-03-01T14:30:00") == datetime(2026, 3, 1, 14, 30, tzinfo=UTC)
+    assert FixedClock("2026-03-01T14:30:00")() == datetime(2026, 3, 1, 14, 30, tzinfo=UTC)
+    assert FixedClock(datetime(2026, 3, 1, 14, 30))() == datetime(2026, 3, 1, 14, 30, tzinfo=UTC)
+    assert account.TouchClock.slot(datetime(2026, 3, 1)) == datetime(2026, 3, 1, tzinfo=UTC)
+    command = account.Deposit(account_id="a1", deposit_id="d1", amount=5)
+    command.time = datetime(2026, 3, 1, 14, 30)
+    assert account.AccountHandler(command, account.Account()).time == datetime(2026, 3, 1, 14, 30, tzinfo=UTC)
+    assert parse_time("2026-03-01T14:30:00-05:00") == datetime(2026, 3, 1, 19, 30, tzinfo=UTC)
