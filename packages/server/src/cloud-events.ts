@@ -1,5 +1,7 @@
 import { schemaVersionOf, type MessageData } from './message-data.js'
 
+const text = (value: number | null | undefined): string | null => (value === null || value === undefined ? null : String(value))
+
 /** The CloudEvents 1.0 form of a message, for other systems (conformance/README.md). */
 export function toCloudEvent(message: MessageData, options: { source: string }): Record<string, unknown> {
   const metadata = message.metadata ?? {}
@@ -12,7 +14,7 @@ export function toCloudEvent(message: MessageData, options: { source: string }):
     time: message.time ? message.time.toISOString() : null,
     datacontenttype: 'application/json',
     data: message.data,
-    ledgerposition: message.position === null || message.position === undefined ? null : String(message.position),
+    ledgerposition: text(message.position),
     ledgerglobalposition: message.globalPosition ? String(message.globalPosition) : null,
     ledgercausationid: metadata['causationMessageId'] ?? null,
     ledgercorrelation: metadata['correlationStreamName'] ?? null,

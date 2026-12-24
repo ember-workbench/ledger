@@ -180,6 +180,32 @@ export function event<F extends Fields>(type: string, fields: F, options: EventO
   return messageType('event', type, fields, options) as EventType<DataOf<F>>
 }
 
+/** The schema of an object with no field `omitted`. */
+function schemaWithout(schema: JsonSchema, omitted: string): JsonSchema {
+  const { properties, required } = schema as { properties: Record<string, unknown>; required: string[] }
+  const { [omitted]: _omitted, ...others } = properties
+  return { ...schema, properties: others, required: required.filter((name) => name !== omitted) }
+}
+
+const reservationOf = <D>({ category, field, rejection, reason }: NonNullable<CommandOptions<D>['reserve']>): Reservation => ({
+  category,
+  field,
+  rejection,
+  reason: reason ?? 'duplicate_reference',
+})
+
+/** The rejections of a command, first the one of its reservation: one entry for each event, with each reason one time. */
+function rejectionsOf(reservation: Reservation | null, rejects: Rejection[]): Rejection[] {
+  const reserved = reservation ? [{ event: reservation.rejection, reasons: [reservation.reason] }] : []
+  const merged: Rejection[] = []
+  for (const { event, reasons } of [...reserved, ...rejects]) {
+    const entry = merged.find((item) => item.event === event)
+    if (entry) entry.reasons = [...new Set([...entry.reasons, ...reasons])]
+    else merged.push({ event, reasons: [...reasons] })
+  }
+  return merged
+}
+
 /** Defines a command: a request for a change. A handler can reject it. */
 export function command<F extends Fields>(
   type: string,
@@ -188,19 +214,7 @@ export function command<F extends Fields>(
 ): CommandType<DataOf<F>> {
   const base = messageType('command', type, fields, options)
   if (!(options.idField in fields)) throw new ConfigurationError(`${type}: the ID field ${options.idField} is not a field`)
-  const rejections: Rejection[] = []
-  const addRejection = (event: EventType<any>, reasons: string[]) => {
-    const entry = rejections.find((item) => item.event === event)
-    if (entry) entry.reasons = [...new Set([...entry.reasons, ...reasons])]
-    else rejections.push({ event, reasons: [...reasons] })
-  }
-  let reservation: Reservation | null = null
-  if (options.reserve) {
-    const reason = options.reserve.reason ?? 'duplicate_reference'
-    reservation = { category: options.reserve.category, field: options.reserve.field, rejection: options.reserve.rejection, reason }
-    addRejection(options.reserve.rejection, [reason])
-  }
-  for (const rejection of options.rejects ?? []) addRejection(rejection.event, rejection.reasons)
+  const reservation = options.reserve ? reservationOf(options.reserve) : null
   const needs = [...new Set([...(options.needs ?? []), ...(options.entityFrom ? [options.entityFrom] : [])])]
 
   return Object.assign(base, {
@@ -209,7 +223,7 @@ export function command<F extends Fields>(
     category: options.category ?? null,
     mode: options.mode ?? 'direct',
     reservation,
-    rejections,
+    rejections: rejectionsOf(reservation, options.rejects ?? []),
     title: options.title ?? null,
     needs,
     entityFrom: options.entityFrom ?? null,
@@ -219,11 +233,6 @@ export function command<F extends Fields>(
       if (id === null || id === undefined || id === '') throw new ConfigurationError(`${type} has no ${options.idField}`)
       return String(id)
     },
-    argumentsSchema() {
-      const schema = base.jsonSchema() as { properties: Record<string, unknown>; required: string[] }
-      if (!options.entityFrom) return schema
-      const { [options.idField]: _omitted, ...properties } = schema.properties
-      return { ...schema, properties, required: schema.required.filter((name) => name !== options.idField) }
-    },
+    argumentsSchema: () => (options.entityFrom ? schemaWithout(base.jsonSchema(), options.idField) : base.jsonSchema()),
   }) as CommandType<DataOf<F>>
 }

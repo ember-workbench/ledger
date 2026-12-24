@@ -36,23 +36,25 @@ export function scribeCommand(commandType: CommandType<any>, options: ScribeComm
         id: currentClientId(),
         metadata: id ? { userId: id } : {},
       })
-      if (result.replayed) {
-        const command = await options.runtime.messageStore.messageById(result.commandId)
-        if (!command || command.type !== commandType.type || String(command.metadata['userId'] ?? '') !== (id ?? '')) {
-          throw new HttpError(409, [
-            {
-              status: '409',
-              code: 'bad-header',
-              title: 'The client ID names another command',
-              detail: 'Send a new X-Command-Client-Id.',
-              source: { header: 'X-Command-Client-Id' },
-            },
-          ])
-        }
-      }
+      if (result.replayed) await checkReplay(options.runtime, result.commandId, commandType.type, id)
       return resultResponse(result, options.mount)
     },
   })
+}
+
+/** A client ID that names a command of another user, or of another type, gets a 409 with the code bad-header. */
+async function checkReplay(runtime: Runtime, commandId: string, type: string, userId: string | null): Promise<void> {
+  const command = await runtime.messageStore.messageById(commandId)
+  if (command && command.type === type && String(command.metadata['userId'] ?? '') === (userId ?? '')) return
+  throw new HttpError(409, [
+    {
+      status: '409',
+      code: 'bad-header',
+      title: 'The client ID names another command',
+      detail: 'Send a new X-Command-Client-Id.',
+      source: { header: 'X-Command-Client-Id' },
+    },
+  ])
 }
 
 /** One Scribe command definition for each command of the handlers of the runtime. */
