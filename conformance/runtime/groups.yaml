@@ -4,7 +4,8 @@
 # The operations (with the operations of runtime.yaml):
 #   run_host:        { member, size, host? }  Runs the consumers of a host that is one member of a
 #                    group. Each step starts a new host. Steps with the same name in `host` use one
-#                    host, as a process that goes on.
+#                    host, as a process that goes on. A member that the group does not have gives
+#                    { status: error }.
 #   rewind:          { name, member?, size? }  Moves the consumers with the name back to the start.
 #                    With a member and a size, it moves only that member.
 #   shared_position: { stream, message }  Writes the global position of a message to a stream, in the
@@ -303,4 +304,65 @@ cases:
       - run_host: { host: b, member: 0, size: 2 }
         expect: { handled: 1, skipped: 0 }
       - run_host: { host: a, member: 0, size: 2 }
+        expect: { handled: 0, skipped: 0 }
+
+  - name: a host refuses a member that its group does not have
+    steps:
+      - send: { id: $id.c1, type: account.open, data: { accountId: g1, customerId: "x" }, mode: async }
+        expect: { status: pending }
+      - run_host: { member: 2, size: 2 }
+        expect: { status: error }
+      - run_host: { member: -1, size: 2 }
+        expect: { status: error }
+      - run_host: { member: 0.5, size: 2 }
+        expect: { status: error }
+      - run_host: { member: null, size: 2 }
+        expect: { status: error }
+      - run_host: { member: 1, size: null }
+        expect: { status: error }
+      - run_host: { member: 1, size: 1 }
+        expect: { status: error }
+      - run_host: { member: 0, size: 0 }
+        expect: { status: error }
+      - stream: { name: "account:command+position-host" }
+        expect: { count: 0 }
+      - run_host: { member: 0, size: 2 }
+        expect: { handled: 1, skipped: 0 }
+
+  - name: a restart of one member after the last old host stops gives the group a new start
+    steps:
+      - send: { id: $id.c1, type: account.open, data: { accountId: g1, customerId: "x" }, mode: async }
+        expect: { status: pending }
+      - run_host: {}
+        expect: { handled: 1 }
+      - run_host: { host: a, member: 0, size: 2 }
+        expect: { handled: 0, skipped: 0 }
+      - run_host: { host: b, member: 1, size: 2 }
+        expect: { handled: 0, skipped: 0 }
+      # The old host, with no group, still runs, and writes its position to the shared stream.
+      - send: { id: $id.c2, type: account.open, data: { accountId: g2, customerId: "x" }, mode: async }
+        expect: { status: pending }
+      - send: { id: $id.c3, type: account.open, data: { accountId: g4, customerId: "x" }, mode: async }
+        expect: { status: pending }
+      - run_host: {}
+        expect: { handled: 2 }
+      - run_host: { host: a, member: 0, size: 2 }
+        expect: { skipped: 1 }
+      - run_host: { host: b, member: 1, size: 2 }
+        expect: { skipped: 1 }
+      # The old host stops. The new process of member 0 starts the group at the lowest position.
+      - run_host: { host: c, member: 0, size: 2 }
+        expect: { handled: 0, skipped: 1 }
+      - send: { id: $id.c4, type: account.open, data: { accountId: g5, customerId: "x" }, mode: async }
+        expect: { status: pending }
+      - send: { id: $id.c5, type: account.open, data: { accountId: g6, customerId: "x" }, mode: async }
+        expect: { status: pending }
+      - run_host: { host: c, member: 0, size: 2 }
+        expect: { skipped: 0 }
+      - run_host: { host: b, member: 1, size: 2 }
+        expect: { skipped: 0 }
+      # A later restart of each member gives no message again.
+      - run_host: { member: 0, size: 2 }
+        expect: { handled: 0, skipped: 0 }
+      - run_host: { member: 1, size: 2 }
         expect: { handled: 0, skipped: 0 }

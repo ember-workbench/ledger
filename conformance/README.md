@@ -76,10 +76,15 @@ one is a consumer with no group. The type of each message in these streams is `l
 A category with types joins with `+`: `account:command+position-host+0of2`.
 
 - `position` is the global position of the last message that the consumer handled, or 0.
-- `groupSize` is the size of the group that starts after `position`. A rewind and a rebuild of the
-  whole group write the size 1: each consumer, in a group of each size, starts there.
+- `groupSize` is the size of the group that starts after `position`. A rewind and a rebuild with no
+  member write the size 1, also when no group is there: each consumer, in a group of each size,
+  starts there. Ledger 0.1 ignores the key.
 - `groupStart` is the position, in the shared stream, of the start that the member follows. A
   position with a different `groupStart` is not valid.
+
+A member of a group has a number from 0 to the size less one. A consumer with a different number, or
+with only one of the member and the size, gives a `ConfigurationError` before its first read. A size
+of 1 with no member, and a member 0 with no size, are a consumer with no group.
 
 The rules use the last message of each stream:
 
@@ -90,7 +95,7 @@ The rules use the last message of each stream:
    `position` of the start, and writes that to its own stream.
 3. **In each other case, the member writes a new start**, at the lowest position of the consumers
    before it. The write has an expected version. When another member writes first, the member reads
-   the shared stream again.
+   the shared stream again. The member that writes a start writes one line to the log.
 4. **A member that runs keeps its start** when the shared stream gets a position with no `groupSize`,
    or the start of a group of a different size. Then a host of the old deploy still runs. A
    `groupSize` of 1 is a rewind or a rebuild: the member writes a new start (rule 3).

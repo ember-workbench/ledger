@@ -396,8 +396,11 @@ def test_the_rewind_command_moves_one_member_of_a_group() -> None:
     stream = "points:command+position-host+1of2"
     assert ledger_django.runtime().message_store.last_message(stream).data["position"] == 0  # type: ignore[union-attr]
     for options in ({"group_member": 1}, {"group_size": 2}):
-        with pytest.raises(CommandError, match="Give --group-member and --group-size together"):
-            call_command("ledger_rewind", "host", stdout=out, **options)
+        for command in (["ledger_rewind", "host"], ["ledger_consume", "--once"]):
+            with pytest.raises(CommandError, match="Give --group-member and --group-size together"):
+                call_command(*command, stdout=out, **options)
+    with pytest.raises(CommandError, match="A group of 2 has no member 2"):
+        call_command("ledger_consume", "--once", group_member=2, group_size=2, stdout=out)
 
 
 def test_the_consume_command_runs_until_sigterm(monkeypatch: pytest.MonkeyPatch) -> None:

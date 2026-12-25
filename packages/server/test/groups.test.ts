@@ -2,7 +2,7 @@
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { main } from '../src/cli.js'
-import { Consumer, Host, MemoryStore, positionStream, type NewMessage, type Runtime } from '../src/index.js'
+import { ConfigurationError, Consumer, Host, MemoryStore, positionStream, type NewMessage, type Runtime } from '../src/index.js'
 import { Tools } from '../src/tools.js'
 import { accountRuntime } from './support/account.js'
 
@@ -35,7 +35,6 @@ describe('the positions of a consumer', () => {
     expect(consumer(store).positionStream).toBe(SHARED)
     expect(consumer(store, 0, 1).positionStream).toBe(SHARED)
     expect(consumer(store, 1, 2).positionStream).toBe(`${SHARED}+1of2`)
-    expect(consumer(store, undefined, 2).positionStream).toBe(`${SHARED}+0of2`)
   })
 
   it('writes the same position as Ledger 0.1 for a consumer with no group', async () => {
@@ -56,7 +55,7 @@ describe('the positions of a consumer', () => {
       { position: 7, groupSize: 1 },
       { position: 7, groupSize: 2 },
     ])
-    expect(warnings).toEqual([])
+    expect(warnings).toEqual([`[ledger] the group of 2 starts after position 7 of ${SHARED}.`])
   })
 
   it('moves one member, also before its first read', async () => {
@@ -78,9 +77,38 @@ describe('the positions of a consumer', () => {
     expect(warnings[0]).toContain('docs/views-and-processes.md')
   })
 
-  it('starts a new group with no warning', async () => {
+  it('writes one line to the log for each start of a group', async () => {
+    const start = (size: number, position: number) => `[ledger] the group of ${size} starts after position ${position} of ${SHARED}.`
     expect(await consumer(store, 0, 2).position()).toBe(1)
-    expect(warnings).toEqual([])
+    await consumer(store, 1, 2).position()
+    await consumer(store, 0, 2).position()
+    expect(warnings).toEqual([start(2, 0)])
+    // A host of the old size starts again during a deploy, so the group of 3 starts two times.
+    for (const size of [3, 2, 3]) await consumer(store, 1, size).position()
+    expect(warnings).toEqual([start(2, 0), start(3, 0), start(2, 0), start(3, 0)])
+  })
+
+  it('refuses a member that the group does not have', () => {
+    const refused: [unknown, unknown, string][] = [
+      [2, 2, 'A group of 2 has no member 2: the members are from 0 to 1'],
+      [-1, 2, 'A group of 2 has no member -1: the members are from 0 to 1'],
+      [0.5, 2, 'A group of 2 has no member 0.5: the members are from 0 to 1'],
+      [Number.NaN, 2, 'A group of 2 has no member NaN: the members are from 0 to 1'],
+      ['1', 2, 'A group of 2 has no member 1: the members are from 0 to 1'],
+      [undefined, 2, 'Give the member and the size of the group together'],
+      [1, undefined, 'Give the member and the size of the group together'],
+      [1, 1, 'A group of 1 has no member 1: the members are from 0 to 0'],
+      [0, 0, 'The size of a group is a whole number of 1 or more, not 0'],
+      [0, 1.5, 'The size of a group is a whole number of 1 or more, not 1.5'],
+      [0, '2', 'The size of a group is a whole number of 1 or more, not 2'],
+    ]
+    for (const [member, size, message] of refused) {
+      const make = () => consumer(store, member as number | undefined, size as number | undefined)
+      expect(make, String([member, size])).toThrow(new ConfigurationError(message))
+    }
+    expect(consumer(store, 0).positionStream).toBe(SHARED)
+    expect(consumer(store, undefined, 1).positionStream).toBe(SHARED)
+    expect(consumer(store, 2, 3).positionStream).toBe(`${SHARED}+2of3`)
   })
 
   it('uses the start of the member that wrote it first', async () => {
@@ -151,8 +179,18 @@ describe('the tools for a group', () => {
   })
 })
 
-describe('ledger-ts rewind', () => {
+describe('ledger-ts host and rewind', () => {
   const module = join(import.meta.dirname, 'support', 'cli-runtime.ts')
+
+  it('runs a member, and refuses one of the two options alone', async () => {
+    const lines: string[] = []
+    const host = (...options: string[]) => main(['host', module, '--once', ...options], (line) => lines.push(line))
+    expect(await host('--group-member', '1', '--group-size', '2')).toBe(0)
+    expect(lines).toEqual([expect.stringContaining('skipped: 2')])
+    await expect(host('--group-member', '1')).rejects.toThrow('Give --group-member and --group-size together')
+    await expect(host('--group-size', '2')).rejects.toThrow('Give --group-member and --group-size together')
+    await expect(host('--group-member', '2', '--group-size', '2')).rejects.toThrow('A group of 2 has no member 2')
+  })
 
   it('takes a member and the size of its group', async () => {
     const lines: string[] = []

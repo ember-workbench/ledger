@@ -25,7 +25,7 @@ module Ledger
       @message_store = message_store
       @category = category
       @name = name
-      @size = size || 1
+      @size = checked_size(member, size)
       @shared = StreamName.position_stream(category, name)
       @stream = StreamName.position_stream(category, name, member: member || 0, size: @size)
       @start = nil
@@ -57,6 +57,21 @@ module Ledger
     end
 
     private
+
+    # The size of a group, or 1 for a consumer with no group. A member that the group does not have
+    # reads no message, or leaves the messages of a member with no consumer. Nothing else shows it,
+    # so it is an error.
+    def checked_size(member, size)
+      count = size || 1
+      unless count.is_a?(Integer) && count.positive?
+        raise ConfigurationError, "The size of a group is a whole number of 1 or more, not #{size}"
+      end
+      is_member = member.nil? ? count == 1 : member.is_a?(Integer) && (0...count).cover?(member)
+      return count if is_member
+      raise ConfigurationError, "Give the member and the size of the group together" if member.nil? || size.nil?
+
+      raise ConfigurationError, "A group of #{size} has no member #{member}: the members are from 0 to #{count - 1}"
+    end
 
     def read_alone(shared)
       return 0 unless shared
@@ -95,7 +110,7 @@ module Ledger
       position = shared ? lowest(shared) : 0
       version = append(@shared, { "position" => position, "groupSize" => @size },
                        expected_version: shared ? shared.position : -1)
-      warn_of(position) if shared && group_size_of(shared).nil?
+      tell(position, shared && group_size_of(shared).nil?)
       GroupStart.new(position, version)
     rescue ExpectedVersionError
       nil
@@ -125,10 +140,11 @@ module Ledger
       @message_store.write([MessageData.new(type: TYPE, data: data)], stream, expected_version: expected_version)
     end
 
-    def warn_of(position)
-      warn "[ledger] the group of #{@size} starts after position #{position} of #{@shared}. If a group of Ledger 0.1 " \
-           "wrote that position, its members can have lost messages before it: see \"Upgrade a group of Ledger 0.1\" " \
-           "in docs/views-and-processes.md"
+    # Writes one line to the log for each start: the members can get messages again after it.
+    def tell(position, can_have_lost)
+      lost = " If a group of Ledger 0.1 wrote that position, its members can have lost messages before it: " \
+             "see \"Upgrade a group of Ledger 0.1\" in docs/views-and-processes.md"
+      warn "[ledger] the group of #{@size} starts after position #{position} of #{@shared}.#{lost if can_have_lost}"
     end
   end
 end

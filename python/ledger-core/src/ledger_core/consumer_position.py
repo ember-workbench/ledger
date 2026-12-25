@@ -7,13 +7,18 @@ from dataclasses import dataclass
 from typing import Any
 
 from . import stream_name as streams
-from .errors import ExpectedVersionError
+from .errors import ConfigurationError, ExpectedVersionError
 from .message_data import MessageData
 from .message_store import MessageStore
 
 POSITION_TYPE = "ledger.position"
 
 log = logging.getLogger("ledger")
+
+_LOST = (
+    " If a group of Ledger 0.1 wrote that position, its members can have lost messages before it: "
+    'see "Upgrade a group of Ledger 0.1" in docs/views-and-processes.md'
+)
 
 
 @dataclass(frozen=True)
@@ -36,6 +41,21 @@ def _group_size_of(message: MessageData) -> int | None:
     return None if size is None else int(size)
 
 
+def _checked_size(member: int | None, size: int | None) -> int:
+    """The size of a group, or 1 for a consumer with no group. A member that the group does not have
+    reads no message, or leaves the messages of a member with no consumer. Nothing else shows it, so
+    it is an error."""
+    count = 1 if size is None else size
+    if not isinstance(count, int) or count < 1:
+        raise ConfigurationError(f"The size of a group is a whole number of 1 or more, not {size}")
+    is_member = count == 1 if member is None else isinstance(member, int) and member in range(count)
+    if is_member:
+        return count
+    if member is None or size is None:
+        raise ConfigurationError("Give the member and the size of the group together")
+    raise ConfigurationError(f"A group of {size} has no member {member}: the members are from 0 to {count - 1}")
+
+
 class ConsumerPosition:
     """The position of a consumer. "The positions of a consumer" in conformance/README.md has the
     rules, which are the same in each language:
@@ -52,7 +72,7 @@ class ConsumerPosition:
         self._store = store
         self._category = category
         self._name = name
-        self._size = size or 1
+        self._size = _checked_size(member, size)
         self._shared = streams.position_stream(category, name)
         self._start: GroupStart | None = None
         # The stream that has the position of this consumer.
@@ -120,14 +140,9 @@ class ConsumerPosition:
             version = self._append(self._shared, {"position": position, "groupSize": self._size}, expected)
         except ExpectedVersionError:
             return None
-        if shared and _group_size_of(shared) is None:
-            log.warning(
-                "the group of %s starts after position %s of %s. If a group of Ledger 0.1 wrote that position, its members can "
-                'have lost messages before it: see "Upgrade a group of Ledger 0.1" in docs/views-and-processes.md',
-                self._size,
-                position,
-                self._shared,
-            )
+        # One line for each start: the members can get messages again after it.
+        lost = _LOST if shared and _group_size_of(shared) is None else ""
+        log.warning("the group of %s starts after position %s of %s.%s", self._size, position, self._shared, lost)
         return GroupStart(position, version)
 
     def _lowest(self, shared: MessageData) -> int:

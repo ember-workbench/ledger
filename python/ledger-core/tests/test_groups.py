@@ -9,7 +9,7 @@ from typing import Any
 
 import pytest
 
-from ledger_core import Consumer, Host, MemoryStore, MessageData, Runtime
+from ledger_core import ConfigurationError, Consumer, Host, MemoryStore, MessageData, Runtime
 from ledger_core import stream_name as streams
 from ledger_core.conformance import account
 from ledger_core.message_store import MessageStore
@@ -57,7 +57,7 @@ def test_a_consumer_with_no_group_moves_each_group_with_one_message(caplog: pyte
     assert consumer(store).position() == 8
     assert consumer(store, 1, 2).position() == 8
     assert data_of(store, SHARED) == [{"position": 7, "groupSize": 1}, {"position": 7, "groupSize": 2}]
-    assert caplog.records == []
+    assert caplog.messages == [f"the group of 2 starts after position 7 of {SHARED}."]
 
 
 def test_a_member_moves_only_itself_also_before_its_first_read() -> None:
@@ -79,9 +79,48 @@ def test_the_log_tells_one_time_that_a_group_goes_on_from_a_position_with_no_gro
     assert "docs/views-and-processes.md" in record.getMessage()
 
 
-def test_a_new_group_starts_with_no_warning(caplog: pytest.LogCaptureFixture) -> None:
-    assert consumer(MemoryStore(), 0, 2).position() == 1
-    assert caplog.records == []
+def test_the_log_has_one_line_for_each_start_of_a_group(caplog: pytest.LogCaptureFixture) -> None:
+    def start(size: int) -> str:
+        return f"the group of {size} starts after position 0 of {SHARED}."
+
+    store = MemoryStore()
+    assert consumer(store, 0, 2).position() == 1
+    consumer(store, 1, 2).position()
+    consumer(store, 0, 2).position()
+    assert caplog.messages == [start(2)]
+    # A host of the old size starts again during a deploy, so the group of 3 starts two times.
+    for size in (3, 2, 3):
+        consumer(store, 1, size).position()
+    assert caplog.messages == [start(2), start(3), start(2), start(3)]
+    assert {record.levelno for record in caplog.records} == {logging.WARNING}
+
+
+@pytest.mark.parametrize(
+    ("member", "size", "message"),
+    [
+        (2, 2, "A group of 2 has no member 2: the members are from 0 to 1"),
+        (-1, 2, "A group of 2 has no member -1: the members are from 0 to 1"),
+        (0.5, 2, "A group of 2 has no member 0.5: the members are from 0 to 1"),
+        ("1", 2, "A group of 2 has no member 1: the members are from 0 to 1"),
+        (None, 2, "Give the member and the size of the group together"),
+        (1, None, "Give the member and the size of the group together"),
+        (1, 1, "A group of 1 has no member 1: the members are from 0 to 0"),
+        (0, 0, "The size of a group is a whole number of 1 or more, not 0"),
+        (0, 1.5, "The size of a group is a whole number of 1 or more, not 1.5"),
+        (0, "2", "The size of a group is a whole number of 1 or more, not 2"),
+    ],
+)
+def test_a_member_that_the_group_does_not_have_is_refused(member: Any, size: Any, message: str) -> None:
+    with pytest.raises(ConfigurationError) as raised:
+        consumer(MemoryStore(), member, size)
+    assert str(raised.value) == message
+
+
+def test_the_member_and_the_size_of_one_host_are_optional() -> None:
+    store = MemoryStore()
+    assert consumer(store, 0).position_stream == SHARED
+    assert consumer(store, None, 1).position_stream == SHARED
+    assert consumer(store, 2, 3).position_stream == f"{SHARED}+2of3"
 
 
 def test_a_member_uses_the_start_of_the_member_that_wrote_it_first() -> None:

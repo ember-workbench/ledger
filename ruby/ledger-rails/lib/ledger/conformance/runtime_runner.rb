@@ -86,7 +86,7 @@ module Ledger
         when "compare_entity" then compare_entity(args.fetch("id"))
         when "causation" then causation(args.fetch("stream"), args.fetch("position"))
         when "contract" then contract
-        when "run_host" then run_host(host_of(args))
+        when "run_host" then run_host(args)
         when "rewind" then host_of(args).rewind(args.fetch("name")) && nil
         when "shared_position" then shared_position(args.fetch("stream"), args.fetch("message"))
         when "view" then @runtime.view_named(args.fetch("name")).read(args.fetch("id"))
@@ -191,8 +191,14 @@ module Ledger
         nil
       end
 
-      # Runs the consumers of a host until a run reads no message.
-      def run_host(host)
+      # Runs the consumers of a host until a run reads no message. A member that the group does not
+      # have gives an error.
+      def run_host(args)
+        host = begin
+          host_of(args)
+        rescue ConfigurationError => e
+          return { "status" => "error", "error" => e.message }
+        end
         totals = Hash.new(0)
         50.times do
           counts = host.consume

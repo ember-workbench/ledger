@@ -20,6 +20,7 @@ import signal
 import sys
 from collections.abc import Sequence
 
+from ledger_core import Host
 from ledger_core.tools import Tools
 
 from . import Ledger, __version__
@@ -107,15 +108,20 @@ def _print(ledger: Ledger, options: argparse.Namespace) -> int:
     return tools.replay(options.stream)
 
 
+def _host(ledger: Ledger, options: argparse.Namespace, name: str = "host") -> Host:
+    """The host with `--group-member` and `--group-size`: one member of a group, or no group."""
+    if (options.group_member is None) != (options.group_size is None):
+        raise SystemExit("Give --group-member and --group-size together")
+    return ledger.host(name=name, group_member=options.group_member, group_size=options.group_size)
+
+
 def _change(ledger: Ledger, options: argparse.Namespace) -> int:
     """The commands that write to the message store, to a view or to a file."""
     tools = Tools(ledger.runtime)
     if options.command == "rebuild":
         return tools.rebuild(options.view)
     if options.command == "rewind":
-        if (options.group_member is None) != (options.group_size is None):
-            raise SystemExit("Give --group-member and --group-size together")
-        return tools.rewind(options.name, ledger.host(group_member=options.group_member, group_size=options.group_size))
+        return tools.rewind(options.name, _host(ledger, options))
     if options.command == "snapshots-drop":
         return tools.drop_snapshots(options.category, options.id)
     return tools.contract(options.output, f"ledger-fastapi {__version__}")
@@ -129,7 +135,7 @@ def _conformance(ledger: Ledger, options: argparse.Namespace) -> int:
 
 
 def _consume(ledger: Ledger, options: argparse.Namespace) -> int:
-    host = ledger.host(name=options.name, group_member=options.group_member, group_size=options.group_size)
+    host = _host(ledger, options, options.name)
     if options.once:
         counts = host.run_once()
         print(", ".join(f"{key}: {value}" for key, value in sorted(counts.items())) or "No messages")

@@ -394,8 +394,12 @@ class RuntimeRunner:
             self.named_hosts[name] = host
         return host
 
-    def _do_run_host(self, args: dict[str, Any]) -> dict[str, int]:
-        return self._run_host(self._host_of(args))
+    def _do_run_host(self, args: dict[str, Any]) -> dict[str, Any]:
+        try:
+            host = self._host_of(args)
+        except ConfigurationError as error:
+            return {"status": "error", "error": str(error)}
+        return self._run_host(host)
 
     def _do_rewind(self, args: dict[str, Any]) -> None:
         self._host_of(args).rewind(args["name"])

@@ -47,7 +47,7 @@ class GroupsTest < Minitest::Test
     assert_equal [{ "position" => 7, "groupSize" => 1 }], data_of(SHARED)
     assert_equal 8, consumer.position
     _out, warnings = capture_io { assert_equal 8, consumer(1, 2).position }
-    assert_empty warnings
+    assert_equal "[ledger] the group of 2 starts after position 7 of #{SHARED}.\n", warnings
     assert_equal [{ "position" => 7, "groupSize" => 1 }, { "position" => 7, "groupSize" => 2 }], data_of(SHARED)
   end
 
@@ -67,9 +67,37 @@ class GroupsTest < Minitest::Test
     assert_includes warnings, "docs/views-and-processes.md"
   end
 
-  def test_a_new_group_starts_with_no_warning
-    _out, warnings = capture_io { assert_equal 1, consumer(0, 2).position }
-    assert_empty warnings
+  def test_the_log_has_one_line_for_each_start_of_a_group
+    _out, warnings = capture_io do
+      assert_equal 1, consumer(0, 2).position
+      consumer(1, 2).position
+      consumer(0, 2).position
+      # A host of the old size starts again during a deploy, so the group of 3 starts two times.
+      [3, 2, 3].each { |size| consumer(1, size).position }
+    end
+    assert_equal [2, 3, 2, 3].map { |size| "[ledger] the group of #{size} starts after position 0 of #{SHARED}.\n" },
+                 warnings.lines
+  end
+
+  def test_a_member_that_the_group_does_not_have_is_refused
+    {
+      [2, 2] => "A group of 2 has no member 2: the members are from 0 to 1",
+      [-1, 2] => "A group of 2 has no member -1: the members are from 0 to 1",
+      [0.5, 2] => "A group of 2 has no member 0.5: the members are from 0 to 1",
+      ["1", 2] => "A group of 2 has no member 1: the members are from 0 to 1",
+      [nil, 2] => "Give the member and the size of the group together",
+      [1, nil] => "Give the member and the size of the group together",
+      [1, 1] => "A group of 1 has no member 1: the members are from 0 to 0",
+      [0, 0] => "The size of a group is a whole number of 1 or more, not 0",
+      [0, 1.5] => "The size of a group is a whole number of 1 or more, not 1.5",
+      [0, "2"] => "The size of a group is a whole number of 1 or more, not 2"
+    }.each do |group, message|
+      error = assert_raises(Ledger::ConfigurationError, group.inspect) { consumer(*group) }
+      assert_equal message, error.message
+    end
+    assert_equal SHARED, consumer(0).position_stream
+    assert_equal SHARED, consumer(nil, 1).position_stream
+    assert_equal "#{SHARED}+2of3", consumer(2, 3).position_stream
   end
 
   def test_a_member_uses_the_start_of_the_member_that_wrote_it_first

@@ -10,9 +10,9 @@ from typing import Any
 from django.core.management.base import BaseCommand, CommandParser
 from django.db import close_old_connections
 
-import ledger_django
-from ledger_core import Host
 from ledger_django.conf import ledger_settings
+
+from ._tools import group_host
 
 
 def _fresh_connections(read: Callable[[], Counter[str]]) -> Counter[str]:
@@ -33,13 +33,7 @@ class Command(BaseCommand):
         parser.add_argument("--once", action="store_true", help="Read each consumer one time, run the clocks, then stop.")
 
     def handle(self, *args: Any, **options: Any) -> None:
-        host = Host(
-            ledger_django.runtime(),
-            name=options["name"],
-            group_member=options["group_member"],
-            group_size=options["group_size"],
-            around=_fresh_connections,
-        )
+        host = group_host(options, name=options["name"], around=_fresh_connections)
         if options["once"]:
             counts = _fresh_connections(host.run_once)
             self.stdout.write(", ".join(f"{key}: {value}" for key, value in sorted(counts.items())) or "No messages")

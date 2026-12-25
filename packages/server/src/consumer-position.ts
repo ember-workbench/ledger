@@ -1,4 +1,4 @@
-import { ExpectedVersionError } from './errors.js'
+import { ConfigurationError, ExpectedVersionError } from './errors.js'
 import type { JsonObject, MessageData } from './message-data.js'
 import type { MessageStore, MessageWriter } from './message-store.js'
 import { positionStream } from './stream-name.js'
@@ -16,6 +16,20 @@ const positionOf = (message: MessageData): number => Number(message.data['positi
 /** The size of the group that a position in the shared stream starts. Null: a consumer with no group wrote it. */
 const groupSizeOf = (message: MessageData): number | null =>
   message.data['groupSize'] === undefined ? null : Number(message.data['groupSize'])
+
+/**
+ * The size of a group, or 1 for a consumer with no group. A member that the group does not have
+ * reads no message, or leaves the messages of a member with no consumer. Nothing else shows it, so
+ * it is an error.
+ */
+function checkedSize(member: number | null, size: number | null): number {
+  const count = size ?? 1
+  if (!Number.isInteger(count) || count < 1) throw new ConfigurationError(`The size of a group is a whole number of 1 or more, not ${size}`)
+  const isMember = member === null ? count === 1 : Number.isInteger(member) && member >= 0 && member < count
+  if (isMember) return count
+  if (member === null || size === null) throw new ConfigurationError('Give the member and the size of the group together')
+  throw new ConfigurationError(`A group of ${size} has no member ${member}: the members are from 0 to ${count - 1}`)
+}
 
 /**
  * The position of a consumer in the message store. "The positions of a consumer" in
@@ -37,7 +51,7 @@ export class ConsumerPosition {
 
   constructor(store: MessageStore, category: string, name: string, group: { member: number | null; size: number | null }) {
     this.#store = store
-    this.#size = group.size ?? 1
+    this.#size = checkedSize(group.member, group.size)
     this.#streamOf = (member, size) => positionStream(category, name, { member, size })
     this.stream = this.#streamOf(group.member ?? 0, this.#size)
   }
@@ -99,7 +113,7 @@ export class ConsumerPosition {
     const start = this.#message({ position, groupSize: this.#size })
     try {
       const version = await this.#store.write([start], this.#shared, { expectedVersion: shared ? shared.position : -1 })
-      if (shared && groupSizeOf(shared) === null) this.#warn(position)
+      this.#tell(position, shared !== null && groupSizeOf(shared) === null)
       return { position, version }
     } catch (error) {
       if (error instanceof ExpectedVersionError) return null
@@ -124,10 +138,11 @@ export class ConsumerPosition {
     return { type: POSITION_TYPE, data }
   }
 
-  #warn(position: number): void {
-    console.warn(
-      `[ledger] the group of ${this.#size} starts after position ${position} of ${this.#shared}. If a group of Ledger 0.1 wrote ` +
-        'that position, its members can have lost messages before it: see "Upgrade a group of Ledger 0.1" in docs/views-and-processes.md',
-    )
+  /** Writes one line to the log for each start: the members can get messages again after it. */
+  #tell(position: number, canHaveLost: boolean): void {
+    const lost =
+      ' If a group of Ledger 0.1 wrote that position, its members can have lost messages before it: ' +
+      'see "Upgrade a group of Ledger 0.1" in docs/views-and-processes.md'
+    console.warn(`[ledger] the group of ${this.#size} starts after position ${position} of ${this.#shared}.${canHaveLost ? lost : ''}`)
   }
 }

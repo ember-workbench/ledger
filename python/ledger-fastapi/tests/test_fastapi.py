@@ -486,8 +486,9 @@ def test_the_command_line_rewinds_each_member_or_one_member(capsys: pytest.Captu
         "ledger: the consumers named host start again from the first message (only member 1 of 2)",
     ]
     for options in (["--group-member", "1"], ["--group-size", "2"]):
-        with pytest.raises(SystemExit, match="Give --group-member and --group-size together"):
-            main([*rewind, *options])
+        for command in (rewind, ["consume", "test_fastapi:ledger", "--once"]):
+            with pytest.raises(SystemExit, match="Give --group-member and --group-size together"):
+                main([*command, *options])
 
 
 @pytest.fixture

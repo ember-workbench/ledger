@@ -6,7 +6,7 @@ import { parse } from 'yaml'
 import { toCloudEvent } from '../cloud-events.js'
 import { contract } from '../contract.js'
 import { Consumer, POSITION_TYPE } from '../consumer.js'
-import { DuplicateMessageIdError, ExpectedVersionError } from '../errors.js'
+import { ConfigurationError, DuplicateMessageIdError, ExpectedVersionError } from '../errors.js'
 import type { MessageData } from '../message-data.js'
 import { formatTime } from '../message.js'
 import type { MessageStore } from '../message-store.js'
@@ -380,7 +380,7 @@ export class RuntimeRunner {
         }
       }
       case 'run_host':
-        return this.runHost(this.hostOf(args))
+        return this.runHost(args)
       case 'rewind':
         await this.hostOf(args).rewind(args['name'])
         return null
@@ -427,8 +427,15 @@ export class RuntimeRunner {
     return null
   }
 
-  /** Runs the consumers of a host until a run reads no message. */
-  private async runHost(host: Host) {
+  /** Runs the consumers of a host until a run reads no message. A member that the group does not have gives an error. */
+  private async runHost(args: Record<string, any>) {
+    let host: Host
+    try {
+      host = this.hostOf(args)
+    } catch (error) {
+      if (error instanceof ConfigurationError) return { status: 'error', error: error.message }
+      throw error
+    }
     const totals: Record<string, number> = {}
     for (let round = 0; round < 50; round += 1) {
       const counts = await host.consume()
