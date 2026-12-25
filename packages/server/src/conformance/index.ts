@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { parse } from 'yaml'
 import { toCloudEvent } from '../cloud-events.js'
 import { contract } from '../contract.js'
-import { Consumer } from '../consumer.js'
+import { Consumer, POSITION_TYPE } from '../consumer.js'
 import { DuplicateMessageIdError, ExpectedVersionError } from '../errors.js'
 import type { MessageData } from '../message-data.js'
 import { formatTime } from '../message.js'
@@ -274,6 +274,7 @@ export interface RuntimeRunnerOptions {
 export class RuntimeRunner {
   #runtime!: Runtime
   #host!: Host
+  readonly #namedHosts = new Map<string, Host>()
 
   constructor(
     readonly store: MessageStore,
@@ -291,6 +292,7 @@ export class RuntimeRunner {
     await this.store.clear()
     this.#runtime = this.buildRuntime(this.store)
     this.#host = new Host(this.#runtime)
+    this.#namedHosts.clear()
     const vars = new Map<string, string>()
     for (const [index, raw] of kase.steps.entries()) await this.runStep(raw, vars, `step ${index + 1}`)
   }
@@ -378,10 +380,12 @@ export class RuntimeRunner {
         }
       }
       case 'run_host':
-        return this.runHost()
+        return this.runHost(this.hostOf(args))
       case 'rewind':
-        await this.#host.rewind(args['name'])
+        await this.hostOf(args).rewind(args['name'])
         return null
+      case 'shared_position':
+        return this.sharedPosition(args['stream'], args['message'])
       case 'view':
         if (!this.options.readView) throw new ConformanceFailure('The runner needs readView for the view operation')
         runtime.viewNamed(args['name'])
@@ -407,11 +411,27 @@ export class RuntimeRunner {
     }
   }
 
-  /** Runs the consumers until a run reads no message. */
-  private async runHost() {
+  /** The host of a step: the host of the case, or a member of a group. A member with a name in `host` goes on. */
+  private hostOf(args: Record<string, any>): Host {
+    if (args['size'] === undefined) return this.#host
+    const host = this.#namedHosts.get(args['host']) ?? new Host(this.#runtime, { groupMember: args['member'], groupSize: args['size'] })
+    if (args['host'] !== undefined) this.#namedHosts.set(args['host'], host)
+    return host
+  }
+
+  /** Writes the global position of a message to a stream, in the form of Ledger 0.1. */
+  private async sharedPosition(stream: string, id: string): Promise<null> {
+    const message = await this.store.messageById(id)
+    if (!message) throw new ConformanceFailure(`No message has the ID ${id}`)
+    await this.store.write([{ type: POSITION_TYPE, data: { position: message.globalPosition } }], stream)
+    return null
+  }
+
+  /** Runs the consumers of a host until a run reads no message. */
+  private async runHost(host: Host) {
     const totals: Record<string, number> = {}
     for (let round = 0; round < 50; round += 1) {
-      const counts = await this.#host.consume()
+      const counts = await host.consume()
       if (Object.values(counts).reduce((sum, value) => sum + value, 0) === 0) break
       for (const [key, value] of Object.entries(counts)) totals[key] = (totals[key] ?? 0) + value
     }

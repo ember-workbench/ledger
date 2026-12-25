@@ -61,7 +61,8 @@ module Ledger
     def stop = @stop = true
 
     # Moves each consumer with the name back to the start of its category. The next run gives it
-    # each message again.
+    # each message again. A host with no group moves each member of a group. A member moves only
+    # itself.
     def rewind(name)
       selected = consumers.map(&:first).select { |consumer| consumer.name == name.to_s }
       raise ConfigurationError, "No consumer is named #{name}" if selected.empty?

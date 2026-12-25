@@ -22,7 +22,7 @@ import yaml
 
 from .. import stream_name as streams
 from ..cloud_events import to_cloud_event
-from ..consumer import Consumer
+from ..consumer import POSITION_TYPE, Consumer
 from ..contract import contract
 from ..errors import ConfigurationError, DuplicateMessageIdError, ExpectedVersionError
 from ..host import Host
@@ -269,6 +269,7 @@ class RuntimeRunner:
         self.clock = clock
         self.runtime: Runtime | None = None
         self.host: Host
+        self.named_hosts: dict[str, Host] = {}
 
     @staticmethod
     def cases() -> list[dict[str, Any]]:
@@ -278,6 +279,7 @@ class RuntimeRunner:
         self.store.clear()  # type: ignore[attr-defined]
         self.runtime = self.runtime_factory(self.store)
         self.host = Host(self.runtime)
+        self.named_hosts = {}
         variables: dict[tuple[str, str], str] = {}
         for number, raw in enumerate(case["steps"], start=1):
             self._run_step(raw, variables, f"step {number}")
@@ -380,11 +382,30 @@ class RuntimeRunner:
             "presenters": sorted(presenter["name"] for presenter in built["presenters"]),
         }
 
-    def _do_run_host(self, _args: Any) -> dict[str, int]:
-        return self._run_host()
+    def _host_of(self, args: dict[str, Any]) -> Host:
+        """The host of a step: the host of the case, or a member of a group. A member with a name
+        in `host` goes on."""
+        if "size" not in args:
+            return self.host
+        name = args.get("host")
+        host = self.named_hosts.get(name) if name else None
+        host = host or Host(self._current, group_member=args["member"], group_size=args["size"])
+        if name:
+            self.named_hosts[name] = host
+        return host
+
+    def _do_run_host(self, args: dict[str, Any]) -> dict[str, int]:
+        return self._run_host(self._host_of(args))
 
     def _do_rewind(self, args: dict[str, Any]) -> None:
-        self.host.rewind(args["name"])
+        self._host_of(args).rewind(args["name"])
+
+    def _do_shared_position(self, args: dict[str, Any]) -> None:
+        """Writes the global position of a message to a stream, in the form of Ledger 0.1."""
+        message = self.store.message_by_id(args["message"])
+        if message is None:
+            raise Failure(f"No message has the ID {args['message']}")
+        self.store.write([MessageData(type=POSITION_TYPE, data={"position": message.global_position})], args["stream"])
 
     def _do_view(self, args: dict[str, Any]) -> Any:
         reader: Any = self._current.view_named(args["name"])
@@ -409,11 +430,12 @@ class RuntimeRunner:
     def _do_drop_snapshots(self, args: dict[str, Any]) -> dict[str, int]:
         return {"dropped": Inspector(self._current).drop_snapshots(args["category"], args.get("id"))}
 
-    def _run_host(self) -> dict[str, int]:
-        """Runs the consumers until a run reads no message."""
+    @staticmethod
+    def _run_host(host: Host) -> dict[str, int]:
+        """Runs the consumers of a host until a run reads no message."""
         totals: Counter[str] = Counter()
         for _round in range(50):
-            counts = self.host.consume()
+            counts = host.consume()
             if sum(counts.values()) == 0:
                 break
             totals.update(counts)

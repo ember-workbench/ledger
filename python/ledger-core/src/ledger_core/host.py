@@ -115,7 +115,8 @@ class Host:
 
     def rewind(self, name: str) -> None:
         """Moves each consumer with the name back to the start of its category. The next run
-        gives it each message again."""
+        gives it each message again. A host with no group moves each member of a group. A member
+        moves only itself."""
         selected = [consumer for consumer, _handle in self.consumers if consumer.name == name]
         if not selected:
             raise ConfigurationError(f"No consumer is named {name}")

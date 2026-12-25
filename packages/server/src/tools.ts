@@ -54,10 +54,16 @@ export class Tools {
     return 0
   }
 
-  /** Moves the consumers with the name back to the start. Stop the host first: a host that runs keeps its position in memory, and writes it again. */
+  /**
+   * Moves the consumers with the name back to the start: each member of a group, or one member when
+   * the host is that member. Stop the hosts first: a host that runs keeps its position in memory,
+   * and writes it again.
+   */
   async rewind(name: string, host: Host = new Host(this.runtime)): Promise<number> {
     await host.rewind(name)
-    this.out(`ledger: the consumers named ${name} start again from the first message`)
+    const { groupMember, groupSize } = host.consumers[0]![0]
+    const only = (groupSize ?? 1) > 1 ? ` (only member ${groupMember ?? 0} of ${groupSize})` : ''
+    this.out(`ledger: the consumers named ${name} start again from the first message${only}`)
     return 0
   }
 
