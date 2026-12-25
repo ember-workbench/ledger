@@ -4,6 +4,11 @@
   "description": "Event sourcing on the Node server for Ember apps: commands, events, entities, projections, snapshots, consumers, and Scribe commands.",
   "license": "MIT",
   "author": "Joe Gaudet",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ember-workbench/ledger.git",
+    "directory": "packages/server"
+  },
   "homepage": "https://ember-workbench.dev/",
   "type": "module",
   "exports": {
