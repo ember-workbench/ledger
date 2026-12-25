@@ -36,7 +36,9 @@ def ledger_tables(name: str = "ledger_messages", metadata: MetaData | None = Non
         Column("metadata", JSON, nullable=False),
         Column(
             "time",
-            DateTime().with_variant(postgresql.TIMESTAMP(precision=6), "postgresql").with_variant(mysql.DATETIME(fsp=6), "mysql"),
+            DateTime()
+            .with_variant(postgresql.TIMESTAMP(precision=6), "postgresql")
+            .with_variant(mysql.DATETIME(fsp=6), "mysql", "mariadb"),
             nullable=False,
         ),
         Column("group_hash", BigInteger, nullable=False),

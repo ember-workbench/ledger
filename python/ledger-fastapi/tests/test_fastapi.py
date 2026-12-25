@@ -4,8 +4,11 @@ from __future__ import annotations
 
 import json
 import re
+import subprocess
+import sys
 import uuid
 from collections.abc import Iterator
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -17,12 +20,23 @@ from ledger_fastapi_testsupport import engine_for
 from scribe_fastapi import Registry, Scribe
 from scribe_fastapi.models import Base as ScribeBase
 from scribe_fastapi.models import CommandRun
-from sqlalchemy import BigInteger, Integer, String, delete, select, update
+from sqlalchemy import BigInteger, Integer, String, create_engine, delete, select, update
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
+from sqlalchemy.schema import CreateTable
 
-from ledger_core import ConfigurationError, MemoryPublisher, View, apply
+from ledger_core import (
+    ConfigurationError,
+    DuplicateMessageIdError,
+    ExpectedVersionError,
+    MemoryPublisher,
+    MessageData,
+    Presenter,
+    View,
+    apply,
+)
+from ledger_core import stream_name as streams
 from ledger_core.conformance import points, root
-from ledger_fastapi import Ledger, SqlAlchemyStore
+from ledger_fastapi import Ledger, SqlAlchemyStore, ledger_tables
 from ledger_fastapi.cli import main
 
 ENGINE = engine_for("sqlite")
@@ -272,6 +286,26 @@ def test_a_presenter_has_a_policy(client: TestClient) -> None:
     assert get(client, "/ledger/presenters/nothing/a1", "alice")[0] == 404
 
 
+def test_a_presenter_gives_times_and_dates_as_text() -> None:
+    def present(_account: Any, _at: datetime) -> dict[str, Any]:
+        return {"at": datetime(2026, 1, 2, 3, 4, 5, 678000, tzinfo=UTC), "day": date(2026, 1, 2), "days": [date(2026, 1, 3)]}
+
+    presenter = Presenter("times", category="points", present=present, allowed=lambda _user, _id: True)
+    other = Ledger(session_factory=SESSIONS, handlers=[points.PointsHandler], presenters=[presenter], get_user=current_user)
+    times_app = FastAPI()
+    other.mount(times_app)
+    with TestClient(times_app) as times_client:
+        status, body = get(times_client, "/ledger/presenters/times/a1", "alice")
+    assert status == 200
+    assert body["data"] == {"at": "2026-01-02T03:04:05.678Z", "day": "2026-01-02", "days": ["2026-01-03"]}
+
+
+def test_the_time_column_has_microseconds_on_mysql_and_mariadb() -> None:
+    for url in ("mysql+mysqldb://host/name", "mariadb+mysqldb://host/name"):
+        ddl = str(CreateTable(ledger_tables().messages).compile(create_engine(url)))
+        assert "time DATETIME(6) NOT NULL" in ddl, url
+
+
 def test_the_topic_policy_for_dovetail(client: TestClient) -> None:
     client_id = str(uuid.uuid4())
     run_command(client, "points.open", {"accountId": "a1", "owner": "alice"}, client_id=client_id)
@@ -308,6 +342,43 @@ def test_topics_are_published_after_the_commit() -> None:
         session.commit()
     topics = ["ledger.command." if topic.startswith("ledger.command.") else topic for topic, _payload in PUBLISHER.publications]
     assert topics == ["ledger.command.", "ledger.entity.points-a2"]
+
+
+def test_the_rollback_of_a_savepoint_of_the_app_drops_its_topics() -> None:
+    store = ledger.store
+    assert isinstance(store, SqlAlchemyStore)
+    with SESSIONS() as session, store.bind(session):
+        ledger.runtime.send_command("points.open", data={"accountId": "b1", "owner": "alice"})
+        savepoint = session.begin_nested()
+        with session.begin_nested():
+            ledger.runtime.send_command("points.open", data={"accountId": "b2", "owner": "alice"})
+        ledger.runtime.send_command("points.open", data={"accountId": "b3", "owner": "alice"})
+        savepoint.rollback()
+        with session.begin_nested():
+            ledger.runtime.send_command("points.open", data={"accountId": "b4", "owner": "alice"})
+        session.commit()
+    entities = [topic for topic, _payload in PUBLISHER.publications if topic.startswith("ledger.entity.")]
+    assert entities == ["ledger.entity.points-b1", "ledger.entity.points-b4"]
+    assert ledger.store.read_stream("points-b2") == ledger.store.read_stream("points-b3") == []
+
+
+def test_a_publisher_that_fails_after_the_commit_does_not_fail_the_commit(caplog: pytest.LogCaptureFixture) -> None:
+    published: list[str] = []
+
+    class Failing:
+        def publish(self, topic: str, payload: dict[str, Any]) -> None:
+            published.append(topic)
+            raise RuntimeError("the publisher is down")
+
+    other = Ledger(session_factory=SESSIONS, handlers=[points.PointsHandler], get_user=current_user, publisher=Failing())
+    store = other.store
+    assert isinstance(store, SqlAlchemyStore)
+    with SESSIONS() as session, store.bind(session):
+        other.runtime.send_command("points.open", data={"accountId": "a10", "owner": "alice"})
+        session.commit()
+    assert [topic.split(".")[1] for topic in published] == ["command", "entity"]
+    assert "publish failed: the publisher is down" in caplog.text
+    assert store.stream_version("points-a10") == 1
 
 
 def test_the_scribe_catalog_has_the_ledger_commands(client: TestClient) -> None:
@@ -404,6 +475,74 @@ def test_the_command_line_reads_the_streams(client: TestClient, capsys: pytest.C
     assert capsys.readouterr().out == "ledger: dropped the snapshots of 0 entities\n"
     with pytest.raises(ConfigurationError):  # an inline view has no consumer
         main(["rewind", "test_fastapi:ledger", "points_balances"])
+
+
+@pytest.fixture
+def script(tmp_path: Path) -> list[str]:
+    """The console script. The folder tmp_path has the app folder_app:ledger, with a memory store."""
+    (tmp_path / "folder_app.py").write_text(
+        "from ledger_core import MemoryStore\n"
+        "from ledger_core.conformance import points\n"
+        "from ledger_fastapi import Ledger\n"
+        "ledger = Ledger(session_factory=None, store=MemoryStore(), handlers=[points.PointsHandler], get_user=lambda: None)\n",
+        "utf-8",
+    )
+    return [str(Path(sys.executable).with_name("ledger-fastapi"))]
+
+
+def test_the_console_script_finds_an_app_in_the_current_folder(tmp_path: Path, script: list[str]) -> None:
+    done = subprocess.run([*script, "streams", "folder_app:ledger", "points"], cwd=tmp_path, capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.startswith("stream")
+
+
+def test_the_host_of_the_command_line_stops_on_sigterm(tmp_path: Path, script: list[str]) -> None:
+    code = "import sys, ledger_fastapi.cli as cli; from ledger_core import Host; run = Host.run_once\n"
+    code += "def run_once(host):\n    print('ran', flush=True)\n    return run(host)\n"
+    code += "Host.run_once = run_once\nsys.exit(cli.main(['consume', 'folder_app:ledger', '--interval', '0.01']))"
+    with subprocess.Popen([sys.executable, "-c", code], cwd=tmp_path, stdout=subprocess.PIPE, text=True) as host:
+        assert host.stdout is not None
+        assert host.stdout.readline() == "ran\n"
+        host.terminate()
+        host.communicate(timeout=20)
+    assert host.returncode == 0
+
+
+def test_the_command_line_refuses_a_target_that_is_not_a_ledger() -> None:
+    with pytest.raises(SystemExit, match="Give the Ledger object as module:attribute, not test_fastapi"):
+        main(["streams", "test_fastapi", "points"])
+    with pytest.raises(SystemExit, match="test_fastapi:app is not a Ledger object"):
+        main(["streams", "test_fastapi:app", "points"])
+
+
+def test_a_write_that_breaks_a_unique_index_gives_a_ledger_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    store = ledger.store
+    assert isinstance(store, SqlAlchemyStore)
+    real_hash = streams.group_hash
+    first = MessageData(type="First")
+
+    def race(stream: str, message: MessageData) -> None:
+        """Writes `first` after the checks of the write of `message`, before its insert."""
+
+        def group_hash(value: str | None) -> int:
+            monkeypatch.setattr(streams, "group_hash", real_hash)
+            store.write([first], "race-1")
+            return real_hash(value)
+
+        monkeypatch.setattr(streams, "group_hash", group_hash)
+        with SESSIONS() as session, store.bind(session):
+            store.write([message], stream)
+
+    with pytest.raises(ExpectedVersionError, match="A write to race-1 had a version conflict"):
+        race("race-1", MessageData(type="Second"))
+    with pytest.raises(DuplicateMessageIdError, match="UNIQUE constraint failed: ledger_messages.message_id"):
+        race("other-1", MessageData(type="Second", id=first.id))
+
+
+def test_a_write_of_no_messages_gives_the_version() -> None:
+    assert ledger.store.write([], "empty-1") == -1
+    ledger.store.write([MessageData(type="One"), MessageData(type="Two")], "empty-1")
+    assert ledger.store.write([], "empty-1", expected_version=1) == 1
 
 
 def test_the_command_line_runs_the_store_suite(capsys: pytest.CaptureFixture[str]) -> None:
