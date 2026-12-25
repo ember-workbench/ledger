@@ -32,12 +32,16 @@ messages of one stream go to the same member, so their order stays correct.
 
 | Server  | Start member 0 of a group of 2                                             |
 | ------- | -------------------------------------------------------------------------- |
-| Rails   | `Ledger::Rails::Host.new(group_member: 0, group_size: 2).run`              |
+| Rails   | `bin/rails runner 'Ledger::Rails::Host.new(group_member: 0, group_size: 2).run'` |
 | Django  | `python manage.py ledger_consume --group-member 0 --group-size 2`          |
 | FastAPI | `ledger-fastapi consume myapp.ledger:ledger --group-member 0 --group-size 2` |
 | Node    | `npx ledger-ts host ./dist/ledger.js --group-member 0 --group-size 2`      |
 
 Run one host for each member. The messages of a member with no host wait for it.
+
+Give each host the member and the size. The members count from 0: a group of 2 has the members 0
+and 1. A host does not start with a different number, or with only one of the two options. It gives
+a `ConfigurationError`, because no host handles the messages of a member that is missing.
 
 Each member keeps its position in its own stream, `<category>:position-<name>+<member>of<size>`, for
 example `account:command+position-host+0of2`. A group of one is a consumer with no group: it uses
@@ -46,6 +50,10 @@ the same in each language, so a Rails host and a Node host can be members of one
 
 `streams account:command+position` lists the streams of the positions. The last message of a stream
 has the position. The stream of a member that has no messages to handle does not change.
+
+Each start of a group writes one line to the log for each consumer, for example `the group of 2 starts
+after position 200 of account:command+position-host`. The members can get the messages after that
+position again.
 
 ### Change the size of a group
 
@@ -57,11 +65,17 @@ can get messages again. The runtime skips a command that is handled. The same ru
 change from one host to a group, or from a group to one host. If there was a group of the same size
 before the one host, the members can start at the positions of that time, and read more messages again.
 
-You can also start the new hosts before you stop the old hosts. No message is lost. For that time,
-two hosts can handle the same message at the same time. Two hosts with the same member number, as in
-a rolling deploy, do this too. The runtime handles a command one time only. A view must lock its row
-before it compares the version, or a late write can put back an old row. If a view does not do this,
-stop the old hosts first, or rebuild the view after the deploy.
+You can also start the new hosts before you stop the old hosts. No message is lost. Then do one more
+step:
+
+- **When the last old host is stopped, restart one new host.** The group then writes a new start. If
+  you do not, the next restart of a host gives the group each message again since the old host
+  stopped. The runtime skips the commands, but each async view and each process does its work again.
+
+While the old and the new hosts run, two hosts can handle the same message at the same time. Two hosts
+with the same member number, as in a rolling deploy, do this too. The runtime handles a command one
+time only. A view must lock its row before it compares the version, or a late write can put back an
+old row. If a view does not do this, stop the old hosts first, or rebuild the view after the deploy.
 
 ### Upgrade a group of Ledger 0.1
 
@@ -70,11 +84,20 @@ so a member started after the position of a different member. Commands stayed `p
 views and processes did not get all their events. A host with no group did not have this defect.
 
 After the upgrade, the group starts at the last position in that stream, and writes a warning to the
-log one time for each consumer. It does **not** handle the messages that it lost before: old commands
-do not run again without your decision. To find and handle them:
+log for each consumer. It does **not** handle the messages that it lost before: old commands do not
+run again without your decision.
+
+Before the deploy, look at the options of each host. Ledger 0.1 accepted a member number that the
+group does not have, for example the members 1 and 2 of a group of 2, and it did not handle the
+messages of member 0. A host of the new version does not start with such a number, or with only one of
+the two options. If a number was wrong, correct it, and then do each step below.
+
+To find and handle the lost messages:
 
 1. Stop each host of the group. Deploy the new version. Start the hosts. A rolling deploy is
-   possible, but an old host loses messages until it stops.
+   possible, but an old host loses messages until it stops. After a rolling deploy, when the last old
+   host is stopped, restart one new host. The group then writes a new start. If you do not, the next
+   restart of a host gives the group each message again since the old host stopped.
 2. When the last old host is stopped, find the commands with no result:
 
    ```sql
@@ -107,6 +130,11 @@ do not run again without your decision. To find and handle them:
 
 If your hosts have a `--name`, call `rewind` on a host with that name in a console, for example
 `Host(runtime, name="orders").rewind("orders")`.
+
+You can go back to Ledger 0.1. A group of 0.1 then goes on from the last position in the shared stream.
+That is the start of the group, and it can be before the first message of the category. So the group
+gets each message after it again. The runtime skips the commands that are handled. The group also loses
+messages again, as before. A host with no group goes on from its last position.
 
 ## Views
 

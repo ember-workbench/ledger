@@ -125,7 +125,7 @@ messages of one stream go to the same member, so their order stays correct.</p>
 </thead>
 <tbody><tr>
 <td>Rails</td>
-<td><code>Ledger::Rails::Host.new(group_member: 0, group_size: 2).run</code></td>
+<td><code>bin/rails runner &#39;Ledger::Rails::Host.new(group_member: 0, group_size: 2).run&#39;</code></td>
 </tr>
 <tr>
 <td>Django</td>
@@ -141,12 +141,17 @@ messages of one stream go to the same member, so their order stays correct.</p>
 </tr>
 </tbody></table></div>
 <p>Run one host for each member. The messages of a member with no host wait for it.</p>
+<p>Give each host the member and the size. The members count from 0: a group of 2 has the members 0
+and 1. A host does not start with a different number, or with only one of the two options. It gives
+a <code>ConfigurationError</code>, because no host handles the messages of a member that is missing.</p>
 <p>Each member keeps its position in its own stream, <code>&lt;category&gt;:position-&lt;name&gt;+&lt;member&gt;of&lt;size&gt;</code>, for
 example <code>account:command+position-host+0of2</code>. A group of one is a consumer with no group: it uses
 <code>&lt;category&gt;:position-&lt;name&gt;</code>. <a href="conformance.html#the-positions-of-a-consumer">The rules</a> are
 the same in each language, so a Rails host and a Node host can be members of one group.</p>
 <p><code>streams account:command+position</code> lists the streams of the positions. The last message of a stream
 has the position. The stream of a member that has no messages to handle does not change.</p>
+<p>Each start of a group writes one line to the log for each consumer, for example <code>the group of 2 starts after position 200 of account:command+position-host</code>. The members can get the messages after that
+position again.</p>
 <h3 id="change-the-size-of-a-group">Change the size of a group</h3>
 <ol>
 <li>Stop each host.</li>
@@ -156,21 +161,34 @@ has the position. The stream of a member that has no messages to handle does not
 can get messages again. The runtime skips a command that is handled. The same rule applies when you
 change from one host to a group, or from a group to one host. If there was a group of the same size
 before the one host, the members can start at the positions of that time, and read more messages again.</p>
-<p>You can also start the new hosts before you stop the old hosts. No message is lost. For that time,
-two hosts can handle the same message at the same time. Two hosts with the same member number, as in
-a rolling deploy, do this too. The runtime handles a command one time only. A view must lock its row
-before it compares the version, or a late write can put back an old row. If a view does not do this,
-stop the old hosts first, or rebuild the view after the deploy.</p>
+<p>You can also start the new hosts before you stop the old hosts. No message is lost. Then do one more
+step:</p>
+<ul>
+<li><strong>When the last old host is stopped, restart one new host.</strong> The group then writes a new start. If
+you do not, the next restart of a host gives the group each message again since the old host
+stopped. The runtime skips the commands, but each async view and each process does its work again.</li>
+</ul>
+<p>While the old and the new hosts run, two hosts can handle the same message at the same time. Two hosts
+with the same member number, as in a rolling deploy, do this too. The runtime handles a command one
+time only. A view must lock its row before it compares the version, or a late write can put back an
+old row. If a view does not do this, stop the old hosts first, or rebuild the view after the deploy.</p>
 <h3 id="upgrade-a-group-of-ledger-01">Upgrade a group of Ledger 0.1</h3>
 <p><strong>In Ledger 0.1, a consumer group lost messages.</strong> The members wrote their positions to one stream,
 so a member started after the position of a different member. Commands stayed <code>pending</code>, and async
 views and processes did not get all their events. A host with no group did not have this defect.</p>
 <p>After the upgrade, the group starts at the last position in that stream, and writes a warning to the
-log one time for each consumer. It does <strong>not</strong> handle the messages that it lost before: old commands
-do not run again without your decision. To find and handle them:</p>
+log for each consumer. It does <strong>not</strong> handle the messages that it lost before: old commands do not
+run again without your decision.</p>
+<p>Before the deploy, look at the options of each host. Ledger 0.1 accepted a member number that the
+group does not have, for example the members 1 and 2 of a group of 2, and it did not handle the
+messages of member 0. A host of the new version does not start with such a number, or with only one of
+the two options. If a number was wrong, correct it, and then do each step below.</p>
+<p>To find and handle the lost messages:</p>
 <ol>
 <li><p>Stop each host of the group. Deploy the new version. Start the hosts. A rolling deploy is
-possible, but an old host loses messages until it stops.</p>
+possible, but an old host loses messages until it stops. After a rolling deploy, when the last old
+host is stopped, restart one new host. The group then writes a new start. If you do not, the next
+restart of a host gives the group each message again since the old host stopped.</p>
 </li>
 <li><p>When the last old host is stopped, find the commands with no result:</p>
 <pre><code class="language-sql"><span class="token keyword">SELECT</span> c<span class="token punctuation">.</span>global_position<span class="token punctuation">,</span> c<span class="token punctuation">.</span><span class="token keyword">time</span><span class="token punctuation">,</span> c<span class="token punctuation">.</span>stream_name<span class="token punctuation">,</span> c<span class="token punctuation">.</span><span class="token keyword">type</span><span class="token punctuation">,</span> c<span class="token punctuation">.</span>message_id
@@ -222,6 +240,10 @@ that it did not get before.</p>
 </tbody></table></div>
 <p>If your hosts have a <code>--name</code>, call <code>rewind</code> on a host with that name in a console, for example
 <code>Host(runtime, name=&quot;orders&quot;).rewind(&quot;orders&quot;)</code>.</p>
+<p>You can go back to Ledger 0.1. A group of 0.1 then goes on from the last position in the shared stream.
+That is the start of the group, and it can be before the first message of the category. So the group
+gets each message after it again. The runtime skips the commands that are handled. The group also loses
+messages again, as before. A host with no group goes on from its last position.</p>
 <h2 id="views">Views<a class="section-link" href="#views" aria-label="Link to “Views”">#</a></h2>
 <p>A view is a table of the app. Events change its rows.</p>
 <pre><code class="language-ruby"><span class="token keyword">class</span> <span class="token class-name">Balances</span> <span class="token operator">&lt;</span> Ledger<span class="token double-colon punctuation">::</span>View

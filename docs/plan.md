@@ -22,8 +22,12 @@ events. All the servers of 0.1.0 have this defect. A host with no group does not
 
 - **Each member has its own stream**, `<category>:position-<name>+<member>of<size>`, for example
   `account:command+position-host+0of2`. A consumer with no group, or with a group of one, keeps
-  `<category>:position-<name>` and the same data, so nothing changes for it. The `+` is the separator
-  of an ID with parts, and the name works in the path of an inspect route.
+  `<category>:position-<name>`, and goes on from its position. Its data is the same, but a rewind and
+  a rebuild add `groupSize: 1`, which 0.1 ignores. The `+` is the separator of an ID with parts, and
+  the name works in the path of an inspect route.
+- **A member that the group does not have is an error.** The members are from 0 to the size less one. A
+  different number, or only one of the member and the size, gives a `ConfigurationError`. In 0.1, the
+  host read nothing, or the messages of a member had no host, and nothing told the operator.
 - **The shared stream has the start of the group**: a position with a `groupSize`. The position of a
   member has the `groupStart` that it follows, and a position with an old start is not valid. The
   rules are in [conformance/README.md](../conformance/README.md#the-positions-of-a-consumer).
@@ -44,11 +48,14 @@ events. All the servers of 0.1.0 have this defect. A host with no group does not
 - **Two hosts can have the same member at the same time**, as in a rolling deploy. They write to the
   same stream, and each position is correct: the host that wrote it handled each message before it.
   So no message is lost, and the two hosts can handle a message two times. A member that runs does
-  not follow a group of a different size or a host of 0.1.
+  not follow a group of a different size or a host of 0.1. So the shared stream can have the last
+  position of an old host after the deploy, and the next restart starts the group there. The guide
+  tells the operator to restart one new host when the last old host is stopped. Each start of a group
+  writes one line to the log.
 - **Not used:** a start from zero (old commands run again), the highest position of the old members
   (messages are lost), a list of all the position streams (a read of the full category), and an
   option with the size for `rewind` (a wrong size gives no error, and the members do not move).
-- **The runtime suite has a third file of cases**, `conformance/runtime/groups.yaml`, with 14 cases.
+- **The runtime suite has a third file of cases**, `conformance/runtime/groups.yaml`, with 16 cases.
 
 ## Changes in revision 14
 

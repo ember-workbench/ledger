@@ -140,8 +140,8 @@ runner.cases.each { |kase| runner.run(kase) if runner.supported?(kase) }
 
 See [docs/cli.md](../../docs/cli.md).
 
-For a consumer group, start one host for each member:
-`Ledger::Rails::Host.new(group_member: 0, group_size: 2).run`. **A group of ledger-rails 0.1 lost
+For a consumer group, start one host for each member, from 0:
+`bin/rails runner 'Ledger::Rails::Host.new(group_member: 0, group_size: 2).run'`. **A group of ledger-rails 0.1 lost
 messages:** see [Upgrade a group of Ledger 0.1](../../docs/views-and-processes.md#upgrade-a-group-of-ledger-01).
 
 ## The clock
