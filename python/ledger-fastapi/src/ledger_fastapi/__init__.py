@@ -74,8 +74,9 @@ __all__ = [
 
 
 def default_user_id(user: Any) -> str | None:
-    """The actor of Scribe for FastAPI: the `id` of the user, or the user."""
-    return None if user is None else str(getattr(user, "id", user))
+    """The actor of Scribe for FastAPI: the `id` of the user, or the user. None for a user with no ID."""
+    value = getattr(user, "id", user)
+    return None if value is None else str(value)
 
 
 @dataclass
@@ -210,7 +211,8 @@ class Ledger:
         """True when the user sent the command."""
         command = self.store.message_by_id(command_id)
         uid = self.user_id(user)
-        return command is not None and uid is not None and str(command.metadata.get("userId")) == uid
+        sender = command.metadata.get("userId") if command is not None else None
+        return bool(uid) and sender is not None and str(sender) == uid
 
     def entity_allowed(self, user: Any, stream_name: str) -> bool:
         """True when a presenter of the category of the stream allows the user."""

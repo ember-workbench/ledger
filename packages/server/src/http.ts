@@ -46,7 +46,7 @@ export function resultResponse(result: Result, mount = '/ledger'): Record<string
 export async function commandAllowed(options: LedgerHttpOptions, user: unknown, commandId: string): Promise<boolean> {
   const command = await options.runtime.messageStore.messageById(commandId)
   const id = user == null ? null : options.userId(user)
-  return command !== null && id !== null && String(command.metadata['userId'] ?? '') === id
+  return command !== null && Boolean(id) && String(command.metadata['userId'] ?? '') === id
 }
 
 /** True when a presenter of the category of the stream allows the user. */

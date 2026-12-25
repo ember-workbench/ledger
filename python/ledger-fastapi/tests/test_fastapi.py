@@ -10,6 +10,7 @@ import uuid
 from collections.abc import Iterator
 from datetime import UTC, date, datetime
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import jsonschema
@@ -316,6 +317,13 @@ def test_the_topic_policy_for_dovetail(client: TestClient) -> None:
     assert ledger.authorize_topic("bob", "ledger.entity.points-a1") is False
     assert ledger.authorize_topic("alice", "ledger.entity.points-a1", "write") is False
     assert ledger.authorize_topic("alice", "note:1") is None
+
+
+@pytest.mark.parametrize("user", [None, "", "None", SimpleNamespace(id=None), SimpleNamespace(id="")])
+def test_a_command_with_no_user_is_for_no_user(user: Any) -> None:
+    result = ledger.runtime.send_command("points.open", data={"accountId": "a1", "owner": "alice"})
+    assert ledger.command_allowed(user, result.command_id) is False
+    assert ledger.authorize_topic(user, f"ledger.command.{result.command_id}") is False
 
 
 def test_a_rolled_back_session_leaves_no_state_and_no_topics() -> None:

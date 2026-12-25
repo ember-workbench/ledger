@@ -167,6 +167,14 @@ describe('Scribe and the Ledger routes', () => {
     expect(await authorizeTopic(options, { id: 'alice' }, 'note:1')).toBeNull()
   })
 
+  it.each([null, { id: '' }, { id: 'undefined' }, { id: 'null' }])(
+    'gives a command with no user to no user: %j',
+    async (guest) => {
+      const { commandId } = await runtime.sendCommand('points.open', { data: { accountId: 'a1', owner: 'alice' } })
+      expect(await authorizeTopic({ runtime, user, userId }, guest, `ledger.command.${commandId}`)).toBe(false)
+    },
+  )
+
   it('sends JSON:API documents to Dovetail', () => {
     const server = new MemoryPublisher()
     const dovetail = dovetailPublisher(server)

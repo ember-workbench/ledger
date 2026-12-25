@@ -86,7 +86,8 @@ def command_allowed(user: Any, command_id: str) -> bool:
     """True when the user sent the command."""
     command = runtime().message_store.message_by_id(command_id)
     uid = user_id(user)
-    return command is not None and uid is not None and str(command.metadata.get("userId")) == uid
+    sender = command.metadata.get("userId") if command is not None else None
+    return bool(uid) and sender is not None and str(sender) == uid
 
 
 def entity_allowed(user: Any, stream_name: str) -> bool:

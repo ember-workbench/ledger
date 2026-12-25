@@ -195,6 +195,13 @@ def test_a_presenter_has_a_policy(client: Client) -> None:
     assert get(client, "/ledger/presenters/nothing/a1", "alice")[0] == 404
 
 
+@pytest.mark.parametrize("user", [None, "", "None"])
+def test_a_command_with_no_user_is_for_no_user(user: Any) -> None:
+    result = ledger_django.runtime().send_command("points.open", data={"accountId": "a1", "owner": "alice"})
+    assert ledger_django.command_allowed(user, result.command_id) is False
+    assert ledger_django.authorize_topic(user, f"ledger.command.{result.command_id}") is False
+
+
 def test_the_topic_policy_for_dovetail(client: Client) -> None:
     client_id = str(uuid.uuid4())
     run_command(client, "points.open", {"accountId": "a1", "owner": "alice"}, client_id=client_id)
