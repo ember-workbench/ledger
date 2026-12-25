@@ -71,7 +71,11 @@ end
 class ActiveRecordTableTest < Minitest::Test
   def store = ActiveRecordDatabases.store("Sqlite")
 
-  def connection = ActiveRecordDatabases::SqliteRecord.lease_connection
+  # The first store makes the class of the database, and the tests run in a random order.
+  def connection
+    store
+    ActiveRecordDatabases::SqliteRecord.lease_connection
+  end
 
   def test_the_schema
     connection.drop_table(:made_messages, if_exists: true)
