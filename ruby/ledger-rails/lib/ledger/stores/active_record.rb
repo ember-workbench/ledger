@@ -27,6 +27,19 @@ module Ledger
         # Creates the tables and their indexes. `connection` can also be a migration. The lock
         # table is used on MySQL only.
         def create(connection, table_name: "ledger_messages")
+          create_messages(connection, table_name)
+          add_indexes(connection, table_name)
+          connection.create_table("#{table_name}_locks", id: false) do |t|
+            t.string :category, null: false, primary_key: true
+          end
+        end
+
+        def drop(connection, table_name: "ledger_messages")
+          connection.drop_table(table_name, if_exists: true)
+          connection.drop_table("#{table_name}_locks", if_exists: true)
+        end
+
+        def create_messages(connection, table_name)
           connection.create_table(table_name, primary_key: :global_position) do |t|
             t.string :message_id, null: false, limit: 64
             t.string :stream_name, null: false
@@ -40,20 +53,16 @@ module Ledger
             t.string :correlation
             t.string :causation_id, limit: 64
           end
+        end
+
+        def add_indexes(connection, table_name)
           connection.add_index table_name, :message_id, unique: true, name: "#{table_name}_message_id"
           connection.add_index table_name, %i[stream_name position], unique: true,
                                                                     name: "#{table_name}_stream_position"
           connection.add_index table_name, %i[category global_position], name: "#{table_name}_category"
           connection.add_index table_name, :causation_id, name: "#{table_name}_causation_id"
-          connection.create_table("#{table_name}_locks", id: false) do |t|
-            t.string :category, null: false, primary_key: true
-          end
         end
-
-        def drop(connection, table_name: "ledger_messages")
-          connection.drop_table(table_name, if_exists: true)
-          connection.drop_table("#{table_name}_locks", if_exists: true)
-        end
+        private_class_method :create_messages, :add_indexes
       end
 
       attr_reader :model, :table_name
@@ -70,41 +79,30 @@ module Ledger
           self.table_name = table_name
           self.primary_key = "global_position"
           self.inheritance_column = nil
+          # MariaDB has no JSON type of its own: Active Record sees a text column. This is the
+          # type itself, not its name: Active Record needs a connection to find a name.
+          attribute :data, ::ActiveRecord::Type::Json.new
+          attribute :metadata, ::ActiveRecord::Type::Json.new
           define_singleton_method(:name) { "Ledger::StoredMessage" }
         end
       end
 
       def capabilities = %i[transaction consumer_groups]
 
-      def transaction(&) = model.transaction(&)
+      # In a transaction that is open, the block is a savepoint: when it fails, its writes are dropped.
+      def transaction(&) = model.transaction(requires_new: true, &)
 
       def write(messages, stream_name, expected_version: nil)
         messages = Array(messages)
-        category = StreamName.category(stream_name)
         model.transaction(requires_new: true) do
-          lock_category(category)
+          lock_category(StreamName.category(stream_name))
           current = model.where(stream_name: stream_name).maximum(:position)
           check_expected_version(expected_version, current, stream_name)
-          ids = messages.map(&:id)
-          if ids.uniq.size != ids.size || model.where(message_id: ids).exists?
-            raise DuplicateMessageIdError, "A message ID is already in the message store"
-          end
-
-          time = Time.now.utc
-          group_hash = StreamName.group_hash(StreamName.cardinal_id(stream_name))
-          position = current.nil? ? -1 : current
-          rows = messages.map do |message|
-            position += 1
-            metadata = message.metadata || {}
-            correlation = metadata["correlationStreamName"]
-            { "message_id" => message.id, "stream_name" => stream_name, "category" => category,
-              "position" => position, "type" => message.type, "data" => message.data || {},
-              "metadata" => metadata, "time" => time, "group_hash" => group_hash,
-              "correlation" => correlation && StreamName.category(correlation),
-              "causation_id" => metadata["causationMessageId"] }
-          end
+          check_message_ids(messages.map(&:id))
+          version = current.nil? ? -1 : current
+          rows = new_rows(messages, stream_name, version + 1)
           model.insert_all!(rows) unless rows.empty?
-          position
+          version + rows.size
         end
       rescue ::ActiveRecord::RecordNotUnique => e
         raise DuplicateMessageIdError, e.message if e.message.include?("message_id")
@@ -116,6 +114,7 @@ module Ledger
         rows(model.where(stream_name: stream_name).where(position: position..).order(:position).limit(batch_size))
       end
 
+      # skillsaw-exempt CQ-PARAM: the reads of each store adapter have the same keywords.
       def read_category(category, position: 1, batch_size: 1000, correlation: nil, consumer_group_member: nil,
                         consumer_group_size: nil)
         scope = model.where(category: category).where(global_position: position..)
@@ -168,6 +167,27 @@ module Ledger
 
         raise ExpectedVersionError,
               "The version of #{stream_name} is #{current.inspect}, not #{expected_version}"
+      end
+
+      def check_message_ids(ids)
+        return if ids.uniq.size == ids.size && !model.where(message_id: ids).exists?
+
+        raise DuplicateMessageIdError, "A message ID is already in the message store"
+      end
+
+      # The rows of new messages of one stream. The first one gets the position `first`.
+      def new_rows(messages, stream_name, first)
+        shared = { "stream_name" => stream_name, "category" => StreamName.category(stream_name),
+                   "time" => Time.now.utc, "group_hash" => StreamName.group_hash(StreamName.cardinal_id(stream_name)) }
+        messages.each_with_index.map { |message, index| shared.merge(new_row(message), "position" => first + index) }
+      end
+
+      def new_row(message)
+        metadata = message.metadata || {}
+        correlation = metadata["correlationStreamName"]
+        { "message_id" => message.id, "type" => message.type, "data" => message.data || {}, "metadata" => metadata,
+          "correlation" => correlation && StreamName.category(correlation),
+          "causation_id" => metadata["causationMessageId"] }
       end
 
       def rows(scope)

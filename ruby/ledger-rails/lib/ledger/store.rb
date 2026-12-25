@@ -30,19 +30,16 @@ module Ledger
     # A transaction that rolled back, or a store that was cleared, makes the entry stale. The
     # store then reads the entity again.
     def fetch(id, use_cache: true, snapshots: @snapshots, schema_version: nil)
-      stream = stream_name(id)
       schema_version ||= entity_class.schema_version
-      entry = use_cache ? cache.get(stream) : nil
-      state = entry && from_cache(entry, id)
-      cache.delete(stream) if entry && state.nil?
-      state ||= from_store(id, snapshots, schema_version)
+      state = (from_cache(id) if use_cache) || from_store(id, snapshots, schema_version)
       entity, version, snapshot_version, snapshot_used, last_id = state
+      snapshots &&= schema_version == entity_class.schema_version
 
-      if snapshots && schema_version == entity_class.schema_version && snapshot_due?(version, snapshot_version)
+      if snapshots && snapshot_due?(version, snapshot_version)
         write_snapshot(id, entity, version)
         snapshot_version = version
       end
-      cache.put(stream, entity, version, snapshot_version, last_id) if use_cache && !version.nil?
+      cache.put(stream_name(id), entity, version, snapshot_version, last_id) if use_cache && !version.nil?
 
       [entity, version, Info.new(version: version, snapshot_used: snapshot_used, snapshot_version: snapshot_version)]
     end
@@ -51,26 +48,33 @@ module Ledger
     # [message data, entity] pairs. The inspector uses it.
     def replay(id)
       entity = entity_class.new
-      position = 0
       pairs = []
-      loop do
-        batch = message_store.read_stream(stream_name(id), position: position, batch_size: batch_size)
-        batch.each do |message_data|
-          apply_messages(entity, id, [message_data], nil, nil)
-          pairs << [message_data, entity.copy]
-        end
-        break if batch.size < batch_size
-
-        position = batch.last.position + 1
+      each_batch(id, 0) do |batch|
+        batch.each { |message_data| pairs << [message_data, copy_after(entity, id, message_data)] }
       end
       pairs
     end
 
     private
 
-    # Gives [entity, version, snapshot version, snapshot used, last ID], or nil when the entry is
-    # stale.
-    def from_cache(entry, id)
+    def copy_after(entity, id, message_data)
+      apply_messages(entity, id, [message_data], nil, nil)
+      entity.copy
+    end
+
+    # Gives [entity, version, snapshot version, snapshot used, last ID], or nil when the cache has
+    # no entry. A stale entry goes out of the cache.
+    def from_cache(id)
+      entry = cache.get(stream_name(id))
+      return nil unless entry
+
+      state = from_entry(entry, id)
+      cache.delete(stream_name(id)) unless state
+      state
+    end
+
+    # The state after the entry of the cache, or nil when the entry is stale.
+    def from_entry(entry, id)
       batch = message_store.read_stream(stream_name(id), position: entry.version, batch_size: batch_size)
       return nil unless batch.first && batch.first.id == entry.last_id
 
@@ -80,33 +84,30 @@ module Ledger
     end
 
     def from_store(id, snapshots, schema_version)
-      entity = entity_class.new
-      version = nil
-      snapshot_version = nil
-      snapshot_used = false
-      if snapshots && (snapshot = read_snapshot(id, schema_version))
-        entity, version = snapshot
-        snapshot_version = version
-        snapshot_used = true
-      end
-      version, last_id = apply_stream(entity, id, version, nil)
+      snapshot = snapshots ? read_snapshot(id, schema_version) : nil
+      entity, snapshot_version = snapshot || [entity_class.new, nil]
+      version, last_id = apply_stream(entity, id, snapshot_version, nil)
       # After a snapshot with no newer events, the last message is the one at the snapshot version.
-      if snapshot_used && last_id.nil?
-        last_id = message_store.read_stream(stream_name(id), position: version, batch_size: 1).first&.id
-      end
-      [entity, version, snapshot_version, snapshot_used, last_id]
+      last_id ||= message_store.read_stream(stream_name(id), position: version, batch_size: 1).first&.id if snapshot
+      [entity, version, snapshot_version, !snapshot.nil?, last_id]
     end
 
+    # Applies the messages after `version`. Gives the version and the ID of the last message.
     def apply_stream(entity, id, version, last_id)
-      position = version.nil? ? 0 : version + 1
+      last = [version, last_id]
+      each_batch(id, version.nil? ? 0 : version + 1) { |batch| last = apply_messages(entity, id, batch, *last) }
+      last
+    end
+
+    # Gives each batch of the stream to the block, from a position to the end.
+    def each_batch(id, position)
       loop do
         batch = message_store.read_stream(stream_name(id), position: position, batch_size: batch_size)
-        version, last_id = apply_messages(entity, id, batch, version, last_id)
+        yield batch
         break if batch.size < batch_size
 
-        position = version + 1
+        position = batch.last.position + 1
       end
-      [version, last_id]
     end
 
     def apply_messages(entity, id, messages, version, last_id)
@@ -125,7 +126,9 @@ module Ledger
       return unless metadata["causationMessageStreamName"] == command_stream
 
       position = metadata["causationMessagePosition"]
-      entity.command_position = position.to_i if position && position.to_i > entity.command_position
+      return unless position && position.to_i > entity.command_position
+
+      entity.command_position = position.to_i
     end
 
     def snapshot_due?(version, snapshot_version)

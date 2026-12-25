@@ -49,7 +49,7 @@ module Ledger
       # code bad-header. The user does not get that result. The Node package answers the same.
       def check_replay!(result, user_id)
         command = Rails.runtime.message_store.message_by_id(result.command_id)
-        return if command.type == ledger_command.type && command.metadata["userId"].to_s == user_id.to_s
+        return if command && command.type == ledger_command.type && command.metadata["userId"].to_s == user_id.to_s
 
         raise ::Scribe::HttpError.one(409, "bad-header", "The client ID names another command",
                                       detail: "Send a new X-Command-Client-Id.",
