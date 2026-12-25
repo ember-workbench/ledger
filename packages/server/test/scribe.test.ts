@@ -102,11 +102,11 @@ describe('Scribe and the Ledger routes', () => {
 
   it('compares the user of a replay', async () => {
     const { allowed } = Open
-    Open.allowed = () => true
+    Object.assign(Open, { allowed: () => true })
     const clientId = randomUUID()
     await runtime.sendCommand('points.open', { id: clientId, data: { accountId: 'a1', owner: 'alice' } })
     const { status } = await run('points.open', { arguments: { accountId: 'a2', owner: 'bob' }, user: null, clientId })
-    Open.allowed = allowed
+    Object.assign(Open, { allowed })
     expect(status).toBe(409)
   })
 
