@@ -128,6 +128,15 @@ def test_the_same_client_id_replays_the_first_answer(client: Client) -> None:
     assert len(ledger_django.runtime().message_store.read_stream("points-a1")) == 2
 
 
+@pytest.mark.parametrize("user", [None, "None"])
+def test_a_replay_compares_the_user(client: Client, user: str | None, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(points.Open, "allowed", staticmethod(lambda user, context: True))
+    client_id = str(uuid.uuid4())
+    ledger_django.runtime().send_command("points.open", id=client_id, data={"accountId": "a1", "owner": "alice"})
+    run = run_command(client, "points.open", {"accountId": "a2", "owner": "bob"}, user=user, client_id=client_id)
+    assert run.status == 409
+
+
 def test_the_client_id_of_another_user_is_a_conflict(client: Client) -> None:
     client_id = str(uuid.uuid4())
     run_command(client, "points.open", {"accountId": "a1", "owner": "alice"}, client_id=client_id)
@@ -196,7 +205,7 @@ def test_a_presenter_has_a_policy(client: Client) -> None:
 
 
 @pytest.mark.parametrize("user", [None, "", "None"])
-def test_a_command_with_no_user_is_for_no_user(user: Any) -> None:
+def test_the_policy_compares_the_user_of_a_command(user: Any) -> None:
     result = ledger_django.runtime().send_command("points.open", data={"accountId": "a1", "owner": "alice"})
     assert ledger_django.command_allowed(user, result.command_id) is False
     assert ledger_django.authorize_topic(user, f"ledger.command.{result.command_id}") is False

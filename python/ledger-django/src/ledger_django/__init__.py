@@ -23,6 +23,7 @@ from typing import Any
 
 from ledger_core import Result, Runtime, command_topic, entity_topic
 from ledger_core import stream_name as streams
+from ledger_core.message_data import MessageData
 
 __version__ = "0.1.0"
 
@@ -82,12 +83,15 @@ def response(result: Result) -> dict[str, Any]:
     return {**result.as_json(), "topic": command_topic(result.command_id), "location": location(result.command_id)}
 
 
-def command_allowed(user: Any, command_id: str) -> bool:
-    """True when the user sent the command."""
-    command = runtime().message_store.message_by_id(command_id)
-    uid = user_id(user)
+def sent_by(command: MessageData | None, uid: str | None) -> bool:
+    """True when the command has a user, and `uid` is the ID of that user."""
     sender = command.metadata.get("userId") if command is not None else None
     return bool(uid) and sender is not None and str(sender) == uid
+
+
+def command_allowed(user: Any, command_id: str) -> bool:
+    """True when the user sent the command."""
+    return sent_by(runtime().message_store.message_by_id(command_id), user_id(user))
 
 
 def entity_allowed(user: Any, stream_name: str) -> bool:

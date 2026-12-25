@@ -48,7 +48,7 @@ def default_current_user(request: HttpRequest) -> Any:
 
 
 def default_user_id(user: Any) -> str | None:
-    if user is None or getattr(user, "is_authenticated", True) is False:
+    if user is None or getattr(user, "is_authenticated", True) is False or getattr(user, "pk", user) is None:
         return None
     from scribe_django.conf import config
 

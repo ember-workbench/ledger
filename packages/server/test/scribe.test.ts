@@ -15,7 +15,7 @@ import {
   Runtime,
 } from '../src/index.js'
 import { ledgerFetch, scribeCommands } from '../src/scribe.js'
-import { pointsHandler, pointsPresenter } from './support/points.js'
+import { Open, pointsHandler, pointsPresenter } from './support/points.js'
 
 describe('Scribe and the Ledger routes', () => {
   let store: MemoryStore
@@ -100,6 +100,16 @@ describe('Scribe and the Ledger routes', () => {
     expect(await store.readStream('points-a1')).toHaveLength(2)
   })
 
+  it('compares the user of a replay', async () => {
+    const { allowed } = Open
+    Open.allowed = () => true
+    const clientId = randomUUID()
+    await runtime.sendCommand('points.open', { id: clientId, data: { accountId: 'a1', owner: 'alice' } })
+    const { status } = await run('points.open', { arguments: { accountId: 'a2', owner: 'bob' }, user: null, clientId })
+    Open.allowed = allowed
+    expect(status).toBe(409)
+  })
+
   it('answers 409 for the client ID of another user', async () => {
     const clientId = randomUUID()
     await run('points.open', { arguments: { accountId: 'a1', owner: 'alice' }, clientId })
@@ -168,7 +178,7 @@ describe('Scribe and the Ledger routes', () => {
   })
 
   it.each([null, { id: '' }, { id: 'undefined' }, { id: 'null' }])(
-    'gives a command with no user to no user: %j',
+    'compares the user of a command: %j',
     async (guest) => {
       const { commandId } = await runtime.sendCommand('points.open', { data: { accountId: 'a1', owner: 'alice' } })
       expect(await authorizeTopic({ runtime, user, userId }, guest, `ledger.command.${commandId}`)).toBe(false)

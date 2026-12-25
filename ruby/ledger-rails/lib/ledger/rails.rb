@@ -81,9 +81,12 @@ module Ledger
       # True when the user sent the command. A user with no ID did not send one: a command of a
       # process or of a clock has no user.
       def command_allowed?(user, command_id)
-        id = user_id(user).to_s
-        command = id.empty? ? nil : runtime.message_store.message_by_id(command_id)
-        !command.nil? && command.metadata["userId"].to_s == id
+        sent_by?(runtime.message_store.message_by_id(command_id), user_id(user))
+      end
+
+      # True when the command has a user, and `id` is the ID of that user.
+      def sent_by?(command, id)
+        !command.nil? && !id.to_s.empty? && command.metadata["userId"].to_s == id.to_s
       end
 
       # True when a presenter of the category of the stream allows the user.
