@@ -9,6 +9,7 @@ import signal
 import uuid
 from datetime import UTC, datetime
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import jsonschema
@@ -435,6 +436,14 @@ def test_the_settings_have_defaults() -> None:
     assert (options.current_user, options.user_id) == (default_current_user, default_user_id)
     assert (options.max_attempts, options.poll_interval, options.clock) == (3, 0.1, None)
     assert options.inspect_allowed("admin") is False
+
+
+def test_the_default_user_id_comes_from_the_actor_of_scribe() -> None:
+    users = [None, SimpleNamespace(pk=None), SimpleNamespace(pk=7), SimpleNamespace(pk="None")]
+    with override_settings(SCRIBE={}):
+        assert [default_user_id(user) for user in users] == [None, None, "7", "None"]
+    with override_settings(SCRIBE={"ACTOR": lambda user: user.sub}):
+        assert default_user_id(SimpleNamespace(pk=None, sub="a|1")) == "a|1"
 
 
 def test_the_settings_take_objects_and_paths() -> None:

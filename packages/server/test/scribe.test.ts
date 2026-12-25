@@ -100,6 +100,20 @@ describe('Scribe and the Ledger routes', () => {
     expect(await store.readStream('points-a1')).toHaveLength(2)
   })
 
+  it.each<[unknown, string | undefined]>([
+    [{ id: 'alice' }, 'alice'],
+    [{ id: 7 }, '7'],
+    [{ id: null }, undefined],
+    [{ id: undefined }, undefined],
+    [{}, undefined],
+  ])('takes the ID of a user from its id: %j', async (person, expected) => {
+    const given = () => person as { id: string }
+    const scribe = createServer({ store: memoryStore(), user: given, commands: scribeCommands({ runtime }) })
+    fetch = ledgerFetch({ scribe, runtime, user: given, userId })
+    const { result } = await run('points.open', { arguments: { accountId: 'a1', owner: 'alice' } })
+    expect((await store.messageById(result.commandId))?.metadata['userId']).toBe(expected)
+  })
+
   it('compares the user of a replay', async () => {
     const { allowed } = Open
     Object.assign(Open, { allowed: () => true })

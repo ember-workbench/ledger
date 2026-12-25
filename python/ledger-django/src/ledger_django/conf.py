@@ -48,11 +48,13 @@ def default_current_user(request: HttpRequest) -> Any:
 
 
 def default_user_id(user: Any) -> str | None:
-    if user is None or getattr(user, "is_authenticated", True) is False or getattr(user, "pk", user) is None:
+    if user is None or getattr(user, "is_authenticated", True) is False:
         return None
     from scribe_django.conf import config
 
-    return str(config().actor(user))
+    actor = str(config().actor(user))
+    # The default actor of Scribe gives the text "None" for a user with no key.
+    return None if actor == "None" and getattr(user, "pk", user) is None else actor
 
 
 @dataclass
