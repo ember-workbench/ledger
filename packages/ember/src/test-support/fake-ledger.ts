@@ -46,6 +46,22 @@ const errorBody = (status: number, code: string, title: string, detail?: string)
   errors: [{ status: String(status), code, title, ...(detail ? { detail } : {}) }],
 })
 
+const notFound = (title = 'Not found') => json(404, errorBody(404, 'not-found', title))
+
+/** The run of a request to Scribe, with no result. */
+async function readRun(request: Request): Promise<FakeRun> {
+  const clientId = request.headers.get('x-command-client-id') ?? ''
+  const body = (await request.json()) as { data: { attributes: { command: string; arguments?: object; context?: object } } }
+  const attributes = body.data.attributes
+  return {
+    clientId,
+    command: attributes.command,
+    arguments: (attributes.arguments ?? {}) as Record<string, unknown>,
+    context: (attributes.context ?? {}) as Record<string, string>,
+    result: null,
+  }
+}
+
 /**
  * A fake Ledger server for Ember tests. It answers the Scribe command runs and the Ledger routes
  * from answers that the test gives, and sends the topics in memory. It runs in the browser.
@@ -123,45 +139,39 @@ export class FakeLedger {
     const path = new URL(request.url, 'http://localhost/').pathname
     if (request.method === 'POST' && path === `${this.scribeUrl}/command-runs`) return this.#run(request)
     if (request.method === 'GET' && path.startsWith(`${this.ledgerUrl}/`)) {
-      const parts = path.slice(this.ledgerUrl.length + 1).split('/').map(decodeURIComponent)
-      if (parts[0] === 'commands' && parts.length === 2) {
-        const result = this.#results.get(parts[1] ?? '')
-        return result ? json(200, this.#response(result)) : json(404, errorBody(404, 'not-found', 'Not found'))
-      }
-      if (parts[0] === 'presenters' && parts.length === 3) {
-        const entry = this.#presenters.get(parts[1] ?? '')
-        const value = entry?.values.get(parts[2] ?? '')
-        if (!entry || !value) return json(404, errorBody(404, 'not-found', 'Not found'))
-        return json(200, {
-          name: parts[1],
-          id: parts[2],
-          streamName: `${entry.category}-${parts[2]}`,
-          version: String(value.version),
-          data: value.data,
-        })
-      }
+      return this.#read(path.slice(this.ledgerUrl.length + 1).split('/').map(decodeURIComponent)) ?? notFound()
     }
-    return json(404, errorBody(404, 'not-found', 'Not found'))
+    return notFound()
+  }
+
+  /** The answer of a Ledger route, or null for a route or a value that the fake does not have. */
+  #read(parts: string[]): Response | null {
+    const [route, first = '', second = ''] = parts
+    if (route === 'commands' && parts.length === 2) {
+      const result = this.#results.get(first)
+      return result ? json(200, this.#response(result)) : null
+    }
+    if (route === 'presenters' && parts.length === 3) return this.#present(first, second)
+    return null
+  }
+
+  #present(name: string, id: string): Response | null {
+    const entry = this.#presenters.get(name)
+    const value = entry?.values.get(id)
+    if (!entry || !value) return null
+    return json(200, { name, id, streamName: `${entry.category}-${id}`, version: String(value.version), data: value.data })
   }
 
   async #run(request: Request): Promise<Response> {
-    const clientId = request.headers.get('x-command-client-id') ?? ''
-    const body = (await request.json()) as { data: { attributes: { command: string; arguments?: object; context?: object } } }
-    const attributes = body.data.attributes
-    const run: FakeRun = {
-      clientId,
-      command: attributes.command,
-      arguments: (attributes.arguments ?? {}) as Record<string, unknown>,
-      context: (attributes.context ?? {}) as Record<string, string>,
-      result: null,
-    }
+    const run = await readRun(request)
+    const { clientId } = run
     // Scribe answers a client ID that it has with 200 and its first answer (a Scribe reply), even
     // when the result changed after it.
     const earlier = this.#replies.get(clientId)
     if (earlier) return this.#runResponse(run, earlier, 200)
 
     const configured = this.#answers.get(run.command)
-    if (!configured) return json(404, errorBody(404, 'not-found', `The fake has no answer for ${run.command}`))
+    if (!configured) return notFound(`The fake has no answer for ${run.command}`)
     const answer = typeof configured === 'function' ? configured(run) : configured
     if ('error' in answer) {
       const { status, code, title, detail } = answer.error
