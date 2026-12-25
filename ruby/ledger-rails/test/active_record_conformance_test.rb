@@ -57,6 +57,16 @@ class TextColumnTest < Minitest::Test
   end
 end
 
+# An app can make its store before it connects to a database.
+class StoreBeforeConnectionTest < Minitest::Test
+  def test_a_store_needs_no_connection
+    base = Class.new(ActiveRecord::Base) { self.abstract_class = true }
+    base.stub(:connection_db_config, -> { raise ActiveRecord::ConnectionNotDefined }) do
+      assert_equal "early_messages", Ledger::Stores::ActiveRecord.new(base_class: base, table_name: "early_messages").table_name
+    end
+  end
+end
+
 # The tables and the rows of the Active Record store.
 class ActiveRecordTableTest < Minitest::Test
   def store = ActiveRecordDatabases.store("Sqlite")

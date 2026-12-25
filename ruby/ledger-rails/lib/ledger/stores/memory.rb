@@ -91,12 +91,10 @@ module Ledger
 
       def savepoint(staged)
         count = staged.size
-        finished = false
-        result = yield
-        finished = true
-        result
-      ensure
-        staged.slice!(count..) unless finished
+        yield
+      rescue Exception # A block that stops early with `break` or `throw` keeps its writes.
+        staged.slice!(count..)
+        raise
       end
 
       def transaction_key = :"ledger_memory_transaction_#{object_id}"

@@ -91,6 +91,17 @@ class CoreTest < Minitest::Test
     assert_equal %w[Before After], store.read_stream("t-1").map(&:type)
   end
 
+  # As in the Active Record store: only an error drops the writes of a savepoint.
+  def test_a_nested_transaction_of_the_memory_store_that_stops_early_keeps_its_writes
+    store = Ledger::Stores::Memory.new
+    write = ->(type) { store.write([Ledger::MessageData.new(type: type)], "t-1") }
+    store.transaction do
+      store.transaction { write.call("Break") && break }
+      catch(:done) { store.transaction { write.call("Throw") && throw(:done) } }
+    end
+    assert_equal %w[Break Throw], store.read_stream("t-1").map(&:type)
+  end
+
   def test_a_command_with_no_entity_id_is_not_sent
     store = Ledger::Stores::Memory.new
     runtime = AccountFixture.runtime(store)

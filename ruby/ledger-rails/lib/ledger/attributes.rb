@@ -83,10 +83,10 @@ module Ledger
       end
     end
 
-    # A copy of a value and of the values in it.
+    # A copy of a value and of the values in it. A hash keeps its class and its default value.
     def self.deep_copy(value)
       case value
-      when Hash then value.to_h { |key, item| [key, deep_copy(item)] }
+      when Hash then value.dup.transform_values! { |item| deep_copy(item) }
       when Array then value.map { |item| deep_copy(item) }
       when String then value.dup
       when Attributes then value.class.from_data(deep_copy(value.to_data))

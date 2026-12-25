@@ -34,6 +34,17 @@ class AttributesTest < Minitest::Test
     attribute :sizes, :string, array: true, enum: %i[a b]
   end
 
+  # A hash that finds its values by symbol too, as HashWithIndifferentAccess does.
+  class SymbolHash < Hash
+    def [](key) = super(key.to_s)
+  end
+
+  class Totals < Ledger::Entity
+    attribute :counts, :json, default: -> { Hash.new(0) }
+    attribute :lists, :json, default: Hash.new { |hash, key| hash[key] = [] }
+    attribute :options, :json, default: { "a" => SymbolHash["b", [1]] }
+  end
+
   TIME = Time.utc(2026, 1, 2, 3, 4, 5)
   STORED = {
     "name" => "n", "weight" => 3, "ratio" => 1.5, "fragile" => false, "sentTime" => "2026-01-02T03:04:05.000000Z",
@@ -50,6 +61,18 @@ class AttributesTest < Minitest::Test
     assert_equal ["at noon", "today", { "text" => 1 }, [{}], nil],
                  text.to_data.values_at("sentTime", "dueDate", "label", "labels", "numbers")
     assert_raises(ArgumentError) { Parcel.new(weight: "x").to_data }
+  end
+
+  # The class of a hash and its default value stay in each copy.
+  def test_a_copy_of_a_hash_is_the_same_kind_of_hash
+    first = Totals.new
+    [first, first.copy].each do |totals|
+      totals.counts["x"] += 1
+      totals.lists["x"] << 1
+      totals.options["a"][:b] << 2
+      assert_equal [{ "x" => 1 }, { "x" => [1] }, [1, 2]], [totals.counts, totals.lists, totals.options["a"][:b]]
+    end
+    assert_equal [{}, {}, [1]], [Totals.new.counts, Totals.new.lists, Totals.new.options["a"][:b]]
   end
 
   def test_each_type_reads_its_stored_form

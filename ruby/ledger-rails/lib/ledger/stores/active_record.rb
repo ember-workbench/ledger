@@ -79,9 +79,10 @@ module Ledger
           self.table_name = table_name
           self.primary_key = "global_position"
           self.inheritance_column = nil
-          # MariaDB has no JSON type of its own: Active Record sees a text column.
-          attribute :data, :json
-          attribute :metadata, :json
+          # MariaDB has no JSON type of its own: Active Record sees a text column. This is the
+          # type itself, not its name: Active Record needs a connection to find a name.
+          attribute :data, ::ActiveRecord::Type::Json.new
+          attribute :metadata, ::ActiveRecord::Type::Json.new
           define_singleton_method(:name) { "Ledger::StoredMessage" }
         end
       end
