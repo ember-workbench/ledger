@@ -113,6 +113,115 @@ commands. In direct mode it finishes the commands that a request did not finish.
 <p>Each consumer keeps its position in the stream <code>&lt;category&gt;:position-&lt;name&gt;</code>. It writes its
 position after each 100 messages and at the end of each read. After a restart, a consumer can
 get up to 100 messages again. Views and processes must accept a message two times.</p>
+<h2 id="consumer-groups">Consumer groups<a class="section-link" href="#consumer-groups" aria-label="Link to “Consumer groups”">#</a></h2>
+<p>Two or more hosts can share the work as a <strong>consumer group</strong>. Each host is one member, from 0. All
+messages of one stream go to the same member, so their order stays correct.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Server</th>
+<th>Start member 0 of a group of 2</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Rails</td>
+<td><code>Ledger::Rails::Host.new(group_member: 0, group_size: 2).run</code></td>
+</tr>
+<tr>
+<td>Django</td>
+<td><code>python manage.py ledger_consume --group-member 0 --group-size 2</code></td>
+</tr>
+<tr>
+<td>FastAPI</td>
+<td><code>ledger-fastapi consume myapp.ledger:ledger --group-member 0 --group-size 2</code></td>
+</tr>
+<tr>
+<td>Node</td>
+<td><code>npx ledger-ts host ./dist/ledger.js --group-member 0 --group-size 2</code></td>
+</tr>
+</tbody></table></div>
+<p>Run one host for each member. The messages of a member with no host wait for it.</p>
+<p>Each member keeps its position in its own stream, <code>&lt;category&gt;:position-&lt;name&gt;+&lt;member&gt;of&lt;size&gt;</code>, for
+example <code>account:command+position-host+0of2</code>. A group of one is a consumer with no group: it uses
+<code>&lt;category&gt;:position-&lt;name&gt;</code>. <a href="conformance.html#the-positions-of-a-consumer">The rules</a> are
+the same in each language, so a Rails host and a Node host can be members of one group.</p>
+<p><code>streams account:command+position</code> lists the streams of the positions. The last message of a stream
+has the position. The stream of a member that has no messages to handle does not change.</p>
+<h3 id="change-the-size-of-a-group">Change the size of a group</h3>
+<ol>
+<li>Stop each host.</li>
+<li>Start the hosts with the new size.</li>
+</ol>
+<p>The new members start at the lowest position of the old members. So no message is lost, but a member
+can get messages again. The runtime skips a command that is handled. The same rule applies when you
+change from one host to a group, or from a group to one host. If there was a group of the same size
+before the one host, the members can start at the positions of that time, and read more messages again.</p>
+<p>You can also start the new hosts before you stop the old hosts. No message is lost. For that time,
+two hosts can handle the same message at the same time. Two hosts with the same member number, as in
+a rolling deploy, do this too. The runtime handles a command one time only. A view must lock its row
+before it compares the version, or a late write can put back an old row. If a view does not do this,
+stop the old hosts first, or rebuild the view after the deploy.</p>
+<h3 id="upgrade-a-group-of-ledger-01">Upgrade a group of Ledger 0.1</h3>
+<p><strong>In Ledger 0.1, a consumer group lost messages.</strong> The members wrote their positions to one stream,
+so a member started after the position of a different member. Commands stayed <code>pending</code>, and async
+views and processes did not get all their events. A host with no group did not have this defect.</p>
+<p>After the upgrade, the group starts at the last position in that stream, and writes a warning to the
+log one time for each consumer. It does <strong>not</strong> handle the messages that it lost before: old commands
+do not run again without your decision. To find and handle them:</p>
+<ol>
+<li><p>Stop each host of the group. Deploy the new version. Start the hosts. A rolling deploy is
+possible, but an old host loses messages until it stops.</p>
+</li>
+<li><p>When the last old host is stopped, find the commands with no result:</p>
+<pre><code class="language-sql"><span class="token keyword">SELECT</span> c<span class="token punctuation">.</span>global_position<span class="token punctuation">,</span> c<span class="token punctuation">.</span><span class="token keyword">time</span><span class="token punctuation">,</span> c<span class="token punctuation">.</span>stream_name<span class="token punctuation">,</span> c<span class="token punctuation">.</span><span class="token keyword">type</span><span class="token punctuation">,</span> c<span class="token punctuation">.</span>message_id
+<span class="token keyword">FROM</span> ledger_messages c
+<span class="token keyword">WHERE</span> c<span class="token punctuation">.</span>category <span class="token operator">LIKE</span> <span class="token string">'%:command'</span>
+  <span class="token operator">AND</span> <span class="token operator">NOT</span> <span class="token keyword">EXISTS</span> <span class="token punctuation">(</span>
+    <span class="token keyword">SELECT</span> <span class="token number">1</span> <span class="token keyword">FROM</span> ledger_messages h
+    <span class="token keyword">WHERE</span> h<span class="token punctuation">.</span>causation_id <span class="token operator">=</span> c<span class="token punctuation">.</span>message_id <span class="token operator">AND</span> h<span class="token punctuation">.</span><span class="token keyword">type</span> <span class="token operator">=</span> <span class="token string">'ledger.handled'</span>
+  <span class="token punctuation">)</span>
+<span class="token keyword">ORDER</span> <span class="token keyword">BY</span> c<span class="token punctuation">.</span>global_position<span class="token punctuation">;</span></code></pre>
+<p>A command that a host did not read yet is in the result too, and a command with no handler.</p>
+</li>
+<li><p>Read the list. A rewind runs each of these commands now, with its old <code>commandTime</code>. The next
+command of the same entity also runs them first, with no rewind. If a command must not run, change
+its handler to reject it, for example by its <code>time</code>.</p>
+</li>
+<li><p>Stop the hosts, rewind the command consumers, and start the hosts. The runtime skips the commands
+that are handled.</p>
+</li>
+<li><p>Rebuild each async view. A rebuild also corrects the rows that missed an event.</p>
+</li>
+<li><p>Rewind each process. It sends the same command IDs again, so the runtime runs only the commands
+that it did not get before.</p>
+</li>
+</ol>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Server</th>
+<th>Rewind the command consumers</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Rails</td>
+<td><code>bin/rails &quot;ledger:rewind[host]&quot;</code></td>
+</tr>
+<tr>
+<td>Django</td>
+<td><code>python manage.py ledger_rewind host</code></td>
+</tr>
+<tr>
+<td>FastAPI</td>
+<td><code>ledger-fastapi rewind myapp.ledger:ledger host</code></td>
+</tr>
+<tr>
+<td>Node</td>
+<td><code>npx ledger-ts rewind ./dist/ledger.js host</code></td>
+</tr>
+</tbody></table></div>
+<p>If your hosts have a <code>--name</code>, call <code>rewind</code> on a host with that name in a console, for example
+<code>Host(runtime, name=&quot;orders&quot;).rewind(&quot;orders&quot;)</code>.</p>
 <h2 id="views">Views<a class="section-link" href="#views" aria-label="Link to “Views”">#</a></h2>
 <p>A view is a table of the app. Events change its rows.</p>
 <pre><code class="language-ruby"><span class="token keyword">class</span> <span class="token class-name">Balances</span> <span class="token operator">&lt;</span> Ledger<span class="token double-colon punctuation">::</span>View
@@ -148,7 +257,7 @@ but no global position.</li>
 <h3 id="rebuild">Rebuild</h3>
 <p>A rebuild clears the view, and applies each event of its categories again, in order. For an
 async view, the position of its consumer moves to the last event, so the host goes on from
-there. The rebuild runs in one transaction when the message store has transactions.</p>
+there. In a consumer group, each member moves. The rebuild runs in one transaction when the message store has transactions.</p>
 <div class="table-wrap"><table>
 <thead>
 <tr>
@@ -175,7 +284,8 @@ there. The rebuild runs in one transaction when the message store has transactio
 </tbody></table></div>
 <p>Run a rebuild when no command is handled. Events that a transaction commits during the
 rebuild can be missing from the view.</p>
-<p>To give a view each event again with no clear, rewind its consumer: <code>host.rewind(&quot;balances&quot;)</code>.</p>
+<p>To give a view each event again with no clear, rewind its consumer: <code>host.rewind(&quot;balances&quot;)</code>. A
+host with no group moves each member of a group. A host that is a member moves only itself.</p>
 <h2 id="processes">Processes<a class="section-link" href="#processes" aria-label="Link to “Processes”">#</a></h2>
 <p>A process is a handler of events that sends commands. Its state is an entity with its own
 stream, for example <code>transfer-&lt;id&gt;</code>, that its own commands change.</p>

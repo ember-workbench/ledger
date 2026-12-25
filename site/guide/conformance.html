@@ -201,6 +201,59 @@ different.</p>
 read as a signed 64-bit big-endian integer. The member is <code>abs(hash) % group_size</code>. This is the
 <code>hash_64</code> function of Message DB.</li>
 </ul>
+<h2 id="the-positions-of-a-consumer">The positions of a consumer<a class="section-link" href="#the-positions-of-a-consumer" aria-label="Link to “The positions of a consumer”">#</a></h2>
+<p>A consumer has a category, a name and optionally a group (a member, from 0, and a size). A group of
+one is a consumer with no group. The type of each message in these streams is <code>ledger.position</code>.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Stream</th>
+<th>Has</th>
+<th>Data</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>&lt;category&gt;:position-&lt;name&gt;</code></td>
+<td>The shared stream: the position of a consumer with no group</td>
+<td><code>position</code></td>
+</tr>
+<tr>
+<td></td>
+<td>The start of a group</td>
+<td><code>position</code>, <code>groupSize</code></td>
+</tr>
+<tr>
+<td><code>&lt;category&gt;:position-&lt;name&gt;+&lt;member&gt;of&lt;size&gt;</code></td>
+<td>The position of one member</td>
+<td><code>position</code>, <code>groupStart</code></td>
+</tr>
+</tbody></table></div>
+<p>A category with types joins with <code>+</code>: <code>account:command+position-host+0of2</code>.</p>
+<ul>
+<li><code>position</code> is the global position of the last message that the consumer handled, or 0.</li>
+<li><code>groupSize</code> is the size of the group that starts after <code>position</code>. A rewind and a rebuild of the
+whole group write the size 1: each consumer, in a group of each size, starts there.</li>
+<li><code>groupStart</code> is the position, in the shared stream, of the start that the member follows. A
+position with a different <code>groupStart</code> is not valid.</li>
+</ul>
+<p>The rules use the last message of each stream:</p>
+<ol>
+<li><strong>A consumer with no group</strong> starts after <code>position</code> of the shared stream. If the message has a
+<code>groupSize</code> of 2 or more, it starts at the lowest position of that group, and writes it.</li>
+<li><strong>A member</strong> follows the start in the shared stream when its <code>groupSize</code> is the size of the
+group. If its own position has this <code>groupStart</code>, it goes on from there. If not, it starts after
+<code>position</code> of the start, and writes that to its own stream.</li>
+<li><strong>In each other case, the member writes a new start</strong>, at the lowest position of the consumers
+before it. The write has an expected version. When another member writes first, the member reads
+the shared stream again.</li>
+<li><strong>A member that runs keeps its start</strong> when the shared stream gets a position with no <code>groupSize</code>,
+or the start of a group of a different size. Then a host of the old deploy still runs. A
+<code>groupSize</code> of 1 is a rewind or a rebuild: the member writes a new start (rule 3).</li>
+</ol>
+<p>The lowest position of a group is the lowest valid position of its members. A member with no valid
+position counts as the <code>position</code> of the start. If the shared stream has a position with no
+<code>groupSize</code>, the lowest position is the lowest of that position and of each position of the members
+of the new group. If the shared stream has no message, the group starts at 0.</p>
 <h2 id="deterministic-ids">Deterministic IDs<a class="section-link" href="#deterministic-ids" aria-label="Link to “Deterministic IDs”">#</a></h2>
 <p>A process and a clock give each command a version 5 UUID, so a second run sends the same ID and
 the runtime replays it. The namespace is <code>5d34d73d-8361-5ddc-a555-1b104520fee1</code> (the version 5

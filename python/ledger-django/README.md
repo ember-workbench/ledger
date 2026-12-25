@@ -155,12 +155,15 @@ events. An async view runs in `ledger_consume`. See
 | `ledger_streams <category>`              | Lists the streams of a category.                       |
 | `ledger_read <name>`                     | Prints the messages of a stream, or of a category, as JSON lines. `--position` and `--limit`. |
 | `ledger_replay <stream>`                 | Prints the entity after each message of a stream.      |
-| `ledger_rewind <name>`                   | Moves the consumers with the name back to the start. Stop the host first. |
+| `ledger_rewind <name>`                   | Moves the consumers with the name back to the start: each member of a consumer group. Stop each host first. `--group-member` and `--group-size` move only that member. |
 | `ledger_snapshots_drop <category> [id]`  | Makes the store ignore the snapshots of a category, or of one entity. |
 | `ledger_conformance --yes`               | Runs the store suite on the database. Use a test database. |
 | `ledger_contract --output <path>`        | Writes `ledger-contract.json` for `ledger-ember-types`. |
 
 See [docs/cli.md](../../docs/cli.md) for the commands and the inspect routes.
+
+**A consumer group of ledger-django 0.1 lost messages:** see
+[Upgrade a group of Ledger 0.1](../../docs/views-and-processes.md#upgrade-a-group-of-ledger-01).
 
 ## Tests
 

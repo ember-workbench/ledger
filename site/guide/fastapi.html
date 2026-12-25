@@ -160,7 +160,7 @@ the <code>authorize</code> hook of the Dovetail server. It gives <code>None</cod
 </tr>
 <tr>
 <td><code>ledger-fastapi rewind &lt;module:ledger&gt; &lt;name&gt;</code></td>
-<td>Moves the consumers with the name back to the start. Stop the host first.</td>
+<td>Moves the consumers with the name back to the start: each member of a consumer group. Stop each host first. <code>--group-member</code> and <code>--group-size</code> move only that member.</td>
 </tr>
 <tr>
 <td><code>ledger-fastapi snapshots-drop &lt;module:ledger&gt; &lt;category&gt; [id]</code></td>
@@ -173,6 +173,8 @@ the <code>authorize</code> hook of the Dovetail server. It gives <code>None</cod
 </tbody></table></div>
 <p><code>Ledger(..., inspect_allowed=lambda user: ...)</code> opens the inspect routes to the users that the
 policy allows. The default allows no user. See <a href="cli.html">docs/cli.md</a>.</p>
+<p><strong>A consumer group of ledger-fastapi 0.1 lost messages:</strong> see
+<a href="views-and-processes.html#upgrade-a-group-of-ledger-01">Upgrade a group of Ledger 0.1</a>.</p>
 <h2 id="tests">Tests<a class="section-link" href="#tests" aria-label="Link to “Tests”">#</a></h2>
 <pre><code class="language-bash"><span class="token builtin class-name">cd</span> python
 uv <span class="token function">sync</span> --all-packages

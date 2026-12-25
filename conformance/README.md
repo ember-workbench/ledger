@@ -62,6 +62,44 @@ different.
   read as a signed 64-bit big-endian integer. The member is `abs(hash) % group_size`. This is the
   `hash_64` function of Message DB.
 
+## The positions of a consumer
+
+A consumer has a category, a name and optionally a group (a member, from 0, and a size). A group of
+one is a consumer with no group. The type of each message in these streams is `ledger.position`.
+
+| Stream                                        | Has                                        | Data                       |
+| --------------------------------------------- | ------------------------------------------ | -------------------------- |
+| `<category>:position-<name>`                  | The shared stream: the position of a consumer with no group | `position`  |
+|                                               | The start of a group                       | `position`, `groupSize`    |
+| `<category>:position-<name>+<member>of<size>` | The position of one member                 | `position`, `groupStart`   |
+
+A category with types joins with `+`: `account:command+position-host+0of2`.
+
+- `position` is the global position of the last message that the consumer handled, or 0.
+- `groupSize` is the size of the group that starts after `position`. A rewind and a rebuild of the
+  whole group write the size 1: each consumer, in a group of each size, starts there.
+- `groupStart` is the position, in the shared stream, of the start that the member follows. A
+  position with a different `groupStart` is not valid.
+
+The rules use the last message of each stream:
+
+1. **A consumer with no group** starts after `position` of the shared stream. If the message has a
+   `groupSize` of 2 or more, it starts at the lowest position of that group, and writes it.
+2. **A member** follows the start in the shared stream when its `groupSize` is the size of the
+   group. If its own position has this `groupStart`, it goes on from there. If not, it starts after
+   `position` of the start, and writes that to its own stream.
+3. **In each other case, the member writes a new start**, at the lowest position of the consumers
+   before it. The write has an expected version. When another member writes first, the member reads
+   the shared stream again.
+4. **A member that runs keeps its start** when the shared stream gets a position with no `groupSize`,
+   or the start of a group of a different size. Then a host of the old deploy still runs. A
+   `groupSize` of 1 is a rewind or a rebuild: the member writes a new start (rule 3).
+
+The lowest position of a group is the lowest valid position of its members. A member with no valid
+position counts as the `position` of the start. If the shared stream has a position with no
+`groupSize`, the lowest position is the lowest of that position and of each position of the members
+of the new group. If the shared stream has no message, the group starts at 0.
+
 ## Deterministic IDs
 
 A process and a clock give each command a version 5 UUID, so a second run sends the same ID and
