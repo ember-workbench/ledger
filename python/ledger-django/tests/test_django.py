@@ -394,7 +394,9 @@ def test_the_rewind_command_moves_one_member_of_a_group() -> None:
     call_command("ledger_rewind", "host", group_member=1, group_size=2, stdout=out)
     assert "named host start again from the first message (only member 1 of 2)" in out.text
     stream = "points:command+position-host+1of2"
-    assert ledger_django.runtime().message_store.last_message(stream).data["position"] == 0  # type: ignore[union-attr]
+    saved = ledger_django.runtime().message_store.last_message(stream)
+    assert saved is not None
+    assert saved.data["position"] == 0
     for options in ({"group_member": 1}, {"group_size": 2}):
         for command in (["ledger_rewind", "host"], ["ledger_consume", "--once"]):
             with pytest.raises(CommandError, match="Give --group-member and --group-size together"):
