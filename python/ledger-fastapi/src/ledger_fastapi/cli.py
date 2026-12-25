@@ -67,9 +67,10 @@ def _parser() -> argparse.ArgumentParser:
         "stream", help="The stream name of an entity."
     )
     command("rebuild", "Clear a view and apply each event again.").add_argument("view", help="The view_name of the view.")
-    command("rewind", "Move the consumers with a name back to the start. Stop the host first.").add_argument(
-        "name", help="The name of a view or a process."
-    )
+    rewind = command("rewind", "Move the consumers with a name back to the start. Stop the hosts first.")
+    rewind.add_argument("name", help="The name of a view or a process, or host for the commands.")
+    rewind.add_argument("--group-member", type=int, help="Move only this member of a consumer group, from 0.")
+    rewind.add_argument("--group-size", type=int, help="The size of that group. With no group, each member moves.")
 
     drop = command("snapshots-drop", "Make the store ignore the snapshots of a category, or of one entity.")
     drop.add_argument("category", help="The category of the entities.")
@@ -112,7 +113,9 @@ def _change(ledger: Ledger, options: argparse.Namespace) -> int:
     if options.command == "rebuild":
         return tools.rebuild(options.view)
     if options.command == "rewind":
-        return tools.rewind(options.name, ledger.host())
+        if (options.group_member is None) != (options.group_size is None):
+            raise SystemExit("Give --group-member and --group-size together")
+        return tools.rewind(options.name, ledger.host(group_member=options.group_member, group_size=options.group_size))
     if options.command == "snapshots-drop":
         return tools.drop_snapshots(options.category, options.id)
     return tools.contract(options.output, f"ledger-fastapi {__version__}")

@@ -271,6 +271,18 @@ class RailsTest < ActionDispatch::IntegrationTest
     assert_equal 5, JSON.parse(output.lines.last)["entity"]["balance"]
   end
 
+  def test_the_rewind_task_moves_each_member_or_one_member
+    load_ledger_tasks
+    rewind = lambda do |*values|
+      Rake::Task["ledger:rewind"].execute(Rake::TaskArguments.new(%i[name group_member group_size], values))
+    end
+
+    assert_output(/named host start again from the first message$/) { rewind.call("host") }
+    assert_output(/first message \(only member 1 of 2\)$/) { rewind.call("host", "1", "2") }
+    _out, message = capture_io { assert_raises(SystemExit) { rewind.call("host", "1") } }
+    assert_match(/give the member and the size of the group together/, message)
+  end
+
   def test_the_conformance_task_needs_a_confirmation
     load_ledger_tasks
     ENV.delete("CONFIRM")

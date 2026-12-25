@@ -1,5 +1,7 @@
 // The positions of a consumer group: the parts that conformance/runtime/groups.yaml cannot check.
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { main } from '../src/cli.js'
 import { Consumer, Host, MemoryStore, positionStream, type NewMessage, type Runtime } from '../src/index.js'
 import { Tools } from '../src/tools.js'
 import { accountRuntime } from './support/account.js'
@@ -146,5 +148,18 @@ describe('the tools for a group', () => {
     for (const each of [0, 1]) await member(each).consume()
     await tools.streams('account:command+position')
     expect(lines.slice(1).map((line) => line.split(' ')[0])).toEqual([SHARED, `${SHARED}+0of2`, `${SHARED}+1of2`])
+  })
+})
+
+describe('ledger-ts rewind', () => {
+  const module = join(import.meta.dirname, 'support', 'cli-runtime.ts')
+
+  it('takes a member and the size of its group', async () => {
+    const lines: string[] = []
+    const rewind = (...options: string[]) => main(['rewind', module, 'host', ...options], (line) => lines.push(line))
+    expect(await rewind('--group-member', '1', '--group-size', '2')).toBe(0)
+    expect(lines).toEqual(['ledger: the consumers named host start again from the first message (only member 1 of 2)'])
+    await expect(rewind('--group-member', '1')).rejects.toThrow('Give --group-member and --group-size together')
+    await expect(rewind('--group-size', '2')).rejects.toThrow('Give --group-member and --group-size together')
   })
 })
