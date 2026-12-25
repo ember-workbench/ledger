@@ -73,31 +73,37 @@ class Settings:
     clock: Callable[[], datetime] | None = None
 
 
-def ledger_settings() -> Settings:
-    options: dict[str, Any] = getattr(settings, "LEDGER", {})
-    database = options.get("DATABASE", "default")
-    store = _load(options.get("STORE"))
+def _load_all(values: list[Any]) -> list[Any]:
+    return [_load(value) for value in values]
+
+
+def _store_factory(store: Any, database: str) -> Callable[[], MessageStore]:
+    """The function that makes the store, from the loaded STORE option: a function, a store, or
+    None for the SQL table store."""
     if store is None:
 
-        def store() -> MessageStore:
+        def table_store() -> MessageStore:
             from .store import DjangoStore
 
             return DjangoStore(using=database)
 
-    elif not callable(store):
-        made = store
+        return table_store
+    if callable(store):
+        return store  # type: ignore[no-any-return]
+    return lambda: store
 
-        def store() -> MessageStore:
-            return made  # type: ignore[no-any-return]
 
+def ledger_settings() -> Settings:
+    options: dict[str, Any] = getattr(settings, "LEDGER", {})
+    database = options.get("DATABASE", "default")
     return Settings(
-        handlers=[_load(handler) for handler in options.get("HANDLERS", [])],
-        presenters=[_load(presenter) for presenter in options.get("PRESENTERS", [])],
-        views=[_load(view) for view in options.get("VIEWS", [])],
-        processes=[_load(process) for process in options.get("PROCESSES", [])],
-        clocks=[_load(clock) for clock in options.get("CLOCKS", [])],
+        store=_store_factory(_load(options.get("STORE")), database),
+        handlers=_load_all(options.get("HANDLERS", [])),
+        presenters=_load_all(options.get("PRESENTERS", [])),
+        views=_load_all(options.get("VIEWS", [])),
+        processes=_load_all(options.get("PROCESSES", [])),
+        clocks=_load_all(options.get("CLOCKS", [])),
         database=database,
-        store=store,
         publisher=_load(options.get("PUBLISHER")) or NullPublisher(),
         current_user=_load(options.get("CURRENT_USER")) or default_current_user,
         user_id=_load(options.get("USER_ID")) or default_user_id,
