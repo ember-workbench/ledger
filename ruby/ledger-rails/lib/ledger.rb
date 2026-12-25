@@ -6,6 +6,7 @@ require "digest"
 require "time"
 require "date"
 require "monitor"
+require "io/wait"
 
 # Ledger: event sourcing on the server, in classes. This file loads the core, which has no
 # dependency on Rails. `ledger-rails` loads the Rails parts.
@@ -16,6 +17,7 @@ require_relative "ledger/version"
 require_relative "ledger/errors"
 require_relative "ledger/ids"
 require_relative "ledger/casing"
+require_relative "ledger/utc"
 require_relative "ledger/stream_name"
 require_relative "ledger/message_data"
 require_relative "ledger/attributes"

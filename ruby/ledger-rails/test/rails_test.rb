@@ -185,6 +185,35 @@ class RailsTest < ActionDispatch::IntegrationTest
     assert_equal 404, response.status
   end
 
+  # A process and a clock send commands with no user. A user with no ID did not send them.
+  def test_a_user_with_no_id_does_not_get_the_result_of_a_command_with_no_user
+    user_id = Ledger::Rails.config.user_id
+    result = Ledger::Rails.runtime.send_command("points.open", data: { "accountId" => "a1", "owner" => "alice" })
+    [nil, ""].each do |id|
+      Ledger::Rails.configure { |config| config.user_id = ->(_user) { id } }
+      refute Ledger::Rails.command_allowed?("guest", result.command_id)
+      refute Ledger::Rails.authorize_topic("guest", "ledger.command.#{result.command_id}")
+    end
+    Ledger::Rails.configure { |config| config.user_id = ->(user) { user.size } }
+    mine = Ledger::Rails.runtime.send_command("points.open", data: { "accountId" => "a2", "owner" => "x" }, metadata: { "userId" => 5 })
+    assert Ledger::Rails.command_allowed?("alice", mine.command_id)
+  ensure
+    Ledger::Rails.configure { |config| config.user_id = user_id }
+  end
+
+  def test_a_replay_that_the_transaction_cannot_see_is_a_conflict
+    client_id = SecureRandom.uuid
+    run_command("points.open", arguments: { accountId: "a1", owner: "alice" }, client_id: client_id)
+    Scribe::Reply.delete_all
+    store = Ledger::Rails.runtime.message_store
+    store.define_singleton_method(:message_by_id) { |_id| nil }
+    document = run_command("points.open", arguments: { accountId: "a1", owner: "alice" }, client_id: client_id)
+    assert_equal 409, response.status
+    assert_equal "bad-header", document["errors"].first["code"]
+  ensure
+    Ledger::Rails.reset!
+  end
+
   def test_a_presenter_has_a_policy
     open_account
     get "/ledger/presenters/points_account/a1", headers: { "X-User" => "alice" }
@@ -239,6 +268,22 @@ class RailsTest < ActionDispatch::IntegrationTest
       raise ActiveRecord::Rollback
     end
     refute Points::BalanceRow.exists?(account_id: "a6")
+  end
+
+  def test_a_nested_transaction_of_the_store_that_fails_keeps_no_write
+    store = Ledger::Rails.runtime.message_store
+    write = ->(type, **options) { store.write([Ledger::MessageData.new(type: type)], "nested-1", **options) }
+    ActiveRecord::Base.transaction do
+      write.call("Before")
+      assert_raises(RuntimeError) do
+        store.transaction do
+          write.call("Inner")
+          raise "failed"
+        end
+      end
+      write.call("After", expected_version: 0)
+    end
+    assert_equal %w[Before After], store.read_stream("nested-1").map(&:type)
   end
 
   def test_the_rebuild_task_rebuilds_a_view
@@ -342,6 +387,28 @@ class RailsTest < ActionDispatch::IntegrationTest
     end
     assert_equal ["ledger.command.", "ledger.entity.points-a2"],
                  publications.map { |(topic, _)| topic.start_with?("ledger.command.") ? "ledger.command." : topic }
+  end
+
+  def test_a_publisher_that_fails_after_the_commit_does_not_fail_the_request
+    published = []
+    failing = Object.new
+    failing.define_singleton_method(:publish) do |topic, _payload|
+      published << topic.split(".")[1]
+      raise "the publisher is down"
+    end
+    Ledger::Rails.configure { |config| config.publisher = failing }
+    _output, warnings = capture_io do
+      ActiveRecord::Base.transaction do
+        Ledger::Rails.runtime.send_command("points.open", data: { "accountId" => "a10", "owner" => "alice" })
+        assert_empty published
+      end
+      Ledger::Rails.runtime.send_command("points.open", data: { "accountId" => "a11", "owner" => "alice" })
+    end
+    assert_equal %w[command entity command entity], published
+    assert_equal 4, warnings.scan("[ledger] publish failed: the publisher is down").size
+    assert_equal [1, 1], %w[a10 a11].map { |id| Ledger::Rails.runtime.message_store.stream_version("points-#{id}") }
+  ensure
+    Ledger::Rails.configure { |config| config.publisher = LedgerDummy::PUBLISHER }
   end
 
   def test_the_dovetail_publisher_sends_json_api_documents

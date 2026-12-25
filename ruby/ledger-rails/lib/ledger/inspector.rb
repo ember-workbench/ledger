@@ -88,7 +88,7 @@ module Ledger
     def self.format_time(time)
       return nil if time.nil?
 
-      (time.is_a?(String) ? Time.iso8601(time) : time).utc.iso8601(6)
+      Utc.from(time).iso8601(6)
     end
 
     private
