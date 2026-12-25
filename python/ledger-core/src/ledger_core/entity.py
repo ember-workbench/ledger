@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 from typing import Any, ClassVar
 
 from .fields import Model
@@ -35,7 +36,8 @@ class Entity(Model):
         self.command_position = -1
 
     def copy(self) -> Any:
-        """A deep copy, through the stored form."""
-        other = type(self).from_data(self.to_data())
+        """A deep copy, through the stored form. The stored form has the value of a json field
+        itself, so it is copied too."""
+        other = type(self).from_data(copy.deepcopy(self.to_data()))
         other.command_position = self.command_position
         return other

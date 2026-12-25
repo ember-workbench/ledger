@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 
 from . import stream_name as streams
 from .message_data import MessageData
@@ -24,6 +24,7 @@ class Consumer:
     run gives it again. `correlation` reads only the messages with a `correlationStreamName` of
     that category."""
 
+    # skillsaw-exempt CQ-PARAM: The public options of a consumer
     def __init__(
         self,
         message_store: MessageStore,
@@ -58,32 +59,36 @@ class Consumer:
         counts: Counter[str] = Counter()
         next_position = self.position()
         since_write = 0
+        for message in self._messages(next_position):
+            outcome = handle(message)
+            counts[outcome] += 1
+            if outcome == "unfinished":
+                break
+            next_position = (message.global_position or 0) + 1
+            since_write += 1
+            if since_write >= self.position_interval:
+                self._write_position(message.global_position or 0)
+                since_write = 0
+        if since_write > 0:
+            self._write_position(next_position - 1)
+        return counts
+
+    def _messages(self, position: int) -> Iterator[MessageData]:
+        """The messages of the category from a position. It reads the next batch after the last
+        message of a batch is handled."""
         while True:
             batch = self.message_store.read_category(
                 self.category,
-                position=next_position,
+                position=position,
                 batch_size=self.batch_size,
                 correlation=self.correlation,
                 consumer_group_member=self.group_member,
                 consumer_group_size=self.group_size,
             )
-            for message in batch:
-                outcome = handle(message)
-                counts[outcome] += 1
-                if outcome == "unfinished":
-                    if since_write > 0:
-                        self._write_position(next_position - 1)
-                    return counts
-                next_position = (message.global_position or 0) + 1
-                since_write += 1
-                if since_write >= self.position_interval:
-                    self._write_position(message.global_position or 0)
-                    since_write = 0
+            yield from batch
             if len(batch) < self.batch_size:
-                break
-        if since_write > 0:
-            self._write_position(next_position - 1)
-        return counts
+                return
+            position = (batch[-1].global_position or 0) + 1
 
     def seek(self, global_position: int) -> None:
         """Moves the consumer to a position: the next read starts after `global_position`. Zero

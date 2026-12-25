@@ -28,6 +28,15 @@ def _copy(message: MessageData) -> MessageData:
     )
 
 
+def _has_correlation(message: MessageData, correlation: str | None) -> bool:
+    return correlation is None or streams.category(message.metadata.get("correlationStreamName") or "") == correlation
+
+
+def _is_for(message: MessageData, member: int | None, size: int | None) -> bool:
+    """True when the message is for the member of the consumer group, or when there is no group."""
+    return size is None or streams.group_member(message.stream_name or "", size) == member
+
+
 class MemoryStore:
     """A message store in memory. For tests and demos. It keeps the stored form through JSON, as
     a database does."""
@@ -43,9 +52,16 @@ class MemoryStore:
     @contextmanager
     def transaction(self) -> Iterator[None]:
         """The writes in the block are not visible to other threads until the block ends. Then
-        they commit together, or none of them commits."""
-        if getattr(self._local, "staged", None) is not None:
-            yield
+        they commit together, or none of them commits. A block in a block is a savepoint: when it
+        fails, only its writes are dropped."""
+        staged = getattr(self._local, "staged", None)
+        if staged is not None:
+            count = len(staged)
+            try:
+                yield
+            except BaseException:
+                del staged[count:]
+                raise
             return
         self._local.staged = []
         try:
@@ -69,6 +85,7 @@ class MemoryStore:
             selected = [message for message in self._streams.get(stream_name, []) if (message.position or 0) >= position]
             return [_copy(message) for message in selected[:batch_size]]
 
+    # skillsaw-exempt CQ-PARAM: The MessageStore protocol sets these parameters
     def read_category(
         self,
         category: str,
@@ -83,15 +100,7 @@ class MemoryStore:
             for message in self._all:
                 if (message.global_position or 0) < position or message.category != category:
                     continue
-                if (
-                    correlation is not None
-                    and streams.category(message.metadata.get("correlationStreamName") or "") != correlation
-                ):
-                    continue
-                if (
-                    consumer_group_size is not None
-                    and streams.group_member(message.stream_name or "", consumer_group_size) != consumer_group_member
-                ):
+                if not _has_correlation(message, correlation) or not _is_for(message, consumer_group_member, consumer_group_size):
                     continue
                 selected.append(message)
                 if len(selected) >= batch_size:
@@ -105,8 +114,7 @@ class MemoryStore:
 
     def stream_version(self, stream_name: str) -> int | None:
         with self._lock:
-            stream = self._streams.get(stream_name)
-            return stream[-1].position if stream else None
+            return self._version(stream_name)
 
     def message_by_id(self, id: str) -> MessageData | None:
         with self._lock:
@@ -125,17 +133,17 @@ class MemoryStore:
             self._by_id: dict[str, MessageData] = {}
             self._global_position = 0
 
+    def _version(self, stream_name: str) -> int | None:
+        stream = self._streams.get(stream_name)
+        return stream[-1].position if stream else None
+
     def _check_writes(self, writes: list[Write]) -> dict[str, int]:
         """Checks each write against the committed messages and the writes before it. Gives the
         last position of each stream."""
         versions: dict[str, int | None] = {}
         ids: set[str] = set()
         for messages, stream_name, expected_version in writes:
-            if stream_name in versions:
-                current = versions[stream_name]
-            else:
-                stream = self._streams.get(stream_name)
-                current = stream[-1].position if stream else None
+            current = versions[stream_name] if stream_name in versions else self._version(stream_name)
             check_expected_version(expected_version, current, stream_name)
             for message in messages:
                 if message.id in ids or message.id in self._by_id:

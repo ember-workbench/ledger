@@ -31,6 +31,7 @@ class EntityStore:
     """Reads entities. It starts from its cache, or from the last snapshot, and applies the
     events after it. It writes a snapshot after the interval of the entity class."""
 
+    # skillsaw-exempt CQ-PARAM: The public options of an entity store
     def __init__(
         self,
         message_store: MessageStore,
@@ -70,17 +71,13 @@ class EntityStore:
         snapshots = self.snapshots if snapshots is None else snapshots
         stream = self.stream_name(entity_id)
         schema_version = schema_version or self.entity_class.schema_version
-        entry = self.cache.get(stream) if use_cache else None
-        state = self._from_cache(entry, entity_id) if entry else None
-        if entry and state is None:
-            self.cache.delete(stream)
+        state = self._from_cache(entity_id) if use_cache else None
         if state is None:
             state = self._from_store(entity_id, snapshots, schema_version)
         entity, version, snapshot_version, snapshot_used, last_id = state
 
-        if snapshots and schema_version == self.entity_class.schema_version and self._snapshot_due(version, snapshot_version):
-            self._write_snapshot(entity_id, entity, version)
-            snapshot_version = version
+        if snapshots and schema_version == self.entity_class.schema_version:
+            snapshot_version = self._snapshot_when_due(entity_id, entity, version, snapshot_version)
         if use_cache and version is not None:
             self.cache.put(stream, entity, version, snapshot_version, last_id)
         return entity, version, FetchInfo(version, snapshot_used, snapshot_version)
@@ -100,7 +97,18 @@ class EntityStore:
                 return pairs
             position = batch[-1].position + 1  # type: ignore[operator]
 
-    def _from_cache(self, entry: CacheEntry, entity_id: str) -> tuple[Any, ...] | None:
+    def _from_cache(self, entity_id: str) -> tuple[Any, ...] | None:
+        """The state from the cache, or None. An entry that is stale goes out of the cache."""
+        stream = self.stream_name(entity_id)
+        entry = self.cache.get(stream)
+        if entry is None:
+            return None
+        state = self._from_entry(entry, entity_id)
+        if state is None:
+            self.cache.delete(stream)
+        return state
+
+    def _from_entry(self, entry: CacheEntry, entity_id: str) -> tuple[Any, ...] | None:
         batch = self.message_store.read_stream(self.stream_name(entity_id), position=entry.version, batch_size=self.batch_size)
         if not batch or batch[0].id != entry.last_id:
             return None
@@ -159,11 +167,16 @@ class EntityStore:
         if position is not None and int(position) > entity.command_position:
             entity.command_position = int(position)
 
-    def _snapshot_due(self, version: int | None, snapshot_version: int | None) -> bool:
+    def _snapshot_when_due(self, entity_id: str, entity: Entity, version: int | None, snapshot_version: int | None) -> int | None:
+        """Writes a snapshot after the interval of the entity class. Gives the version of the last
+        snapshot."""
         interval = self.entity_class.snapshot_every
         if not interval or version is None:
-            return False
-        return version - (-1 if snapshot_version is None else snapshot_version) >= interval
+            return snapshot_version
+        if version - (-1 if snapshot_version is None else snapshot_version) < interval:
+            return snapshot_version
+        self._write_snapshot(entity_id, entity, version)
+        return version
 
     def _read_snapshot(self, entity_id: str, schema_version: int) -> tuple[Entity, int] | None:
         message = self.message_store.last_message(streams.snapshot_stream(self.category, entity_id))

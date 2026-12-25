@@ -49,6 +49,7 @@ class Runtime:
        `max_attempts` times.
     """
 
+    # skillsaw-exempt CQ-PARAM: The public options of a runtime
     def __init__(
         self,
         message_store: MessageStore,
@@ -78,10 +79,16 @@ class Runtime:
         self.before_entity_write: Callable[[str], None] | None = None
         self._commands: dict[str, tuple[type[Handler], type[Command]]] = {}
         self._stores: dict[str, EntityStore] = {}
+        self._add_commands()
+        self._check_inline_views()
+
+    def _add_commands(self) -> None:
         for handler_class in self.handlers:
             for type_name, (command_class, _name) in handler_class.handlers.items():
                 self._commands[type_name] = (handler_class, command_class)
-        if any(view.is_inline() for view in self.views) and "transaction" not in capabilities(message_store):
+
+    def _check_inline_views(self) -> None:
+        if any(view.is_inline() for view in self.views) and "transaction" not in capabilities(self.message_store):
             raise ConfigurationError("Inline views need a message store with transactions")
 
     @property
@@ -121,11 +128,7 @@ class Runtime:
         _handler_class, command_class = self._command_entry(message.message_type())
         mode = mode or command_class.mode
 
-        message_data = message.to_message_data()
-        if id:
-            message_data.id = id
-        message_data.metadata.update(metadata or {})
-        message_data.metadata["commandTime"] = format_time(message_data.metadata.get("commandTime") or self.clock())
+        message_data = self._command_data(message, id, metadata or {})
         stream = streams.command_stream(command_class.category or "", message.entity_id())
 
         try:
@@ -142,13 +145,21 @@ class Runtime:
         final = self.result(written.id).with_(attempts=attempts)
         return final.with_(status="unfinished") if outcome == "unfinished" else final
 
+    def _command_data(self, command: Command, id: str | None, metadata: dict[str, Any]) -> MessageData:
+        """The stored form of a command to send, with its message ID and its time."""
+        message_data = command.to_message_data()
+        if id:
+            message_data.id = id
+        message_data.metadata.update(metadata)
+        message_data.metadata["commandTime"] = format_time(message_data.metadata.get("commandTime") or self.clock())
+        return message_data
+
     def result(self, command_id: str) -> Result:
         """The result of a command, from the message store."""
         command_data = self.message_store.message_by_id(command_id)
         if command_data is None:
             return Result(command_id=command_id, status="not_found")
-        entity_stream = self._entity_stream_of(command_data)
-        caused = [message for message in self.message_store.read_by_causation(command_id) if message.stream_name == entity_stream]
+        caused = self._caused_by(command_data)
         handled = next((message for message in caused if message.type == HANDLED_TYPE), None)
         if handled is None:
             return Result(command_id=command_id, status="pending")
@@ -158,6 +169,12 @@ class Runtime:
             reason=handled.data.get("reason"),
             events=[message for message in caused if message.type not in INTERNAL_TYPES],
         )
+
+    def _caused_by(self, command_data: MessageData) -> list[MessageData]:
+        """The messages that a command wrote to the stream of its entity."""
+        entity_stream = self._entity_stream_of(command_data)
+        caused = self.message_store.read_by_causation(command_data.id)
+        return [message for message in caused if message.stream_name == entity_stream]
 
     def consume_command(self, command_data: MessageData) -> str:
         """Handles a command that a consumer read from a command stream. Gives handled, skipped
@@ -216,21 +233,26 @@ class Runtime:
         view_class.clear()
         applied = 0
         for category in view_class.reads:
-            last = 0
-            position = 1
-            while True:
-                batch = self.message_store.read_category(category, position=position, batch_size=1000)
-                for message in batch:
-                    if self.apply_view(view_class, message) == "applied":
-                        applied += 1
-                if batch:
-                    last = batch[-1].global_position or 0
-                if len(batch) < 1000:
-                    break
-                position = last + 1
+            count, last = self._apply_category(view_class, category)
+            applied += count
             if not view_class.is_inline():
                 Consumer(self.message_store, category, name=view_class.name()).seek(last)
         return applied
+
+    def _apply_category(self, view_class: type[View], category: str) -> tuple[int, int]:
+        """Applies each message of a category to a view. Gives the count of the messages that a
+        method took, and the global position of the last message (0: no messages)."""
+        applied = 0
+        last = 0
+        while True:
+            batch = self.message_store.read_category(category, position=last + 1, batch_size=1000)
+            for message in batch:
+                if self.apply_view(view_class, message) == "applied":
+                    applied += 1
+            if batch:
+                last = batch[-1].global_position or 0
+            if len(batch) < 1000:
+                return applied, last
 
     def view_named(self, name: str) -> type[View]:
         return cast(type[View], self._find_named(self.views, name, "view"))
@@ -268,20 +290,24 @@ class Runtime:
         conflicts = 0
         while True:
             entity, version, _info = store.fetch(entity_id)
-            if entity.command_position >= (command_data.position or 0):
-                return "done", attempts
-            batch = self.message_store.read_stream(
-                command_data.stream_name or "", position=entity.command_position + 1, batch_size=1
-            )
-            if not batch:
+            next_command = self._next_command(command_data, entity.command_position)
+            if next_command is None:
                 return "done", attempts
             attempts += 1
             try:
-                self._handle_one(batch[0], entity, version, store, entity_id)
+                self._handle_one(next_command, entity, version, store, entity_id)
             except ExpectedVersionError:
                 conflicts += 1
                 if conflicts >= self.max_attempts:
                     return "unfinished", attempts
+
+    def _next_command(self, last: MessageData, handled: int) -> MessageData | None:
+        """The command after the position `handled` in the command stream of `last`. None when
+        `last` is handled."""
+        if handled >= (last.position or 0):
+            return None
+        batch = self.message_store.read_stream(last.stream_name or "", position=handled + 1, batch_size=1)
+        return batch[0] if batch else None
 
     def _handle_one(
         self, command_data: MessageData, entity: Any, version: int | None, store: EntityStore, entity_id: str
