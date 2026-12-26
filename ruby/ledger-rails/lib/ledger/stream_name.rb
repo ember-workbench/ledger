@@ -26,6 +26,13 @@ module Ledger
 
     def snapshot_stream(category, id) = build(category, id, type: "snapshot")
 
+    # The stream of the position of a consumer: `account:position-balances`. Each member of a
+    # group has its own stream: `account:position-balances+0of2`. A group of one is a consumer
+    # with no group.
+    def position_stream(category, name, member: 0, size: 1)
+      build(category, size > 1 ? "#{name}+#{member}of#{size}" : name, type: "position")
+    end
+
     # The hash_64 function of Message DB: the first 8 bytes of the MD5 of the value, as a signed
     # 64-bit big-endian integer.
     def group_hash(value)

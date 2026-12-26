@@ -36,9 +36,12 @@ namespace :ledger do
     finish.call(tools.call.replay(args.fetch(:stream)))
   end
 
-  desc "Move the consumers with a name back to the start. Stop the host first: ledger:rewind[account_balances]"
-  task :rewind, [:name] => :environment do |_task, args|
-    finish.call(tools.call.rewind(args.fetch(:name), host: Ledger::Rails::Host.new))
+  desc "Move the consumers with a name back to the start. Stop the hosts first: ledger:rewind[account_balances], " \
+       "or one member of a group: ledger:rewind[account_balances,0,2]"
+  task :rewind, %i[name group_member group_size] => :environment do |_task, args|
+    group = args.to_h.slice(:group_member, :group_size).transform_values { |value| Integer(value) }
+    abort "ledger: give the member and the size of the group together: ledger:rewind[account_balances,0,2]" if group.size == 1
+    finish.call(tools.call.rewind(args.fetch(:name), host: Ledger::Rails::Host.new(**group)))
   end
 
   namespace :snapshots do

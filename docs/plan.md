@@ -2,13 +2,60 @@
 
 Event sourcing on the server, in classes, for Ember apps.
 
-Status: Draft. Date: 2026-12-12. Revision 14: the site and the guide (see "Changes in revision
+Status: Draft. Date: 2026-12-12. Revision 15: a position for each member of a consumer group (see
+"Changes in revision 15"). Revision 14: the site and the guide (see "Changes in revision
 14"). Revision 13: the demo servers and the demo app (see "Changes in
 revision 13"). Revision 12: the domain of the rewards demo (see "Changes in
 revision 12"). Revision 11: the time of a command (see "Changes in revision 11"). Revision 10: the changes from the build of phase 10, the tooling. Revision 9: the changes from the build of phases 7 to 9, views,
 processes, clocks and testing kits. Revision 8: the changes from the
 build of phase 4, Python. Revision 7: the changes from the build of phase 3, Ember. Revision 6: the changes from the build of phase 5, Node. Revision 5: the changes from the build of phases 0 to 2. Revision 4: two command modes (201 and 202), and the rewards registry is
 the example of the demo site only.
+
+## Changes in revision 15
+
+This change is a defect fix. Joe approved it on 2026-12-25. Decision 13 has it in short.
+
+**The defect.** The members of a consumer group wrote their positions to one stream,
+`<category>:position-<name>`. A member then started after the position of a different member, and did
+not see its own messages before it. With two hosts, commands stayed `pending` and async views missed
+events. All the servers of 0.1.0 have this defect. A host with no group does not have it.
+
+- **Each member has its own stream**, `<category>:position-<name>+<member>of<size>`, for example
+  `account:command+position-host+0of2`. A consumer with no group, or with a group of one, keeps
+  `<category>:position-<name>`, and goes on from its position. Its data is the same, but a rewind and
+  a rebuild add `groupSize: 1`, which 0.1 ignores. The `+` is the separator of an ID with parts, and
+  the name works in the path of an inspect route.
+- **A member that the group does not have is an error.** The members are from 0 to the size less one. A
+  different number, or only one of the member and the size, gives a `ConfigurationError`. In 0.1, the
+  host read nothing, or the messages of a member had no host, and nothing told the operator.
+- **The shared stream has the start of the group**: a position with a `groupSize`. The position of a
+  member has the `groupStart` that it follows, and a position with an old start is not valid. The
+  rules are in [conformance/README.md](../conformance/README.md#the-positions-of-a-consumer).
+- **A group of 0.1 goes on from the shared position**, and logs a warning. That position can be after
+  messages that a member did not handle. A start from zero finds them, but it runs old commands with
+  no decision of the operator, so the group does not do that. The guide tells how to find the
+  commands with no result, and `rewind` handles them. See
+  [Upgrade a group of Ledger 0.1](views-and-processes.md#upgrade-a-group-of-ledger-01).
+- **The size is part of the name, and a new size starts at the lowest position of the old members.**
+  A change of the size moves streams to different members, and the position of the new member can be
+  after their messages. The lowest position is before each message that is not handled. The new
+  members can get messages again, and each handler accepts that. The change from one host to a group,
+  and back, has the same rule.
+- **`rewind` and `rebuild` write one start in the shared stream.** Each member of a group of each size
+  follows it, so the tools do not need the size of the group. A rebuild is still one write in the
+  transaction of the view. `rewind` with a member and a size moves only that member. `streams` and
+  `read` show the position of each member, because it is a stream.
+- **Two hosts can have the same member at the same time**, as in a rolling deploy. They write to the
+  same stream, and each position is correct: the host that wrote it handled each message before it.
+  So no message is lost, and the two hosts can handle a message two times. A member that runs does
+  not follow a group of a different size or a host of 0.1. So the shared stream can have the last
+  position of an old host after the deploy, and the next restart starts the group there. The guide
+  tells the operator to restart one new host when the last old host is stopped. Each start of a group
+  writes one line to the log.
+- **Not used:** a start from zero (old commands run again), the highest position of the old members
+  (messages are lost), a list of all the position streams (a read of the full category), and an
+  option with the size for `rewind` (a wrong size gives no error, and the members do not move).
+- **The runtime suite has a third file of cases**, `conformance/runtime/groups.yaml`, with 16 cases.
 
 ## Changes in revision 14
 
@@ -634,7 +681,8 @@ The names follow Message DB, so a Message DB adapter after 1.0 can use the same 
 | `<category>-<id>`            | The events of one entity                                  |
 | `<category>:command-<id>`    | The commands for one entity, and their `handled` messages |
 | `<category>:snapshot-<id>`   | The snapshots of one entity                               |
-| `<category>:position-<name>` | The position of a consumer                                |
+| `<category>:position-<name>` | The position of a consumer, or the start of a consumer group |
+| `<category>:position-<name>+<member>of<size>` | The position of one member of a consumer group |
 | `<reservation>-<key>`        | A reservation stream for a business key                   |
 
 ### The contract
@@ -752,6 +800,8 @@ The suite tests:
 - a snapshot with an old `schema_version` is not used,
 - upcasters and the weak schema reader,
 - consumer positions after a restart,
+- the position of each member of a consumer group, a change of its size, and its rewind and rebuild
+  (`groups.yaml`),
 - inline and async views, the rebuild, a process and a clock (`processes.yaml`),
 - the contract export.
 
@@ -762,7 +812,7 @@ each command writes nothing.
 ### Consumers, views and processes
 
 - A consumer reads one category from its last position. It writes its position each 100
-  messages. It can be one member of a consumer group.
+  messages. It can be one member of a consumer group. Each member has its own position (decision 13).
 - Each server has a host that runs its consumers: `bin/rails ledger:consume`,
   `python manage.py ledger_consume`, `ledger-fastapi consume` and the `Host` class of
   `@ledger-ts/server` (`npx ledger-ts host` comes with the CLI in phase 10). The Python hosts are
@@ -1159,6 +1209,10 @@ Each is a branch in its own repo:
 11. **Time is an input.** Entities take the time as an argument. Commands carry their time.
 12. **The rewards registry is the demo, not the product.** The runtime suite uses the small
     account fixture. The demo has its own scenarios.
+13. **Each member of a consumer group has its own position stream.** The stream has the member and the
+    size in its name. A new group starts at the lowest position of the consumers before it: a message
+    can come again, but it is never lost. A group of 0.1 starts at its shared position, and the
+    operator decides about the messages that it lost before.
 
 ## Risks and open items
 

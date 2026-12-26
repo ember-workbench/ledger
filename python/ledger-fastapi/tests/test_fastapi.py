@@ -494,6 +494,20 @@ def test_the_command_line_reads_the_streams(client: TestClient, capsys: pytest.C
         main(["rewind", "test_fastapi:ledger", "points_balances"])
 
 
+def test_the_command_line_rewinds_each_member_or_one_member(capsys: pytest.CaptureFixture[str]) -> None:
+    rewind = ["rewind", "test_fastapi:ledger", "host"]
+    assert main(rewind) == 0
+    assert main([*rewind, "--group-member", "1", "--group-size", "2"]) == 0
+    assert capsys.readouterr().out.splitlines() == [
+        "ledger: the consumers named host start again from the first message",
+        "ledger: the consumers named host start again from the first message (only member 1 of 2)",
+    ]
+    for options in (["--group-member", "1"], ["--group-size", "2"]):
+        for command in (rewind, ["consume", "test_fastapi:ledger", "--once"]):
+            with pytest.raises(SystemExit, match="Give --group-member and --group-size together"):
+                main([*command, *options])
+
+
 @pytest.fixture
 def script(tmp_path: Path) -> list[str]:
     """The console script. The folder tmp_path has the app folder_app:ledger, with a memory store."""

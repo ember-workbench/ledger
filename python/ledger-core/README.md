@@ -20,6 +20,10 @@ result.status  # "accepted", "rejected", "pending" or "unfinished"
 commands that a request did not finish, and run the async views and the processes. It also runs
 the clocks.
 
+`Host(runtime, group_member=0, group_size=2)` is one member of a consumer group. **A consumer group of
+ledger-core 0.1 lost messages:** see
+[Upgrade a group of Ledger 0.1](../../docs/views-and-processes.md#upgrade-a-group-of-ledger-01).
+
 ## Views, processes and clocks
 
 ```python

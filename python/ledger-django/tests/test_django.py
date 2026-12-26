@@ -406,6 +406,22 @@ def test_the_rewind_command_moves_the_consumers_with_the_name() -> None:
     assert "the consumers named host start again" in out.text
 
 
+def test_the_rewind_command_moves_one_member_of_a_group() -> None:
+    out = _Output()
+    call_command("ledger_rewind", "host", group_member=1, group_size=2, stdout=out)
+    assert "named host start again from the first message (only member 1 of 2)" in out.text
+    stream = "points:command+position-host+1of2"
+    saved = ledger_django.runtime().message_store.last_message(stream)
+    assert saved is not None
+    assert saved.data["position"] == 0
+    for options in ({"group_member": 1}, {"group_size": 2}):
+        for command in (["ledger_rewind", "host"], ["ledger_consume", "--once"]):
+            with pytest.raises(CommandError, match="Give --group-member and --group-size together"):
+                call_command(*command, stdout=out, **options)
+    with pytest.raises(CommandError, match="A group of 2 has no member 2"):
+        call_command("ledger_consume", "--once", group_member=2, group_size=2, stdout=out)
+
+
 def test_the_consume_command_runs_until_sigterm(monkeypatch: pytest.MonkeyPatch) -> None:
     runs: list[float] = []
 

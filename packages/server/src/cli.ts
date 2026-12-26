@@ -27,7 +27,7 @@ Commands:
   read <module> <stream or category> [--position n] [--limit n]
   replay <module> <stream>
   rebuild <module> <view>
-  rewind <module> <name>             Stop the host first.
+  rewind <module> <name> [--group-member n --group-size n]   Stop the hosts first.
   snapshots-drop <module> <category> [id]
   contract <module> [--output ledger-contract.json]
   conformance <module> --yes         Writes test streams: use a test database.`
@@ -90,7 +90,7 @@ export async function main(argv: string[], out: (line: string) => void = (line) 
     case 'rebuild':
       return tools.rebuild(argument(0, 'view'))
     case 'rewind':
-      return tools.rewind(argument(0, 'name'))
+      return tools.rewind(argument(0, 'name'), new Host(runtime, groupOf(values)))
     case 'snapshots-drop':
       return tools.dropSnapshots(argument(0, 'category'), rest[1] ?? null)
     case 'contract':
@@ -107,13 +107,18 @@ export async function main(argv: string[], out: (line: string) => void = (line) 
   }
 }
 
+/** The member that a host is. With no options, the host has no group, and a rewind moves each member. */
+function groupOf(values: Record<string, unknown>): { groupMember?: number; groupSize?: number } {
+  const groupMember = integer(values['group-member'] as string | undefined)
+  const groupSize = integer(values['group-size'] as string | undefined)
+  if (groupMember === undefined && groupSize === undefined) return {}
+  if (groupMember === undefined || groupSize === undefined) throw new Error('Give --group-member and --group-size together')
+  return { groupMember, groupSize }
+}
+
 async function host(runtime: Runtime, values: Record<string, unknown>, out: (line: string) => void): Promise<number> {
-  const options: { name?: string; groupMember?: number; groupSize?: number } = {}
+  const options: { name?: string; groupMember?: number; groupSize?: number } = groupOf(values)
   if (typeof values['name'] === 'string') options.name = values['name']
-  const member = integer(values['group-member'] as string | undefined)
-  const size = integer(values['group-size'] as string | undefined)
-  if (member !== undefined) options.groupMember = member
-  if (size !== undefined) options.groupSize = size
   const instance = new Host(runtime, options)
   if (values['once']) {
     const counts = await instance.runOnce()

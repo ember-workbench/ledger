@@ -1,0 +1,368 @@
+# The runtime cases of consumer groups: the streams of the positions, the start of a group, a change
+# of its size, a rewind and a rebuild. "The positions of a consumer" in ../README.md has the rules.
+#
+# The operations (with the operations of runtime.yaml):
+#   run_host:        { member, size, host? }  Runs the consumers of a host that is one member of a
+#                    group. Each step starts a new host. Steps with the same name in `host` use one
+#                    host, as a process that goes on. A member that the group does not have gives
+#                    { status: error }.
+#   rewind:          { name, member?, size? }  Moves the consumers with the name back to the start.
+#                    With a member and a size, it moves only that member.
+#   shared_position: { stream, message }  Writes the global position of a message to a stream, in the
+#                    form of Ledger 0.1: the data has only `position`.
+#
+# The members of the account IDs in these cases:
+#   size 2: g1 and g4 are of member 0, g2 and g3 are of member 1.
+#   size 3: g3 is of member 1, g1, g2 and g4 are of member 2.
+suite: runtime
+cases:
+  - name: each member of a group handles its commands and keeps its own position
+    steps:
+      - repeat:
+          times: 20
+          step:
+            send: { id: "$id.c$n", type: account.open, data: { accountId: "g$n", customerId: "x" }, mode: async }
+            expect: { status: pending }
+      - run_host: { member: 0, size: 2 }
+        expect: { handled: 7, skipped: 0 }
+      - run_host: { member: 1, size: 2 }
+        expect: { handled: 13, skipped: 0 }
+      - repeat:
+          times: 20
+          step:
+            result: { id: "$id.c$n" }
+            expect: { status: accepted }
+      - run_host: { member: 0, size: 2 }
+        expect: { handled: 0, skipped: 0 }
+      - run_host: { member: 1, size: 2 }
+        expect: { handled: 0, skipped: 0 }
+      - read: { name: "account:command+position-host" }
+        expect: [{ type: ledger.position, data: { position: 0, groupSize: 2 } }]
+      - read: { name: "account:command+position-host+0of2" }
+        expect: [{ type: ledger.position, data: { position: 0, groupStart: 0 } }, { type: ledger.position, data: { groupStart: 0 } }]
+      - stream: { name: "account:command+position-host+1of2" }
+        expect: { types: [ledger.position, ledger.position] }
+      - stream: { name: "account:position-account_activity+1of2" }
+        expect: { count_at_least: 1 }
+
+  - name: a consumer with no group and a group of one use the shared stream
+    steps:
+      - send: { id: $id.c1, type: account.open, data: { accountId: g1, customerId: "x" }, mode: async }
+        expect: { status: pending }
+      - run_host: { member: 0, size: 1 }
+        expect: { handled: 1 }
+      - stream: { name: "account:command+position-host" }
+        expect: { types: [ledger.position] }
+      - stream: { name: "account:command+position-host+0of1" }
+        expect: { types: [] }
+      - run_host: {}
+        expect: { handled: 0, skipped: 0 }
+
+  - name: a group with a position of Ledger 0.1 goes on from it, and a rewind gives the lost commands
+    steps:
+      - send: { id: $id.c1, type: account.open, data: { accountId: g1, customerId: "x" }, mode: async }
+        expect: { status: pending }
+      - send: { id: $id.c2, type: account.open, data: { accountId: g2, customerId: "x" }, mode: async }
+        expect: { status: pending }
+      - send: { id: $id.c3, type: account.open, data: { accountId: g3, customerId: "x" }, mode: async }
+        expect: { status: pending }
+      - shared_position: { stream: "account:command+position-host", message: $id.c2 }
+      - run_host: { member: 0, size: 2 }
+        expect: { handled: 0, skipped: 0 }
+      - run_host: { member: 1, size: 2 }
+        expect: { handled: 1, skipped: 0 }
+      - result: { id: $id.c1 }
+        expect: { status: pending }
+      - result: { id: $id.c3 }
+        expect: { status: accepted }
+      - rewind: { name: host }
+      - run_host: { member: 0, size: 2 }
+        expect: { handled: 1, skipped: 0 }
+      - run_host: { member: 1, size: 2 }
+        expect: { handled: 1, skipped: 1 }
+      - result: { id: $id.c1 }
+        expect: { status: accepted }
+      - result: { id: $id.c2 }
+        expect: { status: accepted }
+
+  - name: a host of Ledger 0.1 that still runs does not move a member
+    steps:
+      - send: { id: $id.c1, type: account.open, data: { accountId: g1, customerId: "x" }, mode: async }
+        expect: { status: pending }
+      - run_host: { host: a, member: 0, size: 2 }
+        expect: { handled: 1 }
+      - send: { id: $id.c2, type: account.open, data: { accountId: g4, customerId: "x" }, mode: async }
+        expect: { status: pending }
+      - send: { id: $id.c3, type: account.open, data: { accountId: g2, customerId: "x" }, mode: async }
+        expect: { status: pending }
+      - shared_position: { stream: "account:command+position-host", message: $id.c3 }
+      - run_host: { host: a, member: 0, size: 2 }
+        expect: { handled: 1, skipped: 0 }
+      - stream: { name: "account:command+position-host" }
+        expect: { count: 2 }
+      - run_host: { member: 1, size: 2 }
+        expect: { handled: 1, skipped: 0 }
+
+  - name: a group starts at a shared position that is before the positions of its members
+    steps:
+      - send: { id: $id.c1, type: account.open, data: { accountId: g2, customerId: "x" }, mode: async }
+        expect: { status: pending }
+      - send: { id: $id.c2, type: account.open, data: { accountId: g1, customerId: "x" }, mode: async }
+        expect: { status: pending }
+      - send: { id: $id.c3, type: account.open, data: { accountId: g3, customerId: "x" }, mode: async }
+        expect: { status: pending }
+      - run_host: { member: 0, size: 2 }
+        expect: { handled: 1 }
+      - run_host: { member: 1, size: 2 }
+        expect: { handled: 2 }
+      - shared_position: { stream: "account:command+position-host", message: $id.c1 }
+      - run_host: { member: 0, size: 2 }
+        expect: { skipped: 1 }
+      - run_host: { member: 1, size: 2 }
+        expect: { skipped: 1 }
+
+  - name: a group of a new size starts at the lowest position of the members before it
+    steps:
+      - send: { id: $id.c1, type: account.open, data: { accountId: g1, customerId: "x" }, mode: async }
+        expect: { status: pending }
+      - send: { id: $id.c2, type: account.open, data: { accountId: g2, customerId: "x" }, mode: async }
+        expect: { status: pending }
+      - run_host: { member: 0, size: 2 }
+        expect: { handled: 1 }
+      - run_host: { member: 1, size: 2 }
+        expect: { handled: 1 }
+      - send: { id: $id.c3, type: account.open, data: { accountId: g3, customerId: "x" }, mode: async }
+        expect: { status: pending }
+      - send: { id: $id.c4, type: account.open, data: { accountId: g4, customerId: "x" }, mode: async }
+        expect: { status: pending }
+      - run_host: { member: 0, size: 2 }
+        expect: { handled: 1 }
+      - run_host: { member: 0, size: 3 }
+        expect: { handled: 0, skipped: 0 }
+      - run_host: { member: 1, size: 3 }
+        expect: { handled: 1, skipped: 0 }
+      - run_host: { member: 2, size: 3 }
+        expect: { handled: 0, skipped: 1 }
+      - result: { id: $id.c3 }
+        expect: { status: accepted }
+
+  - name: a consumer with no group starts at the lowest position of the group before it
+    steps:
+      - send: { id: $id.c1, type: account.open, data: { accountId: g1, customerId: "x" }, mode: async }
+        expect: { status: pending }
+      - send: { id: $id.c2, type: account.open, data: { accountId: g2, customerId: "x" }, mode: async }
+        expect: { status: pending }
+      - run_host: { member: 0, size: 2 }
+        expect: { handled: 1 }
+      - run_host: { member: 1, size: 2 }
+        expect: { handled: 1 }
+      - send: { id: $id.c3, type: account.open, data: { accountId: g3, customerId: "x" }, mode: async }
+        expect: { status: pending }
+      - send: { id: $id.c4, type: account.open, data: { accountId: g4, customerId: "x" }, mode: async }
+        expect: { status: pending }
+      - run_host: { member: 0, size: 2 }
+        expect: { handled: 1 }
+      - run_host: {}
+        expect: { handled: 1, skipped: 1 }
+      - run_host: {}
+        expect: { handled: 0, skipped: 0 }
+      - stream: { name: "account:command+position-host" }
+        expect: { count: 3 }
+      - result: { id: $id.c3 }
+        expect: { status: accepted }
+
+  - name: a group starts at the position of the consumer with no group before it
+    steps:
+      - send: { id: $id.c1, type: account.open, data: { accountId: g1, customerId: "x" }, mode: async }
+        expect: { status: pending }
+      - send: { id: $id.c2, type: account.open, data: { accountId: g2, customerId: "x" }, mode: async }
+        expect: { status: pending }
+      - run_host: {}
+        expect: { handled: 2 }
+      - send: { id: $id.c3, type: account.open, data: { accountId: g3, customerId: "x" }, mode: async }
+        expect: { status: pending }
+      - send: { id: $id.c4, type: account.open, data: { accountId: g4, customerId: "x" }, mode: async }
+        expect: { status: pending }
+      - run_host: { member: 0, size: 2 }
+        expect: { handled: 1, skipped: 0 }
+      - run_host: { member: 1, size: 2 }
+        expect: { handled: 1, skipped: 0 }
+
+  - name: a rewind moves each member of a group of each size
+    steps:
+      - send: { id: $id.c1, type: account.open, data: { accountId: g1, customerId: "x" }, mode: async }
+        expect: { status: pending }
+      - send: { id: $id.c2, type: account.open, data: { accountId: g2, customerId: "x" }, mode: async }
+        expect: { status: pending }
+      - run_host: { member: 0, size: 2 }
+        expect: { handled: 1 }
+      - run_host: { member: 1, size: 2 }
+        expect: { handled: 1 }
+      - run_host: { member: 2, size: 3 }
+        expect: { handled: 0 }
+      - rewind: { name: host }
+      - run_host: { member: 0, size: 2 }
+        expect: { skipped: 1 }
+      - run_host: { member: 1, size: 2 }
+        expect: { skipped: 1 }
+
+  - name: a group of a new size does not use a position from before a rewind
+    steps:
+      - send: { id: $id.c1, type: account.open, data: { accountId: g1, customerId: "x" }, mode: async }
+        expect: { status: pending }
+      - send: { id: $id.c2, type: account.open, data: { accountId: g2, customerId: "x" }, mode: async }
+        expect: { status: pending }
+      - run_host: { member: 0, size: 2 }
+        expect: { handled: 1 }
+      - run_host: { member: 1, size: 2 }
+        expect: { handled: 1 }
+      - rewind: { name: host }
+      - run_host: { member: 0, size: 2 }
+        expect: { skipped: 1 }
+      - run_host: { member: 2, size: 3 }
+        expect: { skipped: 2 }
+
+  - name: a rewind of one member does not move the other members
+    steps:
+      - send: { id: $id.c1, type: account.open, data: { accountId: g1, customerId: "x" }, mode: async }
+        expect: { status: pending }
+      - send: { id: $id.c2, type: account.open, data: { accountId: g2, customerId: "x" }, mode: async }
+        expect: { status: pending }
+      - run_host: { member: 0, size: 2 }
+        expect: { handled: 1 }
+      - run_host: { member: 1, size: 2 }
+        expect: { handled: 1 }
+      - rewind: { name: host, member: 1, size: 2 }
+      - run_host: { member: 0, size: 2 }
+        expect: { skipped: 0 }
+      - run_host: { member: 1, size: 2 }
+        expect: { skipped: 1 }
+
+  - name: a rebuild moves each member of a group to the end
+    steps:
+      - send: { id: $id.c1, type: account.open, data: { accountId: g1, customerId: "x" } }
+        expect: { status: accepted }
+      - send: { id: $id.c2, type: account.open, data: { accountId: g2, customerId: "x" } }
+        expect: { status: accepted }
+      - send: { id: $id.c3, type: account.deposit, data: { accountId: g1, depositId: $id.d1, amount: 1 } }
+        expect: { status: accepted }
+      - send: { id: $id.c4, type: account.deposit, data: { accountId: g2, depositId: $id.d2, amount: 1 } }
+        expect: { status: accepted }
+      - run_host: { member: 0, size: 2 }
+        expect: { applied: 1 }
+      - run_host: { member: 1, size: 2 }
+        expect: { applied: 1 }
+      - send: { id: $id.c5, type: account.deposit, data: { accountId: g1, depositId: $id.d3, amount: 1 } }
+        expect: { status: accepted }
+      - send: { id: $id.c6, type: account.deposit, data: { accountId: g2, depositId: $id.d4, amount: 1 } }
+        expect: { status: accepted }
+      - rebuild_view: { name: account_activity }
+        expect: { applied: 4 }
+      - run_host: { member: 0, size: 2 }
+        expect: { applied: 0 }
+      - run_host: { member: 1, size: 2 }
+        expect: { applied: 0 }
+      - view: { name: account_activity, id: g1 }
+        expect: { deposits: 2 }
+      - view: { name: account_activity, id: g2 }
+        expect: { deposits: 2 }
+
+  - name: a member that runs follows a rewind, and does not follow a group of another size
+    steps:
+      - send: { id: $id.c1, type: account.open, data: { accountId: g1, customerId: "x" }, mode: async }
+        expect: { status: pending }
+      - send: { id: $id.c2, type: account.open, data: { accountId: g2, customerId: "x" }, mode: async }
+        expect: { status: pending }
+      - run_host: { host: a, member: 0, size: 2 }
+        expect: { handled: 1 }
+      - run_host: { host: b, member: 1, size: 2 }
+        expect: { handled: 1 }
+      - run_host: { member: 0, size: 3 }
+        expect: { handled: 0 }
+      - send: { id: $id.c3, type: account.open, data: { accountId: g4, customerId: "x" }, mode: async }
+        expect: { status: pending }
+      - run_host: { host: a, member: 0, size: 2 }
+        expect: { handled: 1, skipped: 0 }
+      - stream: { name: "account:command+position-host" }
+        expect: { count: 2 }
+      - rewind: { name: host }
+      - run_host: { host: a, member: 0, size: 2 }
+        expect: { handled: 0, skipped: 2 }
+      - run_host: { host: b, member: 1, size: 2 }
+        expect: { handled: 0, skipped: 1 }
+
+  - name: two hosts with the same member share its position
+    steps:
+      - send: { id: $id.c1, type: account.open, data: { accountId: g1, customerId: "x" }, mode: async }
+        expect: { status: pending }
+      - run_host: { host: a, member: 0, size: 2 }
+        expect: { handled: 1 }
+      - run_host: { host: b, member: 0, size: 2 }
+        expect: { handled: 0, skipped: 0 }
+      - send: { id: $id.c2, type: account.open, data: { accountId: g4, customerId: "x" }, mode: async }
+        expect: { status: pending }
+      - run_host: { host: b, member: 0, size: 2 }
+        expect: { handled: 1, skipped: 0 }
+      - run_host: { host: a, member: 0, size: 2 }
+        expect: { handled: 0, skipped: 0 }
+
+  - name: a host refuses a member that its group does not have
+    steps:
+      - send: { id: $id.c1, type: account.open, data: { accountId: g1, customerId: "x" }, mode: async }
+        expect: { status: pending }
+      - run_host: { member: 2, size: 2 }
+        expect: { status: error }
+      - run_host: { member: -1, size: 2 }
+        expect: { status: error }
+      - run_host: { member: 0.5, size: 2 }
+        expect: { status: error }
+      - run_host: { member: null, size: 2 }
+        expect: { status: error }
+      - run_host: { member: 1, size: null }
+        expect: { status: error }
+      - run_host: { member: 1, size: 1 }
+        expect: { status: error }
+      - run_host: { member: 0, size: 0 }
+        expect: { status: error }
+      - stream: { name: "account:command+position-host" }
+        expect: { count: 0 }
+      - run_host: { member: 0, size: 2 }
+        expect: { handled: 1, skipped: 0 }
+
+  - name: a restart of one member after the last old host stops gives the group a new start
+    steps:
+      - send: { id: $id.c1, type: account.open, data: { accountId: g1, customerId: "x" }, mode: async }
+        expect: { status: pending }
+      - run_host: {}
+        expect: { handled: 1 }
+      - run_host: { host: a, member: 0, size: 2 }
+        expect: { handled: 0, skipped: 0 }
+      - run_host: { host: b, member: 1, size: 2 }
+        expect: { handled: 0, skipped: 0 }
+      # The old host, with no group, still runs, and writes its position to the shared stream.
+      - send: { id: $id.c2, type: account.open, data: { accountId: g2, customerId: "x" }, mode: async }
+        expect: { status: pending }
+      - send: { id: $id.c3, type: account.open, data: { accountId: g4, customerId: "x" }, mode: async }
+        expect: { status: pending }
+      - run_host: {}
+        expect: { handled: 2 }
+      - run_host: { host: a, member: 0, size: 2 }
+        expect: { skipped: 1 }
+      - run_host: { host: b, member: 1, size: 2 }
+        expect: { skipped: 1 }
+      # The old host stops. The new process of member 0 starts the group at the lowest position.
+      - run_host: { host: c, member: 0, size: 2 }
+        expect: { handled: 0, skipped: 1 }
+      - send: { id: $id.c4, type: account.open, data: { accountId: g5, customerId: "x" }, mode: async }
+        expect: { status: pending }
+      - send: { id: $id.c5, type: account.open, data: { accountId: g6, customerId: "x" }, mode: async }
+        expect: { status: pending }
+      - run_host: { host: c, member: 0, size: 2 }
+        expect: { skipped: 0 }
+      - run_host: { host: b, member: 1, size: 2 }
+        expect: { skipped: 0 }
+      # A later restart of each member gives no message again.
+      - run_host: { member: 0, size: 2 }
+        expect: { handled: 0, skipped: 0 }
+      - run_host: { member: 1, size: 2 }
+        expect: { handled: 0, skipped: 0 }

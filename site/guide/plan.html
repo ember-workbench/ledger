@@ -76,13 +76,58 @@
 <main id="main" class="doc">
 <h1>Ledger: plan</h1>
 <p>Event sourcing on the server, in classes, for Ember apps.</p>
-<p>Status: Draft. Date: 2026-12-12. Revision 14: the site and the guide (see &quot;Changes in revision
+<p>Status: Draft. Date: 2026-12-12. Revision 15: a position for each member of a consumer group (see
+&quot;Changes in revision 15&quot;). Revision 14: the site and the guide (see &quot;Changes in revision
 14&quot;). Revision 13: the demo servers and the demo app (see &quot;Changes in
 revision 13&quot;). Revision 12: the domain of the rewards demo (see &quot;Changes in
 revision 12&quot;). Revision 11: the time of a command (see &quot;Changes in revision 11&quot;). Revision 10: the changes from the build of phase 10, the tooling. Revision 9: the changes from the build of phases 7 to 9, views,
 processes, clocks and testing kits. Revision 8: the changes from the
 build of phase 4, Python. Revision 7: the changes from the build of phase 3, Ember. Revision 6: the changes from the build of phase 5, Node. Revision 5: the changes from the build of phases 0 to 2. Revision 4: two command modes (201 and 202), and the rewards registry is
 the example of the demo site only.</p>
+<h2 id="changes-in-revision-15">Changes in revision 15<a class="section-link" href="#changes-in-revision-15" aria-label="Link to “Changes in revision 15”">#</a></h2>
+<p>This change is a defect fix. Joe approved it on 2026-12-25. Decision 13 has it in short.</p>
+<p><strong>The defect.</strong> The members of a consumer group wrote their positions to one stream,
+<code>&lt;category&gt;:position-&lt;name&gt;</code>. A member then started after the position of a different member, and did
+not see its own messages before it. With two hosts, commands stayed <code>pending</code> and async views missed
+events. All the servers of 0.1.0 have this defect. A host with no group does not have it.</p>
+<ul>
+<li><strong>Each member has its own stream</strong>, <code>&lt;category&gt;:position-&lt;name&gt;+&lt;member&gt;of&lt;size&gt;</code>, for example
+<code>account:command+position-host+0of2</code>. A consumer with no group, or with a group of one, keeps
+<code>&lt;category&gt;:position-&lt;name&gt;</code>, and goes on from its position. Its data is the same, but a rewind and
+a rebuild add <code>groupSize: 1</code>, which 0.1 ignores. The <code>+</code> is the separator of an ID with parts, and
+the name works in the path of an inspect route.</li>
+<li><strong>A member that the group does not have is an error.</strong> The members are from 0 to the size less one. A
+different number, or only one of the member and the size, gives a <code>ConfigurationError</code>. In 0.1, the
+host read nothing, or the messages of a member had no host, and nothing told the operator.</li>
+<li><strong>The shared stream has the start of the group</strong>: a position with a <code>groupSize</code>. The position of a
+member has the <code>groupStart</code> that it follows, and a position with an old start is not valid. The
+rules are in <a href="conformance.html#the-positions-of-a-consumer">conformance/README.md</a>.</li>
+<li><strong>A group of 0.1 goes on from the shared position</strong>, and logs a warning. That position can be after
+messages that a member did not handle. A start from zero finds them, but it runs old commands with
+no decision of the operator, so the group does not do that. The guide tells how to find the
+commands with no result, and <code>rewind</code> handles them. See
+<a href="views-and-processes.html#upgrade-a-group-of-ledger-01">Upgrade a group of Ledger 0.1</a>.</li>
+<li><strong>The size is part of the name, and a new size starts at the lowest position of the old members.</strong>
+A change of the size moves streams to different members, and the position of the new member can be
+after their messages. The lowest position is before each message that is not handled. The new
+members can get messages again, and each handler accepts that. The change from one host to a group,
+and back, has the same rule.</li>
+<li><strong><code>rewind</code> and <code>rebuild</code> write one start in the shared stream.</strong> Each member of a group of each size
+follows it, so the tools do not need the size of the group. A rebuild is still one write in the
+transaction of the view. <code>rewind</code> with a member and a size moves only that member. <code>streams</code> and
+<code>read</code> show the position of each member, because it is a stream.</li>
+<li><strong>Two hosts can have the same member at the same time</strong>, as in a rolling deploy. They write to the
+same stream, and each position is correct: the host that wrote it handled each message before it.
+So no message is lost, and the two hosts can handle a message two times. A member that runs does
+not follow a group of a different size or a host of 0.1. So the shared stream can have the last
+position of an old host after the deploy, and the next restart starts the group there. The guide
+tells the operator to restart one new host when the last old host is stopped. Each start of a group
+writes one line to the log.</li>
+<li><strong>Not used:</strong> a start from zero (old commands run again), the highest position of the old members
+(messages are lost), a list of all the position streams (a read of the full category), and an
+option with the size for <code>rewind</code> (a wrong size gives no error, and the members do not move).</li>
+<li><strong>The runtime suite has a third file of cases</strong>, <code>conformance/runtime/groups.yaml</code>, with 16 cases.</li>
+</ul>
 <h2 id="changes-in-revision-14">Changes in revision 14<a class="section-link" href="#changes-in-revision-14" aria-label="Link to “Changes in revision 14”">#</a></h2>
 <p>These changes come from the build of the site and the guide in phase 12.</p>
 <ul>
@@ -829,7 +874,11 @@ command.</li>
 </tr>
 <tr>
 <td><code>&lt;category&gt;:position-&lt;name&gt;</code></td>
-<td>The position of a consumer</td>
+<td>The position of a consumer, or the start of a consumer group</td>
+</tr>
+<tr>
+<td><code>&lt;category&gt;:position-&lt;name&gt;+&lt;member&gt;of&lt;size&gt;</code></td>
+<td>The position of one member of a consumer group</td>
 </tr>
 <tr>
 <td><code>&lt;reservation&gt;-&lt;key&gt;</code></td>
@@ -976,6 +1025,8 @@ deposit, withdraw and close. Each server package has the fixture in its tests.</
 <li>a snapshot with an old <code>schema_version</code> is not used,</li>
 <li>upcasters and the weak schema reader,</li>
 <li>consumer positions after a restart,</li>
+<li>the position of each member of a consumer group, a change of its size, and its rewind and rebuild
+(<code>groups.yaml</code>),</li>
 <li>inline and async views, the rebuild, a process and a clock (<code>processes.yaml</code>),</li>
 <li>the contract export.</li>
 </ul>
@@ -985,7 +1036,7 @@ each command writes nothing.</p>
 <h3 id="consumers-views-and-processes">Consumers, views and processes</h3>
 <ul>
 <li>A consumer reads one category from its last position. It writes its position each 100
-messages. It can be one member of a consumer group.</li>
+messages. It can be one member of a consumer group. Each member has its own position (decision 13).</li>
 <li>Each server has a host that runs its consumers: <code>bin/rails ledger:consume</code>,
 <code>python manage.py ledger_consume</code>, <code>ledger-fastapi consume</code> and the <code>Host</code> class of
 <code>@ledger-ts/server</code> (<code>npx ledger-ts host</code> comes with the CLI in phase 10). The Python hosts are
@@ -1441,6 +1492,10 @@ changes them.</li>
 <li><strong>Time is an input.</strong> Entities take the time as an argument. Commands carry their time.</li>
 <li><strong>The rewards registry is the demo, not the product.</strong> The runtime suite uses the small
 account fixture. The demo has its own scenarios.</li>
+<li><strong>Each member of a consumer group has its own position stream.</strong> The stream has the member and the
+size in its name. A new group starts at the lowest position of the consumers before it: a message
+can come again, but it is never lost. A group of 0.1 starts at its shared position, and the
+operator decides about the messages that it lost before.</li>
 </ol>
 <h2 id="risks-and-open-items">Risks and open items<a class="section-link" href="#risks-and-open-items" aria-label="Link to “Risks and open items”">#</a></h2>
 <ul>

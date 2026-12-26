@@ -133,12 +133,16 @@ runner.cases.each { |kase| runner.run(kase) if runner.supported?(kase) }
 | `bin/rails "ledger:read[account-1]"`     | Prints the messages of a stream, or of a category, as JSON lines. |
 | `bin/rails "ledger:replay[account-1]"`   | Prints the entity after each message of a stream.          |
 | `bin/rails "ledger:rebuild[name]"`       | Clears a view and applies each event again.                |
-| `bin/rails "ledger:rewind[name]"`        | Moves the consumers with the name back to the start. Stop the host first. |
+| `bin/rails "ledger:rewind[name]"`        | Moves the consumers with the name back to the start: each member of a consumer group. Stop each host first. `ledger:rewind[name,1,2]` moves only member 1 of a group of 2. |
 | `bin/rails "ledger:snapshots:drop[account]"` | Makes the store ignore the snapshots of a category, or of one entity. |
 | `bin/rails ledger:contract`              | Writes `ledger-contract.json` for Millwork codegen. `CONTRACT=<path>` sets the file. |
 | `CONFIRM=yes bin/rails ledger:conformance` | Runs the store suite on the database. Use a test database. |
 
 See [docs/cli.md](../../docs/cli.md).
+
+For a consumer group, start one host for each member, from 0:
+`bin/rails runner 'Ledger::Rails::Host.new(group_member: 0, group_size: 2).run'`. **A group of ledger-rails 0.1 lost
+messages:** see [Upgrade a group of Ledger 0.1](../../docs/views-and-processes.md#upgrade-a-group-of-ledger-01).
 
 ## The clock
 

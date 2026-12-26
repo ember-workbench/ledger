@@ -17,7 +17,8 @@ module Ledger
     class RuntimeRunner
       # Each operation has a private method `step_<operation>`, which gets the arguments of the step.
       OPERATIONS = %w[send time consume result entity present stream write_raw compare_entity causation contract
-                      run_host rewind view rebuild_view clock cloud_event streams read replay drop_snapshots].freeze
+                      run_host rewind shared_position view rebuild_view clock cloud_event streams read replay
+                      drop_snapshots].freeze
 
       attr_reader :store, :projection
 
@@ -34,6 +35,7 @@ module Ledger
         store.clear!
         @runtime = @runtime_factory.call(store)
         @host = Host.new(@runtime)
+        @named_hosts = {}
         vars = {}
         kase.fetch("steps").each_with_index { |raw, index| run_step(raw, vars, "step #{index + 1}") }
       end
@@ -93,7 +95,7 @@ module Ledger
       end
 
       def step_rewind(args)
-        @host.rewind(args.fetch("name"))
+        host_of(args).rewind(args.fetch("name"))
         nil
       end
 
@@ -197,11 +199,37 @@ module Ledger
         store.read_stream(args.fetch("stream"), position: args.fetch("position"), batch_size: 1).first&.metadata || {}
       end
 
-      # Runs the consumers until a run reads no message.
-      def step_run_host(_args)
+      # The host of a step: the host of the case, or a member of a group. A member with a name in
+      # `host` goes on.
+      def host_of(args)
+        return @host unless args.key?("size")
+
+        host = @named_hosts[args["host"]] ||
+               Host.new(@runtime, group_member: args.fetch("member"), group_size: args.fetch("size"))
+        @named_hosts[args["host"]] = host if args.key?("host")
+        host
+      end
+
+      # Writes the global position of a message to a stream, in the form of Ledger 0.1.
+      def step_shared_position(args)
+        id = args.fetch("message")
+        message = store.message_by_id(id) || raise(Failure, "No message has the ID #{id}")
+        store.write([MessageData.new(type: Consumer::POSITION_TYPE, data: { "position" => message.global_position })],
+                    args.fetch("stream"))
+        nil
+      end
+
+      # Runs the consumers of a host until a run reads no message. A member that the group does not
+      # have gives an error.
+      def step_run_host(args)
+        host = begin
+          host_of(args)
+        rescue ConfigurationError => e
+          return { "status" => "error", "error" => e.message }
+        end
         totals = Hash.new(0)
         50.times do
-          counts = @host.consume
+          counts = host.consume
           break if counts.values.sum.zero?
 
           counts.each { |key, value| totals[key.to_s] += value }

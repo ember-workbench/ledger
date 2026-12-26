@@ -63,10 +63,14 @@ class Tools:
         return 0
 
     def rewind(self, name: str, host: Host | None = None) -> int:
-        """Moves the consumers with the name back to the start. Stop the host first: a host that
-        runs keeps its position in memory, and writes it again."""
-        (host or Host(self.runtime)).rewind(name)
-        self._print(f"ledger: the consumers named {name} start again from the first message")
+        """Moves the consumers with the name back to the start: each member of a group, or one
+        member when the host is that member. Stop the hosts first: a host that runs keeps its
+        position in memory, and writes it again."""
+        host = host or Host(self.runtime)
+        host.rewind(name)
+        consumer = host.consumers[0][0]
+        only = f" (only member {consumer.group_member or 0} of {consumer.group_size})" if (consumer.group_size or 1) > 1 else ""
+        self._print(f"ledger: the consumers named {name} start again from the first message{only}")
         return 0
 
     def contract(self, path: str | Path, server: str) -> int:
