@@ -42,6 +42,13 @@ def snapshot_stream(category_name: str, entity_id: str) -> str:
     return build(category_name, entity_id, type="snapshot")
 
 
+def position_stream(category_name: str, name: str, member: int = 0, size: int = 1) -> str:
+    """The stream of the position of a consumer: `account:position-balances`. Each member of a group
+    has its own stream: `account:position-balances+0of2`. A group of one is a consumer with no
+    group."""
+    return build(category_name, f"{name}+{member}of{size}" if size > 1 else name, type="position")
+
+
 def group_hash(value: str | None) -> int:
     """The hash_64 function of Message DB: the first 8 bytes of the MD5 of the value, as a
     signed 64-bit big-endian integer."""

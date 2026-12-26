@@ -3,19 +3,19 @@
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 
-from . import stream_name as streams
+from .consumer_position import POSITION_TYPE as POSITION_TYPE
+from .consumer_position import ConsumerPosition
 from .message_data import MessageData
 from .message_store import MessageStore
-
-POSITION_TYPE = "ledger.position"
 
 
 class Consumer:
     """Reads one category in global position order, from its last position, and gives each
     message to a function. It keeps its position in the stream `<category>:position-<name>`
-    (`account:command+position-<name>` for a category with types)::
+    (`account:command+position-<name>` for a category with types). A member of a group keeps it in
+    its own stream, `<category>:position-<name>+<member>of<size>`::
 
         consumer = Consumer(store, "account:command", name="host")
         consumer.run_once(runtime.consume_command)
@@ -24,6 +24,7 @@ class Consumer:
     run gives it again. `correlation` reads only the messages with a `correlationStreamName` of
     that category."""
 
+    # skillsaw-exempt CQ-PARAM: The public options of a consumer
     def __init__(
         self,
         message_store: MessageStore,
@@ -43,52 +44,58 @@ class Consumer:
         self.group_member = group_member
         self.group_size = group_size
         self.correlation = correlation
+        self._position = ConsumerPosition(message_store, category, name, group_member, group_size)
 
     @property
     def position_stream(self) -> str:
-        return streams.build(self.category, self.name, type="position")
+        return self._position.stream
 
     def position(self) -> int:
-        """The global position of the next message to read."""
-        last = self.message_store.last_message(self.position_stream)
-        return int(last.data["position"]) + 1 if last else 1
+        """The global position of the next message to read. On its first read, a member of a group
+        writes where it starts."""
+        return self._position.read() + 1
 
     def run_once(self, handle: Callable[[MessageData], str]) -> Counter[str]:
         """Reads until there are no new messages. Gives a count for each outcome."""
         counts: Counter[str] = Counter()
         next_position = self.position()
         since_write = 0
+        for message in self._messages(next_position):
+            outcome = handle(message)
+            counts[outcome] += 1
+            if outcome == "unfinished":
+                break
+            next_position = (message.global_position or 0) + 1
+            since_write += 1
+            if since_write >= self.position_interval:
+                self._write_position(message.global_position or 0)
+                since_write = 0
+        if since_write > 0:
+            self._write_position(next_position - 1)
+        return counts
+
+    def _messages(self, position: int) -> Iterator[MessageData]:
+        """The messages of the category from a position. It reads the next batch after the last
+        message of a batch is handled."""
         while True:
             batch = self.message_store.read_category(
                 self.category,
-                position=next_position,
+                position=position,
                 batch_size=self.batch_size,
                 correlation=self.correlation,
                 consumer_group_member=self.group_member,
                 consumer_group_size=self.group_size,
             )
-            for message in batch:
-                outcome = handle(message)
-                counts[outcome] += 1
-                if outcome == "unfinished":
-                    if since_write > 0:
-                        self._write_position(next_position - 1)
-                    return counts
-                next_position = (message.global_position or 0) + 1
-                since_write += 1
-                if since_write >= self.position_interval:
-                    self._write_position(message.global_position or 0)
-                    since_write = 0
+            yield from batch
             if len(batch) < self.batch_size:
-                break
-        if since_write > 0:
-            self._write_position(next_position - 1)
-        return counts
+                return
+            position = (batch[-1].global_position or 0) + 1
 
     def seek(self, global_position: int) -> None:
         """Moves the consumer to a position: the next read starts after `global_position`. Zero
-        reads the category again from the start."""
-        self._write_position(global_position)
+        reads the category again from the start. A consumer with no group also moves each member of
+        a group with its name. A member moves only itself."""
+        self._position.move(global_position)
 
     def _write_position(self, global_position: int) -> None:
-        self.message_store.write([MessageData(type=POSITION_TYPE, data={"position": global_position})], self.position_stream)
+        self._position.write(global_position)

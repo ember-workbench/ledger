@@ -92,11 +92,16 @@ const WAITING: ReadonlySet<string> = new Set(['pending', 'unfinished'])
 
 const sleepFor = (ms: number, signal?: AbortSignal) =>
   new Promise<void>((resolve, reject) => {
-    const timer = setTimeout(resolve, ms)
-    signal?.addEventListener('abort', () => {
+    if (signal?.aborted) return reject(signal.reason)
+    const abort = () => {
       clearTimeout(timer)
-      reject(signal.reason)
-    })
+      reject(signal?.reason)
+    }
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', abort)
+      resolve()
+    }, ms)
+    signal?.addEventListener('abort', abort)
   })
 
 /** True when version `a` is after version `b`. Versions are strings of integers. */
@@ -190,12 +195,13 @@ export class LedgerClient {
     const stream = streamNameOf(presenter, id)
     this.#watched.set(stream, (this.#watched.get(stream) ?? 0) + 1)
     this.#changed()
-    return new Watch(this, presenter, id, listener, () => {
+    const onStop = () => {
       const count = (this.#watched.get(stream) ?? 1) - 1
       if (count > 0) this.#watched.set(stream, count)
       else this.#watched.delete(stream)
       this.#changed()
-    })
+    }
+    return new Watch({ client: this, presenter, id, listener, onStop })
   }
 
   /** The streams of the entities that the page watches, in the order of their first watch. */
@@ -228,7 +234,7 @@ export class LedgerClient {
       events: Array.isArray(body['events']) ? (body['events'] as LedgerEvent[]) : [],
       replayed: body['replayed'] === true,
       topic: typeof body['topic'] === 'string' ? body['topic'] : commandTopic(id),
-      location: typeof body['location'] === 'string' ? body['location'] : `${this.options.baseUrl}/commands/${id}`,
+      location: typeof body['location'] === 'string' ? body['location'] : `${this.#base}/commands/${id}`,
     }
   }
 
@@ -249,10 +255,14 @@ export class LedgerClient {
     return this.#track(this.#get(`/inspect/categories/${encodeURIComponent(category)}`)) as Promise<InspectedCategory>
   }
 
+  /** The mount path with no slash at its end. */
+  get #base(): string {
+    return this.options.baseUrl.replace(/\/$/, '')
+  }
+
   /** A relative base URL resolves against the page, as in the Scribe client. */
   #url(path: string): string {
-    const base = this.options.baseUrl.replace(/\/$/, '')
-    return new URL(`${base}${path}`, globalThis.location?.href ?? 'http://localhost/').href
+    return new URL(`${this.#base}${path}`, globalThis.location?.href ?? 'http://localhost/').href
   }
 
   async #get(path: string): Promise<unknown> {
@@ -269,6 +279,8 @@ export class LedgerClient {
   /** Waits on the command topic: it joins, reads the result one time, then waits for a document. */
   #wait(first: LedgerResult, options: { waitMs?: number; signal?: AbortSignal }): Promise<LedgerResult> {
     if (!first.waiting) return Promise.resolve(first)
+    // An abort during the request of the command: the signal sends no event again.
+    if (options.signal?.aborted) return Promise.reject(options.signal.reason)
     const waitMs = options.waitMs ?? this.options.waitMs ?? 10_000
     const topics = this.topics
     if (!topics) return this.#poll(first, waitMs, options.signal)
@@ -322,6 +334,14 @@ export class LedgerClient {
   }
 }
 
+interface WatchOptions<D> {
+  client: LedgerClient
+  presenter: PresenterRef<D>
+  id: string
+  listener: (state: EntityState<D>) => void
+  onStop: () => void
+}
+
 class Watch<D> implements EntityWatch<D> {
   state: EntityState<D> = { status: 'loading', value: null, error: null }
   readonly #client: LedgerClient
@@ -335,13 +355,7 @@ class Watch<D> implements EntityWatch<D> {
 
   readonly #onStop: () => void
 
-  constructor(
-    client: LedgerClient,
-    presenter: PresenterRef<D>,
-    id: string,
-    listener: (state: EntityState<D>) => void,
-    onStop: () => void = () => undefined,
-  ) {
+  constructor({ client, presenter, id, listener, onStop }: WatchOptions<D>) {
     this.#client = client
     this.#onStop = onStop
     this.#presenter = presenter

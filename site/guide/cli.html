@@ -161,8 +161,17 @@ that fails gives the exit status 1.</p>
 <ul>
 <li><strong><code>streams</code> and a read of a category read the whole category.</strong> Use them on a test database,
 or with a category that is not large.</li>
-<li><strong><code>rewind</code>: stop the host first.</strong> A host that runs keeps the position of each consumer in
+<li><strong><code>rewind</code>: stop each host first.</strong> A host that runs keeps the position of each consumer in
 memory, and writes it again.</li>
+<li><strong><code>rewind</code> and <code>rebuild</code> move each member of a consumer group</strong>, for a group of each size. They
+need no option for this. To rewind only one member, give the member and the size of its group:
+<code>--group-member 1 --group-size 2</code>, or <code>bin/rails &quot;ledger:rewind[balances,1,2]&quot;</code>. See
+<a href="views-and-processes.html#consumer-groups">Consumer groups</a>.</li>
+<li><strong><code>rewind host</code> moves the command consumers.</strong> The runtime skips a command that is handled, and
+runs a command that is not.</li>
+<li><strong><code>streams account:command+position</code> lists the positions of the command consumers</strong>, with one
+stream for each member of a group. <code>read account:command+position-host+0of2</code> prints the positions
+of one member. A view and a process have their positions in <code>account:position</code>.</li>
 <li><strong>A snapshot drop does not delete a message.</strong> It writes <code>ledger.snapshot_dropped</code> to each
 snapshot stream. The store then reads the full stream, and writes a new snapshot. Drop the
 snapshots after a change of a projection that the schema version does not show.</li>

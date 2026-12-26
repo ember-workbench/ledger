@@ -148,11 +148,11 @@ describe('scribeCommand', () => {
     )
   })
 
-  it('replays an anonymous command for an anonymous user', async () => {
+  it('compares the user of a replay', async () => {
     const { runtime } = setup()
     const open = scribeCommand(Open, { runtime })
     const args = { accountId: 'a1', owner: 'x' }
     await run(open, { args })
-    expect((await run(open, { args })).replayed).toBe(true)
+    await expect(run(open, { args })).rejects.toMatchObject({ status: 409 })
   })
 })

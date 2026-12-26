@@ -24,6 +24,7 @@ class MessageStore(Protocol):
 
     def read_stream(self, stream_name: str, position: int = 0, batch_size: int = 1000) -> list[MessageData]: ...
 
+    # skillsaw-exempt CQ-PARAM: The store interface of conformance/README.md sets these parameters
     def read_category(
         self,
         category: str,

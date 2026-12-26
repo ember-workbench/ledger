@@ -51,50 +51,59 @@ class DjangoStore:
             yield
 
     def write(self, messages: Sequence[MessageData], stream_name: str, expected_version: int | None = None) -> int:
-        category = streams.category(stream_name)
         try:
             with transaction.atomic(using=self.using):
-                self._lock(category)
-                current = self.messages.filter(stream_name=stream_name).aggregate(version=Max("position"))["version"]
-                check_expected_version(expected_version, current, stream_name)
-                ids = [message.id for message in messages]
-                if len(set(ids)) != len(ids) or self.messages.filter(message_id__in=ids).exists():
-                    raise DuplicateMessageIdError("A message ID is already in the message store")
-
-                time = self._now()
-                group_hash = streams.group_hash(streams.cardinal_id(stream_name))
-                position = -1 if current is None else current
-                rows = []
-                for message in messages:
-                    position += 1
-                    metadata = dict(message.metadata or {})
-                    correlation = metadata.get("correlationStreamName")
-                    rows.append(
-                        StoredMessage(
-                            message_id=message.id,
-                            stream_name=stream_name,
-                            category=category,
-                            position=position,
-                            type=message.type,
-                            data=message.data or {},
-                            metadata=metadata,
-                            time=time,
-                            group_hash=group_hash,
-                            correlation=streams.category(correlation) if correlation else None,
-                            causation_id=metadata.get("causationMessageId"),
-                        )
-                    )
+                self._lock(streams.category(stream_name))
+                current = self._check(messages, stream_name, expected_version)
+                rows = self._rows_to_insert(messages, stream_name, current)
                 self.messages.bulk_create(rows)
-                return position
+                return current + len(rows)
         except IntegrityError as error:
             if "message_id" in str(error):
                 raise DuplicateMessageIdError(str(error)) from error
             raise ExpectedVersionError(f"A write to {stream_name} had a version conflict") from error
 
+    def _check(self, messages: Sequence[MessageData], stream_name: str, expected_version: int | None) -> int:
+        """Checks the expected version and the message IDs of a write. Gives the version of the
+        stream, or -1 when it has no messages."""
+        current = self.stream_version(stream_name)
+        check_expected_version(expected_version, current, stream_name)
+        ids = [message.id for message in messages]
+        if len(set(ids)) != len(ids) or self.messages.filter(message_id__in=ids).exists():
+            raise DuplicateMessageIdError("A message ID is already in the message store")
+        return -1 if current is None else current
+
+    def _rows_to_insert(self, messages: Sequence[MessageData], stream_name: str, current: int) -> list[StoredMessage]:
+        """The table rows of the messages, after the version `current` of the stream."""
+        category = streams.category(stream_name)
+        time = self._now()
+        group_hash = streams.group_hash(streams.cardinal_id(stream_name))
+        rows = []
+        for position, message in enumerate(messages, start=current + 1):
+            metadata = dict(message.metadata or {})
+            correlation = metadata.get("correlationStreamName")
+            rows.append(
+                StoredMessage(
+                    message_id=message.id,
+                    stream_name=stream_name,
+                    category=category,
+                    position=position,
+                    type=message.type,
+                    data=message.data or {},
+                    metadata=metadata,
+                    time=time,
+                    group_hash=group_hash,
+                    correlation=streams.category(correlation) if correlation else None,
+                    causation_id=metadata.get("causationMessageId"),
+                )
+            )
+        return rows
+
     def read_stream(self, stream_name: str, position: int = 0, batch_size: int = 1000) -> list[MessageData]:
         query = self.messages.filter(stream_name=stream_name, position__gte=position).order_by("position")
         return self._rows(query[:batch_size])
 
+    # skillsaw-exempt CQ-PARAM: The MessageStore protocol of ledger-core sets these parameters
     def read_category(
         self,
         category: str,

@@ -123,6 +123,53 @@ describe('LedgerClient.run', () => {
     expect(ledger.topics.subscribers(`ledger.command.${ledger.runs[0]!.clientId}`)).toBe(0)
   })
 
+  it.each(['with topics', 'with polls'])('stops at once when the abort came before the wait, %s', async (mode) => {
+    const ledger = new FakeLedger()
+    const controller = new AbortController()
+    const client = new LedgerClient(ledger.clientOptions({ waitMs: 60_000, pollMs: 60_000, ...(mode === 'with polls' ? { topics: null } : {}) }))
+    ledger.command('points.debit', () => {
+      controller.abort(new Error('left the page'))
+      return { status: 'pending' }
+    })
+    const running = client.run(Debit, { debitId: 'd1', points: 2 }, { points_account: 'a1' }, { signal: controller.signal })
+    await expect(running).rejects.toThrow('left the page')
+    expect(ledger.topics.subscribers(`ledger.command.${ledger.runs[0]!.clientId}`)).toBe(0)
+  }, 2_000)
+
+  it('stops the default wait between two polls on an abort, also on one that came during a poll', async () => {
+    const ledger = new FakeLedger()
+    const during = new AbortController()
+    let reads = 0
+    const client = new LedgerClient(
+      ledger.clientOptions({
+        topics: null,
+        pollMs: 1,
+        fetch: (request) => {
+          reads += 1
+          during.abort(new Error('left during a poll'))
+          return ledger.fetch(request)
+        },
+      }),
+    )
+    ledger.command('points.debit', { status: 'pending' })
+    const run = (signal: AbortSignal) => client.run(Debit, { debitId: 'd1', points: 2 }, { points_account: 'a1' }, { signal, waitMs: 60_000 })
+    await expect(run(during.signal)).rejects.toThrow('left during a poll')
+    expect(reads).toBe(1)
+    const timed = new AbortController()
+    const slow = new LedgerClient(ledger.clientOptions({ topics: null, pollMs: 60_000 }))
+    const first = await slow.run(Debit, { debitId: 'd1', points: 2 }, { points_account: 'a1' }, { wait: false })
+    const waiting = slow.wait(first, { signal: timed.signal, waitMs: 60_000 })
+    timed.abort(new Error('left during the wait'))
+    await expect(waiting).rejects.toThrow('left during the wait')
+  }, 2_000)
+
+  it('gives a location for an answer with no location', async () => {
+    const commands = { run: async () => ({ status: 202, run: { attributes: {} } }) }
+    const run = (baseUrl: string) => new LedgerClient({ commands, baseUrl }).run(Debit, { debitId: 'd1', points: 2 }, undefined, { clientId: 'c1', wait: false })
+    expect(await run('/ledger')).toMatchObject({ commandId: 'c1', status: 'pending', replayed: false, topic: 'ledger.command.c1', location: '/ledger/commands/c1' })
+    expect((await run('/ledger/')).location).toBe('/ledger/commands/c1')
+  })
+
   it('polls the result when it has no topics', async () => {
     const ledger = new FakeLedger()
     const sleeps: number[] = []

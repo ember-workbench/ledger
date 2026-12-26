@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 import json
+import os
 import re
+import signal
 import uuid
 from datetime import UTC, datetime
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import jsonschema
@@ -17,12 +20,25 @@ from django.core.management.base import CommandError
 from django.db import transaction
 from django.test import Client, override_settings
 from ledger_django_testapp.models import PointsBalance
-from ledger_django_testapp.support import PUBLISHER
+from ledger_django_testapp.support import PUBLISHER, inspect_allowed
 from scribe_django.models import CommandChange, CommandLog, CommandRun
 
 import ledger_django
-from ledger_core import DovetailPublisher, Host
-from ledger_core.conformance import root
+from ledger_core import (
+    Clock,
+    Consumer,
+    DovetailPublisher,
+    DuplicateMessageIdError,
+    ExpectedVersionError,
+    Host,
+    MemoryStore,
+    MessageData,
+    NullPublisher,
+    Process,
+)
+from ledger_core import stream_name as streams
+from ledger_core.conformance import points, root
+from ledger_django.conf import default_current_user, default_user_id, ledger_settings
 from ledger_django.store import DjangoStore
 
 
@@ -113,6 +129,15 @@ def test_the_same_client_id_replays_the_first_answer(client: Client) -> None:
     assert len(ledger_django.runtime().message_store.read_stream("points-a1")) == 2
 
 
+@pytest.mark.parametrize("user", [None, "None"])
+def test_a_replay_compares_the_user(client: Client, user: str | None, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(points.Open, "allowed", staticmethod(lambda user, context: True))
+    client_id = str(uuid.uuid4())
+    ledger_django.runtime().send_command("points.open", id=client_id, data={"accountId": "a1", "owner": "alice"})
+    run = run_command(client, "points.open", {"accountId": "a2", "owner": "bob"}, user=user, client_id=client_id)
+    assert run.status == 409
+
+
 def test_the_client_id_of_another_user_is_a_conflict(client: Client) -> None:
     client_id = str(uuid.uuid4())
     run_command(client, "points.open", {"accountId": "a1", "owner": "alice"}, client_id=client_id)
@@ -180,6 +205,13 @@ def test_a_presenter_has_a_policy(client: Client) -> None:
     assert get(client, "/ledger/presenters/nothing/a1", "alice")[0] == 404
 
 
+@pytest.mark.parametrize("user", [None, "", "None"])
+def test_the_policy_compares_the_user_of_a_command(user: Any) -> None:
+    result = ledger_django.runtime().send_command("points.open", data={"accountId": "a1", "owner": "alice"})
+    assert ledger_django.command_allowed(user, result.command_id) is False
+    assert ledger_django.authorize_topic(user, f"ledger.command.{result.command_id}") is False
+
+
 def test_the_topic_policy_for_dovetail(client: Client) -> None:
     client_id = str(uuid.uuid4())
     run_command(client, "points.open", {"accountId": "a1", "owner": "alice"}, client_id=client_id)
@@ -216,6 +248,25 @@ def test_topics_are_published_after_the_commit() -> None:
         assert publications == []
     topics = ["ledger.command." if topic.startswith("ledger.command.") else topic for topic, _payload in publications]
     assert topics == ["ledger.command.", "ledger.entity.points-a2"]
+
+
+def test_a_publisher_that_fails_after_the_commit_does_not_fail_the_request(caplog: pytest.LogCaptureFixture) -> None:
+    published: list[str] = []
+
+    class Failing:
+        def publish(self, topic: str, payload: dict[str, Any]) -> None:
+            published.append(topic.split(".")[1])
+            raise RuntimeError("the publisher is down")
+
+    with override_settings(LEDGER={**settings.LEDGER, "PUBLISHER": Failing()}):
+        with transaction.atomic():
+            ledger_django.runtime().send_command("points.open", data={"accountId": "a10", "owner": "alice"})
+            assert published == []
+        assert published == ["command", "entity"]
+        ledger_django.runtime().send_command("points.open", data={"accountId": "a11", "owner": "alice"})
+        assert published == ["command", "entity"] * 2
+    assert caplog.text.count("[ledger] publish failed: the publisher is down") == 4
+    assert DjangoStore().stream_version("points-a10") == DjangoStore().stream_version("points-a11") == 1
 
 
 def test_the_dovetail_publisher_sends_json_api_documents() -> None:
@@ -344,6 +395,124 @@ def test_the_inspect_routes_are_for_the_allowed_users(client: Client) -> None:
 def test_the_host_has_the_command_consumers() -> None:
     host = Host(ledger_django.runtime())
     assert [consumer.category for consumer, _handle in host.consumers] == ["points:command"]
+
+
+def test_the_rewind_command_moves_the_consumers_with_the_name() -> None:
+    store = ledger_django.runtime().message_store
+    Consumer(store, "points:command", name="host").seek(7)
+    out = _Output()
+    call_command("ledger_rewind", "host", stdout=out)
+    assert Consumer(store, "points:command", name="host").position() == 1
+    assert "the consumers named host start again" in out.text
+
+
+def test_the_rewind_command_moves_one_member_of_a_group() -> None:
+    out = _Output()
+    call_command("ledger_rewind", "host", group_member=1, group_size=2, stdout=out)
+    assert "named host start again from the first message (only member 1 of 2)" in out.text
+    stream = "points:command+position-host+1of2"
+    saved = ledger_django.runtime().message_store.last_message(stream)
+    assert saved is not None
+    assert saved.data["position"] == 0
+    for options in ({"group_member": 1}, {"group_size": 2}):
+        for command in (["ledger_rewind", "host"], ["ledger_consume", "--once"]):
+            with pytest.raises(CommandError, match="Give --group-member and --group-size together"):
+                call_command(*command, stdout=out, **options)
+    with pytest.raises(CommandError, match="A group of 2 has no member 2"):
+        call_command("ledger_consume", "--once", group_member=2, group_size=2, stdout=out)
+
+
+def test_the_consume_command_runs_until_sigterm(monkeypatch: pytest.MonkeyPatch) -> None:
+    runs: list[float] = []
+
+    def run(host: Host, interval: float) -> None:
+        runs.append(interval)
+        os.kill(os.getpid(), signal.SIGTERM)
+        assert host._stopped.wait(5)
+
+    monkeypatch.setattr(Host, "run", run)
+    handlers = {number: signal.getsignal(number) for number in (signal.SIGINT, signal.SIGTERM)}
+    try:
+        with override_settings(LEDGER={**settings.LEDGER, "POLL_INTERVAL": "0.5"}):
+            call_command("ledger_consume", stdout=_Output())
+    finally:
+        for number, handler in handlers.items():
+            signal.signal(number, handler)
+    assert runs == [0.5]
+
+
+def test_the_settings_have_defaults() -> None:
+    with override_settings(LEDGER={}):
+        options = ledger_settings()
+        store = options.store()
+    assert isinstance(store, DjangoStore)
+    assert store.using == options.database == "default"
+    assert options.handlers == options.presenters == options.views == options.processes == options.clocks == []
+    assert isinstance(options.publisher, NullPublisher)
+    assert (options.current_user, options.user_id) == (default_current_user, default_user_id)
+    assert (options.max_attempts, options.poll_interval, options.clock) == (3, 0.1, None)
+    assert options.inspect_allowed("admin") is False
+
+
+def test_the_default_user_id_comes_from_the_actor_of_scribe() -> None:
+    users = [None, SimpleNamespace(pk=None), SimpleNamespace(pk=7), SimpleNamespace(pk="None")]
+    with override_settings(SCRIBE={}):
+        assert [default_user_id(user) for user in users] == [None, None, "7", "None"]
+    with override_settings(SCRIBE={"ACTOR": lambda user: user.sub}):
+        assert default_user_id(SimpleNamespace(pk=None, sub="a|1")) == "a|1"
+
+
+def test_the_settings_take_objects_and_paths() -> None:
+    made = MemoryStore()
+    given = {
+        "HANDLERS": [points.PointsHandler],
+        "PROCESSES": ["ledger_core.Process"],
+        "CLOCKS": ["ledger_core.Clock"],
+        "DATABASE": "other",
+        "STORE": made,
+        "CURRENT_USER": "ledger_django_testapp.support.inspect_allowed",
+        "USER_ID": str,
+        "MAX_ATTEMPTS": "5",
+    }
+    with override_settings(LEDGER=given):
+        options = ledger_settings()
+    assert options.store() is options.store() is made
+    assert (options.handlers, options.processes, options.clocks) == ([points.PointsHandler], [Process], [Clock])
+    assert (options.current_user, options.user_id, options.max_attempts) == (inspect_allowed, str, 5)
+    with override_settings(LEDGER={"STORE": "ledger_core.MemoryStore", "DATABASE": "other"}):
+        assert isinstance(ledger_settings().store(), MemoryStore)
+    with override_settings(LEDGER={"DATABASE": "other"}):
+        store = ledger_settings().store()
+        assert isinstance(store, DjangoStore) and store.using == "other"
+
+
+def test_a_write_that_breaks_a_unique_index_gives_a_ledger_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    store = DjangoStore()
+    real_hash = streams.group_hash
+    first = MessageData(type="First")
+
+    def race(stream: str, message: MessageData) -> None:
+        """Writes `first` after the checks of the write of `message`, before its insert."""
+
+        def group_hash(value: str | None) -> int:
+            monkeypatch.setattr(streams, "group_hash", real_hash)
+            store.write([first], "race-1")
+            return real_hash(value)
+
+        monkeypatch.setattr(streams, "group_hash", group_hash)
+        store.write([message], stream)
+
+    with pytest.raises(ExpectedVersionError, match="A write to race-1 had a version conflict"):
+        race("race-1", MessageData(type="Second"))
+    with pytest.raises(DuplicateMessageIdError, match="UNIQUE constraint failed: ledger_messages.message_id"):
+        race("other-1", MessageData(type="Second", id=first.id))
+
+
+def test_a_write_of_no_messages_gives_the_version() -> None:
+    store = DjangoStore()
+    assert store.write([], "empty-1") == -1
+    assert store.write([MessageData(type="One"), MessageData(type="Two")], "empty-1") == 1
+    assert store.write([], "empty-1", expected_version=1) == 1
 
 
 class _Output:

@@ -13,9 +13,11 @@ module Ledger
       def capabilities = %i[transaction consumer_groups]
 
       # Runs the block in a transaction. The writes of the block are not visible to other threads
-      # until the block ends. Then they commit together, or none of them commits.
-      def transaction
-        return yield if Thread.current[transaction_key]
+      # until the block ends. Then they commit together, or none of them commits. A block in a
+      # block is a savepoint: when it fails, only its writes are dropped.
+      def transaction(&)
+        staged = Thread.current[transaction_key]
+        return savepoint(staged, &) if staged
 
         begin
           Thread.current[transaction_key] = []
@@ -41,10 +43,11 @@ module Ledger
 
       def read_stream(stream_name, position: 0, batch_size: 1000)
         @monitor.synchronize do
-          @streams.fetch(stream_name, []).select { |message| message.position >= position }.first(batch_size).map(&:dup)
+          @streams.fetch(stream_name, []).select { |message| message.position >= position }.first(batch_size).map { |message| copy(message) }
         end
       end
 
+      # skillsaw-exempt CQ-PARAM: the reads of each store adapter have the same keywords.
       def read_category(category, position: 1, batch_size: 1000, correlation: nil, consumer_group_member: nil,
                         consumer_group_size: nil)
         @monitor.synchronize do
@@ -54,12 +57,12 @@ module Ledger
               (consumer_group_size.nil? ||
                 StreamName.group_member(message.stream_name, consumer_group_size) == consumer_group_member)
           end
-          selected.first(batch_size).map(&:dup)
+          selected.first(batch_size).map { |message| copy(message) }
         end
       end
 
       def last_message(stream_name)
-        @monitor.synchronize { @streams.fetch(stream_name, []).last&.dup }
+        @monitor.synchronize { copy(@streams.fetch(stream_name, []).last) }
       end
 
       def stream_version(stream_name)
@@ -67,11 +70,11 @@ module Ledger
       end
 
       def message_by_id(id)
-        @monitor.synchronize { @by_id[id]&.dup }
+        @monitor.synchronize { copy(@by_id[id]) }
       end
 
       def read_by_causation(id)
-        @monitor.synchronize { @all.select { |message| message.causation_id == id }.map(&:dup) }
+        @monitor.synchronize { @all.select { |message| message.causation_id == id }.map { |message| copy(message) } }
       end
 
       # Removes each message. For tests.
@@ -85,6 +88,14 @@ module Ledger
       end
 
       private
+
+      def savepoint(staged)
+        count = staged.size
+        yield
+      rescue Exception # A block that stops early with `break` or `throw` keeps its writes.
+        staged.slice!(count..)
+        raise
+      end
 
       def transaction_key = :"ledger_memory_transaction_#{object_id}"
 
@@ -113,20 +124,22 @@ module Ledger
           versions = check_writes(writes)
           time = Time.now.utc
           writes.each do |messages, stream_name, _expected_version|
-            stream = (@streams[stream_name] ||= [])
-            messages.each do |message|
-              @global_position += 1
-              stored = MessageData.new(id: message.id, type: message.type, stream_name: stream_name,
-                                       position: stream.size, global_position: @global_position,
-                                       data: json_copy(message.data), metadata: json_copy(message.metadata),
-                                       time: time)
-              stream << stored
-              @all << stored
-              @by_id[stored.id] = stored
-            end
+            @streams[stream_name] ||= []
+            messages.each { |message| append(message, stream_name, time) }
           end
           versions
         end
+      end
+
+      def append(message, stream_name, time)
+        stream = @streams[stream_name]
+        @global_position += 1
+        stored = MessageData.new(id: message.id, type: message.type, stream_name: stream_name,
+                                 position: stream.size, global_position: @global_position,
+                                 data: json_copy(message.data), metadata: json_copy(message.metadata), time: time)
+        stream << stored
+        @all << stored
+        @by_id[stored.id] = stored
       end
 
       def check_expected_version(expected_version, current, stream_name)
@@ -137,6 +150,16 @@ module Ledger
 
         raise ExpectedVersionError,
               "The version of #{stream_name} is #{current.inspect}, not #{expected_version}"
+      end
+
+      # The reader can change the message: the stored form does not change.
+      def copy(message)
+        return nil if message.nil?
+
+        copied = message.dup
+        copied.data = json_copy(message.data)
+        copied.metadata = json_copy(message.metadata)
+        copied
       end
 
       def json_copy(value) = JSON.parse(JSON.generate(value || {}))

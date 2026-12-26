@@ -80,12 +80,15 @@ the `authorize` hook of the Dovetail server. It gives `None` for a room that is 
 | `ledger-fastapi streams <module:ledger> <category>`      | Lists the streams of a category.           |
 | `ledger-fastapi read <module:ledger> <name>`             | Prints the messages of a stream, or of a category, as JSON lines. |
 | `ledger-fastapi replay <module:ledger> <stream>`         | Prints the entity after each message of a stream. |
-| `ledger-fastapi rewind <module:ledger> <name>`           | Moves the consumers with the name back to the start. Stop the host first. |
+| `ledger-fastapi rewind <module:ledger> <name>`           | Moves the consumers with the name back to the start: each member of a consumer group. Stop each host first. `--group-member` and `--group-size` move only that member. |
 | `ledger-fastapi snapshots-drop <module:ledger> <category> [id]` | Makes the store ignore the snapshots of a category, or of one entity. |
 | `ledger-fastapi conformance <module:ledger> --yes`       | Runs the store suite on the database. Use a test database. |
 
 `Ledger(..., inspect_allowed=lambda user: ...)` opens the inspect routes to the users that the
 policy allows. The default allows no user. See [docs/cli.md](../../docs/cli.md).
+
+**A consumer group of ledger-fastapi 0.1 lost messages:** see
+[Upgrade a group of Ledger 0.1](../../docs/views-and-processes.md#upgrade-a-group-of-ledger-01).
 
 ## Tests
 

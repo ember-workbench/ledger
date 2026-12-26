@@ -38,6 +38,24 @@ describe('LedgerService', () => {
     await flush()
     expect(hasPendingWaiters()).toBe(false)
   })
+
+  it('sends the headers of the host with the commands and with the Ledger requests', async () => {
+    const ledger = new FakeLedger().command('points.debit', { status: 'accepted' }).presenter(Account, 'a1', { balance: 1 })
+    const seen: Array<string | null> = []
+    const service = LedgerService.create()
+    service.configure({
+      scribeUrl: '/scribe',
+      baseUrl: '/ledger',
+      fetch: (request) => {
+        seen.push(`${request.method} ${request.headers.get('authorization')}`)
+        return ledger.fetch(request)
+      },
+      headers: () => ({ authorization: 'Bearer t1' }),
+    })
+    await service.run(Debit, { debitId: 'd1', points: 3 }, { points_account: 'a1' })
+    await service.present(Account, 'a1')
+    expect(seen).toEqual(['POST Bearer t1', 'GET Bearer t1'])
+  })
 })
 
 describe('entity()', () => {
@@ -105,6 +123,20 @@ describe('entity()', () => {
     await flush()
     expect(getValue(render)).toEqual([false, 404])
     destroy(parent)
+  })
+
+  it('starts no watch after its parent is destroyed', async () => {
+    const ledger = new FakeLedger().presenter(Account, 'a1', { balance: 10 })
+    const parent = {}
+    const wallet = entity(parent, Account, () => 'a1', { ledger: serviceOn(ledger) })
+    expect(wallet.value).toBeNull()
+    await flush()
+    destroy(parent)
+    await flush()
+    expect(wallet.value).toBeNull()
+    expect(wallet.isLoading).toBe(false)
+    await wallet.refresh()
+    expect(ledger.topics.subscribers(entityTopic('points-a1'))).toBe(0)
   })
 
   it('needs the ledger service', () => {

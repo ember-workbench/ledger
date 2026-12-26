@@ -5,12 +5,12 @@ from __future__ import annotations
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import datetime
 from typing import Any, ClassVar
 
 from .casing import camelize
 from .errors import ConfigurationError, UnknownMessageTypeError
-from .fields import Model
+from .fields import Model, in_utc
 from .message_data import MessageData
 
 FOLLOWED_METADATA = ("correlationStreamName", "replyStreamName", "userId", "commandTime")
@@ -43,16 +43,13 @@ registry = Registry()
 
 def format_time(time: datetime | str) -> str:
     """A time in the form of `commandTime`: ISO 8601, UTC, with milliseconds."""
-    value = datetime.fromisoformat(time) if isinstance(time, str) else time
-    if value.tzinfo is None:
-        value = value.replace(tzinfo=UTC)
-    value = value.astimezone(UTC)
+    value = in_utc(datetime.fromisoformat(time) if isinstance(time, str) else time)
     return value.strftime("%Y-%m-%dT%H:%M:%S.") + f"{value.microsecond // 1000:03d}Z"
 
 
 def parse_time(value: str) -> datetime:
     """The datetime of a `commandTime` value."""
-    return datetime.fromisoformat(value).astimezone(UTC)
+    return in_utc(datetime.fromisoformat(value))
 
 
 def follow_metadata(preceding: Message) -> dict[str, Any]:
@@ -264,6 +261,10 @@ class Command(Message):
         }
 
     def entity_id(self) -> str:
-        if not type(self).id_field:
+        id_field = type(self).id_field
+        if not id_field:
             raise ConfigurationError(f"{type(self).__name__} has no id_field")
-        return str(getattr(self, type(self).id_field))  # type: ignore[arg-type]
+        value = getattr(self, id_field)
+        if value is None or value == "":
+            raise ConfigurationError(f"{type(self).__name__} has no {id_field}")
+        return str(value)

@@ -28,8 +28,17 @@ that fails gives the exit status 1.
 
 - **`streams` and a read of a category read the whole category.** Use them on a test database,
   or with a category that is not large.
-- **`rewind`: stop the host first.** A host that runs keeps the position of each consumer in
+- **`rewind`: stop each host first.** A host that runs keeps the position of each consumer in
   memory, and writes it again.
+- **`rewind` and `rebuild` move each member of a consumer group**, for a group of each size. They
+  need no option for this. To rewind only one member, give the member and the size of its group:
+  `--group-member 1 --group-size 2`, or `bin/rails "ledger:rewind[balances,1,2]"`. See
+  [Consumer groups](views-and-processes.md#consumer-groups).
+- **`rewind host` moves the command consumers.** The runtime skips a command that is handled, and
+  runs a command that is not.
+- **`streams account:command+position` lists the positions of the command consumers**, with one
+  stream for each member of a group. `read account:command+position-host+0of2` prints the positions
+  of one member. A view and a process have their positions in `account:position`.
 - **A snapshot drop does not delete a message.** It writes `ledger.snapshot_dropped` to each
   snapshot stream. The store then reads the full stream, and writes a new snapshot. Drop the
   snapshots after a change of a projection that the schema version does not show.

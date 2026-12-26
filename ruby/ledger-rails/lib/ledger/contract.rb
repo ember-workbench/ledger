@@ -33,9 +33,7 @@ module Ledger
         "mode" => command_class.mode.to_s,
         "fields" => command_class.contract_fields,
         "schema" => command_class.json_schema,
-        "rejections" => command_class.rejections.map do |rejection|
-          { "event" => rejection[:event].type, "reasons" => rejection[:reasons] }
-        end
+        "rejections" => rejections(command_class)
       }
       entry["title"] = command_class.title if command_class.title
       entry["entityFrom"] = command_class.entity_from if command_class.entity_from
@@ -43,6 +41,10 @@ module Ledger
         entry["reservation"] = { "category" => reservation.category, "field" => Casing.camelize(reservation.field) }
       end
       entry
+    end
+
+    def rejections(command_class)
+      command_class.rejections.map { |entry| { "event" => entry[:event].type, "reasons" => entry[:reasons] } }
     end
 
     def event_classes

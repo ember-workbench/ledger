@@ -38,14 +38,7 @@ module Ledger
 
       # Builds a message from its stored form, with the upcasters of the older schema versions.
       def build(message_data)
-        data = (message_data.data || {}).dup
-        version = message_data.schema_version
-        while version < schema_version
-          upcaster = upcasters[version]
-          data = upcaster.call(data.dup) if upcaster
-          version += 1
-        end
-        message = from_data(data)
+        message = from_data(upcast_data(message_data))
         message.id = message_data.id
         message.stream_name = message_data.stream_name
         message.position = message_data.position
@@ -68,11 +61,25 @@ module Ledger
         message.metadata = Message.follow_metadata(preceding)
         message
       end
+
+      private
+
+      # A copy of the data, in the schema version of this class.
+      def upcast_data(message_data)
+        data = (message_data.data || {}).dup
+        version = message_data.schema_version
+        while version < schema_version
+          upcaster = upcasters[version]
+          data = upcaster.call(data.dup) if upcaster
+          version += 1
+        end
+        data
+      end
     end
 
     # The time of a command: ISO 8601 in UTC, with milliseconds. The runtime writes it to the
     # metadata of each command (`commandTime`), and each message that follows has it.
-    def self.format_time(time) = (time.is_a?(String) ? Time.iso8601(time) : time).utc.iso8601(3)
+    def self.format_time(time) = Utc.from(time).iso8601(3)
 
     def self.follow_metadata(preceding)
       source = preceding.metadata
@@ -219,7 +226,10 @@ module Ledger
 
     def entity_id
       field = self.class.id_field || raise(ConfigurationError, "#{self.class.name} has no id_field")
-      public_send(field)
+      value = public_send(field)
+      raise ConfigurationError, "#{self.class.name} has no #{field}" if value.nil? || value == ""
+
+      value
     end
   end
 end

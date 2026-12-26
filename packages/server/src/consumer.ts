@@ -1,8 +1,8 @@
+import { ConsumerPosition } from './consumer-position.js'
 import type { MessageData } from './message-data.js'
 import type { MessageStore, MessageWriter } from './message-store.js'
-import { streamName } from './stream-name.js'
 
-export const POSITION_TYPE = 'ledger.position'
+export { POSITION_TYPE } from './consumer-position.js'
 
 export interface ConsumerOptions {
   messageStore: MessageStore
@@ -19,7 +19,8 @@ export interface ConsumerOptions {
 /**
  * Reads one category in global position order, from its last position, and gives each message to
  * a function. It keeps its position in the stream `<category>:position-<name>`
- * (`account:command+position-<name>` for a category with types). When the function gives
+ * (`account:command+position-<name>` for a category with types). A member of a group keeps it in
+ * its own stream, `<category>:position-<name>+<member>of<size>`. When the function gives
  * `unfinished`, the consumer stops before that message, so the next run gives it again.
  */
 export class Consumer {
@@ -31,6 +32,7 @@ export class Consumer {
   readonly groupMember: number | null
   readonly groupSize: number | null
   readonly correlation: string | null
+  readonly #position: ConsumerPosition
 
   constructor(options: ConsumerOptions) {
     this.messageStore = options.messageStore
@@ -41,16 +43,16 @@ export class Consumer {
     this.groupMember = options.groupMember ?? null
     this.groupSize = options.groupSize ?? null
     this.correlation = options.correlation ?? null
+    this.#position = new ConsumerPosition(this.messageStore, this.category, this.name, { member: this.groupMember, size: this.groupSize })
   }
 
   get positionStream(): string {
-    return streamName(this.category, this.name, 'position')
+    return this.#position.stream
   }
 
-  /** The global position of the next message to read. */
+  /** The global position of the next message to read. On its first read, a member of a group writes where it starts. */
   async position(): Promise<number> {
-    const last = await this.messageStore.lastMessage(this.positionStream)
-    return last ? Number(last.data['position']) + 1 : 1
+    return (await this.#position.read()) + 1
   }
 
   /** Reads until there are no new messages. Gives a count for each outcome of the function. */
@@ -93,13 +95,14 @@ export class Consumer {
 
   /**
    * Moves the consumer to a position: the next read starts after `globalPosition`. Zero reads the
-   * category again from the start. `writer` writes the position in a transaction.
+   * category again from the start. `writer` writes the position in a transaction. A consumer with
+   * no group also moves each member of a group with its name. A member moves only itself.
    */
   async seek(globalPosition: number, writer: MessageWriter = this.messageStore): Promise<void> {
-    await writer.write([{ type: POSITION_TYPE, data: { position: globalPosition } }], this.positionStream)
+    await this.#position.move(globalPosition, writer)
   }
 
   async #writePosition(globalPosition: number): Promise<void> {
-    await this.messageStore.write([{ type: POSITION_TYPE, data: { position: globalPosition } }], this.positionStream)
+    await this.#position.write(globalPosition)
   }
 }

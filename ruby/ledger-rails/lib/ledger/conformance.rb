@@ -48,27 +48,33 @@ module Ledger
     module Matching
       def self.mismatch(expected, actual, path = "value")
         case expected
-        when Hash
-          return "#{path}: expected an object, got #{actual.inspect}" unless actual.is_a?(Hash)
-
-          expected.each do |key, value|
-            problem = mismatch(value, actual[key.to_s], "#{path}.#{key}")
-            return problem if problem
-          end
-          nil
-        when Array
-          return "#{path}: expected a list, got #{actual.inspect}" unless actual.is_a?(Array)
-          return "#{path}: expected #{expected.size} items, got #{actual.size}: #{actual.inspect}" if expected.size != actual.size
-
-          expected.each_with_index do |value, index|
-            problem = mismatch(value, actual[index], "#{path}[#{index}]")
-            return problem if problem
-          end
-          nil
-        else
-          expected == actual ? nil : "#{path}: expected #{expected.inspect}, got #{actual.inspect}"
+        when Hash then object_mismatch(expected, actual, path)
+        when Array then list_mismatch(expected, actual, path)
+        else expected == actual ? nil : "#{path}: expected #{expected.inspect}, got #{actual.inspect}"
         end
       end
+
+      def self.object_mismatch(expected, actual, path)
+        return "#{path}: expected an object, got #{actual.inspect}" unless actual.is_a?(Hash)
+
+        expected.each do |key, value|
+          problem = mismatch(value, actual[key.to_s], "#{path}.#{key}")
+          return problem if problem
+        end
+        nil
+      end
+
+      def self.list_mismatch(expected, actual, path)
+        return "#{path}: expected a list, got #{actual.inspect}" unless actual.is_a?(Array)
+        return "#{path}: expected #{expected.size} items, got #{actual.size}: #{actual.inspect}" if expected.size != actual.size
+
+        expected.each_with_index do |value, index|
+          problem = mismatch(value, actual[index], "#{path}[#{index}]")
+          return problem if problem
+        end
+        nil
+      end
+      private_class_method :object_mismatch, :list_mismatch
 
       def self.check!(expected, actual, label)
         problem = mismatch(expected, actual, label)

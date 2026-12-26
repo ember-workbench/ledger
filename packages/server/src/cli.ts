@@ -27,7 +27,7 @@ Commands:
   read <module> <stream or category> [--position n] [--limit n]
   replay <module> <stream>
   rebuild <module> <view>
-  rewind <module> <name>             Stop the host first.
+  rewind <module> <name> [--group-member n --group-size n]   Stop the hosts first.
   snapshots-drop <module> <category> [id]
   contract <module> [--output ledger-contract.json]
   conformance <module> --yes         Writes test streams: use a test database.`
@@ -93,7 +93,7 @@ const COMMANDS = new Map<string, (run: Invocation) => Promise<number>>([
   ],
   ['replay', (run) => run.tools.replay(argument(run, 'stream'))],
   ['rebuild', (run) => run.tools.rebuild(argument(run, 'view'))],
-  ['rewind', (run) => run.tools.rewind(argument(run, 'name'))],
+  ['rewind', (run) => run.tools.rewind(argument(run, 'name'), new Host(run.runtime, groupOf(run.values)))],
   ['snapshots-drop', (run) => run.tools.dropSnapshots(argument(run, 'category'), run.rest[1] ?? null)],
   ['contract', (run) => run.tools.contract(run.values.output ?? 'ledger-contract.json')],
   ['conformance', conformance],
@@ -121,14 +121,17 @@ export async function main(argv: string[], out: (line: string) => void = (line) 
   return run({ runtime, tools: new Tools(runtime, out), values, rest, out })
 }
 
+/** The member that a host is. With no options, the host has no group, and a rewind moves each member. */
+function groupOf(values: Invocation['values']): { groupMember?: number; groupSize?: number } {
+  const groupMember = integer(values['group-member'])
+  const groupSize = integer(values['group-size'])
+  if (groupMember === undefined && groupSize === undefined) return {}
+  if (groupMember === undefined || groupSize === undefined) throw new Error('Give --group-member and --group-size together')
+  return { groupMember, groupSize }
+}
+
 function hostOptions(values: Invocation['values']): { name?: string; groupMember?: number; groupSize?: number } {
-  const member = integer(values['group-member'])
-  const size = integer(values['group-size'])
-  return {
-    ...(values.name === undefined ? {} : { name: values.name }),
-    ...(member === undefined ? {} : { groupMember: member }),
-    ...(size === undefined ? {} : { groupSize: size }),
-  }
+  return { ...groupOf(values), ...(values.name === undefined ? {} : { name: values.name }) }
 }
 
 async function host(runtime: Runtime, values: Invocation['values'], out: (line: string) => void): Promise<number> {

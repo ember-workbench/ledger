@@ -3,23 +3,37 @@
 from __future__ import annotations
 
 import json
+import time
+from collections.abc import Iterator
 from datetime import UTC, date, datetime, timedelta, timezone
 from pathlib import Path
 
 import jsonschema
+import pytest
 
 from ledger_core import (
     Command,
+    ConfigurationError,
     DovetailPublisher,
+    Entity,
+    EntityStore,
+    Event,
+    Handler,
     MemoryPublisher,
     MemoryStore,
     MessageData,
     Model,
+    Projection,
+    apply,
     contract,
     field,
+    handle,
     stream_name,
 )
 from ledger_core.conformance import account, root
+from ledger_core.message import parse_time
+from ledger_core.testing import FixedClock
+from ledger_core.testing import handle as run_handler
 
 CONTRACT_SCHEMA = json.loads((root() / "contract.schema.json").read_text("utf-8"))
 
@@ -153,3 +167,103 @@ def test_a_message_is_built_from_its_stored_form() -> None:
 
 def test_the_suites_ship_with_the_package() -> None:
     assert (Path(root()) / "store" / "store.yaml").is_file()
+
+
+class Marked(Event):
+    type = "test.marked"
+    name = field.string()
+
+
+class Board(Entity):
+    marks = field.json(default=dict)
+
+
+class BoardProjection(Projection):
+    entity_class = Board
+
+    @apply(Marked)
+    def marked(self, board: Board, marked: Marked) -> None:
+        board.marks[marked.name] = True
+
+
+def test_a_json_field_of_a_cached_entity_does_not_change_outside_the_cache() -> None:
+    store = MemoryStore()
+    boards = EntityStore(store, BoardProjection, "board")
+    store.write([Marked(name="a").to_message_data(), Marked(name="b").to_message_data()], "board-1")
+    first, _version, _info = boards.fetch("1")
+    first.marks["changed by a handler"] = True
+    again, _version, _info = boards.fetch("1")
+    assert again.marks == {"a": True, "b": True}
+    assert [entity.marks for _message, entity in boards.replay("1")] == [{"a": True}, {"a": True, "b": True}]
+
+
+def test_a_command_with_no_entity_id_is_not_sent() -> None:
+    store = MemoryStore()
+    runtime = account.runtime(store)
+    for data in ({"customerId": "c1"}, {"accountId": "", "customerId": "c1"}):
+        with pytest.raises(ConfigurationError, match="Open has no account_id"):
+            runtime.send_command("account.open", data=data)
+    assert store.read_category("account:command") == []
+
+
+@pytest.fixture
+def toronto(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    monkeypatch.setenv("TZ", "America/Toronto")
+    time.tzset()
+    yield
+    monkeypatch.undo()
+    time.tzset()
+
+
+def test_a_time_with_no_offset_is_in_utc_on_a_server_in_another_zone(toronto: None) -> None:
+    assert Order.from_data({"placedAt": "2026-03-01T14:30:00"}).to_data()["placedAt"] == "2026-03-01T14:30:00.000000Z"
+    assert parse_time("2026-03-01T14:30:00") == datetime(2026, 3, 1, 14, 30, tzinfo=UTC)
+    assert FixedClock("2026-03-01T14:30:00")() == datetime(2026, 3, 1, 14, 30, tzinfo=UTC)
+    assert FixedClock(datetime(2026, 3, 1, 14, 30))() == datetime(2026, 3, 1, 14, 30, tzinfo=UTC)
+    assert account.TouchClock.slot(datetime(2026, 3, 1)) == datetime(2026, 3, 1, tzinfo=UTC)
+    command = account.Deposit(account_id="a1", deposit_id="d1", amount=5)
+    command.time = datetime(2026, 3, 1, 14, 30)
+    assert account.AccountHandler(command, account.Account()).time == datetime(2026, 3, 1, 14, 30, tzinfo=UTC)
+    assert parse_time("2026-03-01T14:30:00-05:00") == datetime(2026, 3, 1, 19, 30, tzinfo=UTC)
+
+
+def test_a_model_as_a_default_is_a_copy() -> None:
+    class Parcel(Model):
+        line = field.value(Line, default=Line(sku="a"))
+
+    first, second = Parcel(), Parcel()
+    first.line.quantity = 9
+    assert second.line.quantity == 1
+
+
+def test_a_rejection_with_an_empty_reason_is_a_rejection() -> None:
+    class Refused(Event):
+        type = "test.refused"
+        reason = field.string()
+
+    class Ask(Command):
+        type = "test.ask"
+        id_field = "board_id"
+        board_id = field.string()
+
+    class BoardHandler(Handler):
+        category = "board"
+        projection = BoardProjection
+
+        @handle(Ask)
+        def ask(self, command: Ask, _board: Board) -> None:
+            self.reject(Refused, command, reason="")
+
+    result = run_handler(BoardHandler, Ask(board_id="1"))
+    assert (result.status, result.reason, result.types) == ("rejected", "", ["test.refused"])
+
+
+def test_a_nested_transaction_of_the_memory_store_that_fails_keeps_no_write() -> None:
+    store = MemoryStore()
+    with store.transaction():
+        store.write([MessageData(type="Before")], "t-1")
+        with pytest.raises(RuntimeError), store.transaction():
+            store.write([MessageData(type="Inner")], "t-1")
+            raise RuntimeError
+        store.write([MessageData(type="After")], "t-1", expected_version=0)
+    assert [message.type for message in store.read_stream("t-1")] == ["Before", "After"]

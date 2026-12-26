@@ -52,16 +52,28 @@ module Ledger
 
     # Reads until `stop`. Waits `interval` seconds after a run that gave no messages.
     def run(interval: 0.1)
+      # A signal does not end `sleep`, and a signal handler cannot use a Mutex. It can write to a pipe.
+      reader, @wake = IO.pipe
       until @stop
         counts = run_once
-        sleep(interval) if counts.values.sum.zero?
+        reader.wait_readable(interval) if counts.values.sum.zero?
       end
+    ensure
+      wake, @wake = @wake, nil
+      [reader, wake].compact.each(&:close)
     end
 
-    def stop = @stop = true
+    # Ends `run` after its current read. A wait ends at once. A signal handler can call it.
+    def stop
+      @stop = true
+      @wake&.write_nonblock(".")
+    rescue IOError
+      nil # `run` ended, and closed the pipe.
+    end
 
     # Moves each consumer with the name back to the start of its category. The next run gives it
-    # each message again.
+    # each message again. A host with no group moves each member of a group. A member moves only
+    # itself.
     def rewind(name)
       selected = consumers.map(&:first).select { |consumer| consumer.name == name.to_s }
       raise ConfigurationError, "No consumer is named #{name}" if selected.empty?

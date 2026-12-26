@@ -8,7 +8,7 @@ import type { ArgsOf, CommandRef, ContextOf, DataOf, LedgerResult, PresenterRef,
 export interface LedgerServiceConfig extends Omit<LedgerClientOptions, 'commands' | 'track'> {
   /** The Scribe commands client. The default is a new one on `scribeUrl`. */
   commands?: CommandsLike
-  /** The mount path of Scribe, when the service makes the commands client. */
+  /** The mount path of Scribe, when the service makes the commands client. It sends the `headers` too. */
   scribeUrl?: string
 }
 
@@ -29,7 +29,13 @@ export default class LedgerService extends Service {
     this.#stopWatching?.()
     this.#client = new LedgerClient({
       ...options,
-      commands: commands ?? createCommandsClient({ baseUrl: scribeUrl ?? '/scribe', ...(options.fetch ? { fetch: options.fetch } : {}) }),
+      commands:
+        commands ??
+        createCommandsClient({
+          baseUrl: scribeUrl ?? '/scribe',
+          ...(options.fetch ? { fetch: options.fetch } : {}),
+          ...(options.headers ? { headers: options.headers } : {}),
+        }),
       track: (promise) => waitForPromise(promise),
     })
     this.#page.streams = []

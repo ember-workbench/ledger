@@ -26,15 +26,18 @@ from .errors import ConfigurationError
 TYPES = ("string", "integer", "number", "boolean", "time", "date", "json")
 
 
+def in_utc(value: datetime) -> datetime:
+    """The time in UTC. A time with no offset is in UTC already, whatever the zone of the server."""
+    return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
+
+
 def dump_time(value: datetime) -> str:
     """An ISO 8601 time in UTC, with microseconds."""
-    if value.tzinfo is None:
-        value = value.replace(tzinfo=UTC)
-    return value.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+    return in_utc(value).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
 
 
 def load_time(value: str) -> datetime:
-    return datetime.fromisoformat(value.replace("Z", "+00:00")).astimezone(UTC)
+    return in_utc(datetime.fromisoformat(value.replace("Z", "+00:00")))
 
 
 @dataclass
@@ -53,7 +56,7 @@ class Field:
 
     def default_value(self) -> Any:
         value = self.default() if callable(self.default) else self.default
-        return copy.deepcopy(value) if isinstance(value, list | dict) else value
+        return copy.deepcopy(value) if isinstance(value, list | dict | Model) else value
 
     @property
     def nested(self) -> bool:

@@ -239,6 +239,8 @@ fails on PostgreSQL and MySQL when the lock is removed.</p>
 <p>A member reads the messages where <code>ABS(group_hash) % size = member</code>. Put the two integers in the
 SQL text, not in bind parameters. MySQL calculates <code>%</code> in floating point when an operand is a
 string, and the result is not correct for 64-bit hashes.</p>
+<p>Each member has its own stream for its position. See
+<a href="conformance.html#the-positions-of-a-consumer">The positions of a consumer</a>.</p>
 <p class="doc-source">The source of this page is <a href="https://github.com/ember-workbench/ledger/blob/main/docs/sql-table.md"><code>docs/sql-table.md</code></a>.</p>
 </main>
 </div>

@@ -3,7 +3,8 @@
 module Ledger
   module Rails
     # Publishes after the transaction of the write commits. A client that gets a topic message
-    # can then read the result.
+    # can then read the result. The write has committed then, so a failure of the publisher must
+    # not fail the request: this class logs it, as the runtime does.
     class AfterCommitPublisher
       attr_reader :publisher
 
@@ -12,7 +13,11 @@ module Ledger
       end
 
       def publish(topic, payload)
-        ::ActiveRecord.after_all_transactions_commit { publisher.publish(topic, payload) }
+        ::ActiveRecord.after_all_transactions_commit do
+          publisher.publish(topic, payload)
+        rescue StandardError => e
+          warn "[ledger] publish failed: #{e.message}"
+        end
       end
     end
 

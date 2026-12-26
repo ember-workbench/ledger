@@ -1,5 +1,6 @@
 # The runtime conformance suite. It runs on the account fixture (fixture.md). See ../README.md
-# for the format. The cases of views, processes and clocks are in processes.yaml.
+# for the format. The cases of views, processes and clocks are in processes.yaml. The cases of
+# consumer groups are in groups.yaml.
 #
 # The operations:
 #   send:      { id, type, data, mode?, interfere?, time? }  Sends one command through the runtime.

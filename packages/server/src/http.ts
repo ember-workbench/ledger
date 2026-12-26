@@ -4,6 +4,7 @@ import type { CommandType } from './message.js'
 import { commandTopic, entityTopic } from './publisher.js'
 import { resultJson, type Result } from './result.js'
 import type { Runtime } from './runtime.js'
+import { sentBy } from './sent-by.js'
 import { categoryOf, idOf, streamName } from './stream-name.js'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -45,8 +46,7 @@ export function resultResponse(result: Result, mount = '/ledger'): Record<string
 /** True when the user sent the command. */
 export async function commandAllowed(options: LedgerHttpOptions, user: unknown, commandId: string): Promise<boolean> {
   const command = await options.runtime.messageStore.messageById(commandId)
-  const id = user == null ? null : options.userId(user)
-  return command !== null && id !== null && String(command.metadata['userId'] ?? '') === id
+  return sentBy(command, user == null ? null : options.userId(user))
 }
 
 /** True when a presenter of the category of the stream allows the user. */

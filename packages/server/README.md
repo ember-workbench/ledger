@@ -144,6 +144,10 @@ gives the CloudEvents form of a message. For the test kit, see [docs/testing.md]
 export. The commands are `host`, `streams`, `read`, `replay`, `rebuild`, `rewind`,
 `snapshots-drop`, `contract` and `conformance`. See [docs/cli.md](../../docs/cli.md).
 
+`host --group-member 0 --group-size 2` is one member of a consumer group. **A consumer group of
+@ledger-ts/server 0.1 lost messages:** see
+[Upgrade a group of Ledger 0.1](../../docs/views-and-processes.md#upgrade-a-group-of-ledger-01).
+
 ## Stores
 
 | Store                          | Use                                                       |

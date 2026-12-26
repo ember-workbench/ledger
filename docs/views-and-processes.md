@@ -25,6 +25,117 @@ Each consumer keeps its position in the stream `<category>:position-<name>`. It 
 position after each 100 messages and at the end of each read. After a restart, a consumer can
 get up to 100 messages again. Views and processes must accept a message two times.
 
+## Consumer groups
+
+Two or more hosts can share the work as a **consumer group**. Each host is one member, from 0. All
+messages of one stream go to the same member, so their order stays correct.
+
+| Server  | Start member 0 of a group of 2                                             |
+| ------- | -------------------------------------------------------------------------- |
+| Rails   | `bin/rails runner 'Ledger::Rails::Host.new(group_member: 0, group_size: 2).run'` |
+| Django  | `python manage.py ledger_consume --group-member 0 --group-size 2`          |
+| FastAPI | `ledger-fastapi consume myapp.ledger:ledger --group-member 0 --group-size 2` |
+| Node    | `npx ledger-ts host ./dist/ledger.js --group-member 0 --group-size 2`      |
+
+Run one host for each member. The messages of a member with no host wait for it.
+
+Give each host the member and the size. The members count from 0: a group of 2 has the members 0
+and 1. A host does not start with a different number, or with only one of the two options. It gives
+a `ConfigurationError`, because no host handles the messages of a member that is missing.
+
+Each member keeps its position in its own stream, `<category>:position-<name>+<member>of<size>`, for
+example `account:command+position-host+0of2`. A group of one is a consumer with no group: it uses
+`<category>:position-<name>`. [The rules](../conformance/README.md#the-positions-of-a-consumer) are
+the same in each language, so a Rails host and a Node host can be members of one group.
+
+`streams account:command+position` lists the streams of the positions. The last message of a stream
+has the position. The stream of a member that has no messages to handle does not change.
+
+Each start of a group writes one line to the log for each consumer, for example `the group of 2 starts
+after position 200 of account:command+position-host`. The members can get the messages after that
+position again.
+
+### Change the size of a group
+
+1. Stop each host.
+2. Start the hosts with the new size.
+
+The new members start at the lowest position of the old members. So no message is lost, but a member
+can get messages again. The runtime skips a command that is handled. The same rule applies when you
+change from one host to a group, or from a group to one host. If there was a group of the same size
+before the one host, the members can start at the positions of that time, and read more messages again.
+
+You can also start the new hosts before you stop the old hosts. No message is lost. Then do one more
+step:
+
+- **When the last old host is stopped, restart one new host.** The group then writes a new start. If
+  you do not, the next restart of a host gives the group each message again since the old host
+  stopped. The runtime skips the commands, but each async view and each process does its work again.
+
+While the old and the new hosts run, two hosts can handle the same message at the same time. Two hosts
+with the same member number, as in a rolling deploy, do this too. The runtime handles a command one
+time only. A view must lock its row before it compares the version, or a late write can put back an
+old row. If a view does not do this, stop the old hosts first, or rebuild the view after the deploy.
+
+### Upgrade a group of Ledger 0.1
+
+**In Ledger 0.1, a consumer group lost messages.** The members wrote their positions to one stream,
+so a member started after the position of a different member. Commands stayed `pending`, and async
+views and processes did not get all their events. A host with no group did not have this defect.
+
+After the upgrade, the group starts at the last position in that stream, and writes a warning to the
+log for each consumer. It does **not** handle the messages that it lost before: old commands do not
+run again without your decision.
+
+Before the deploy, look at the options of each host. Ledger 0.1 accepted a member number that the
+group does not have, for example the members 1 and 2 of a group of 2, and it did not handle the
+messages of member 0. A host of the new version does not start with such a number, or with only one of
+the two options. If a number was wrong, correct it, and then do each step below.
+
+To find and handle the lost messages:
+
+1. Stop each host of the group. Deploy the new version. Start the hosts. A rolling deploy is
+   possible, but an old host loses messages until it stops. After a rolling deploy, when the last old
+   host is stopped, restart one new host. The group then writes a new start. If you do not, the next
+   restart of a host gives the group each message again since the old host stopped.
+2. When the last old host is stopped, find the commands with no result:
+
+   ```sql
+   SELECT c.global_position, c.time, c.stream_name, c.type, c.message_id
+   FROM ledger_messages c
+   WHERE c.category LIKE '%:command'
+     AND NOT EXISTS (
+       SELECT 1 FROM ledger_messages h
+       WHERE h.causation_id = c.message_id AND h.type = 'ledger.handled'
+     )
+   ORDER BY c.global_position;
+   ```
+
+   A command that a host did not read yet is in the result too, and a command with no handler.
+3. Read the list. A rewind runs each of these commands now, with its old `commandTime`. The next
+   command of the same entity also runs them first, with no rewind. If a command must not run, change
+   its handler to reject it, for example by its `time`.
+4. Stop the hosts, rewind the command consumers, and start the hosts. The runtime skips the commands
+   that are handled.
+5. Rebuild each async view. A rebuild also corrects the rows that missed an event.
+6. Rewind each process. It sends the same command IDs again, so the runtime runs only the commands
+   that it did not get before.
+
+| Server  | Rewind the command consumers                  |
+| ------- | --------------------------------------------- |
+| Rails   | `bin/rails "ledger:rewind[host]"`             |
+| Django  | `python manage.py ledger_rewind host`         |
+| FastAPI | `ledger-fastapi rewind myapp.ledger:ledger host` |
+| Node    | `npx ledger-ts rewind ./dist/ledger.js host`  |
+
+If your hosts have a `--name`, call `rewind` on a host with that name in a console, for example
+`Host(runtime, name="orders").rewind("orders")`.
+
+You can go back to Ledger 0.1. A group of 0.1 then goes on from the last position in the shared stream.
+That is the start of the group, and it can be before the first message of the category. So the group
+gets each message after it again. The runtime skips the commands that are handled. The group also loses
+messages again, as before. A host with no group goes on from its last position.
+
 ## Views
 
 A view is a table of the app. Events change its rows.
@@ -65,7 +176,7 @@ end
 
 A rebuild clears the view, and applies each event of its categories again, in order. For an
 async view, the position of its consumer moves to the last event, so the host goes on from
-there. The rebuild runs in one transaction when the message store has transactions.
+there. In a consumer group, each member moves. The rebuild runs in one transaction when the message store has transactions.
 
 | Server  | Rebuild a view                                     |
 | ------- | -------------------------------------------------- |
@@ -77,7 +188,8 @@ there. The rebuild runs in one transaction when the message store has transactio
 Run a rebuild when no command is handled. Events that a transaction commits during the
 rebuild can be missing from the view.
 
-To give a view each event again with no clear, rewind its consumer: `host.rewind("balances")`.
+To give a view each event again with no clear, rewind its consumer: `host.rewind("balances")`. A
+host with no group moves each member of a group. A host that is a member moves only itself.
 
 ## Processes
 

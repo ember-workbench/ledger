@@ -2,6 +2,7 @@ import { defineCommand, HttpError, type CommandDefinition, type ScribeServer } f
 import { currentClientId, ledgerRoutes, resultResponse, withClientId, type LedgerHttpOptions } from './http.js'
 import type { CommandType } from './message.js'
 import type { Runtime } from './runtime.js'
+import { sentBy } from './sent-by.js'
 
 export interface ScribeCommandOptions {
   runtime: Runtime
@@ -12,7 +13,7 @@ export interface ScribeCommandOptions {
 }
 
 const defaultUserId = (user: unknown): string | null =>
-  user && typeof user === 'object' && 'id' in user ? String((user as { id: unknown }).id) : null
+  user && typeof user === 'object' && 'id' in user && user.id != null ? String(user.id) : null
 
 /**
  * The Scribe command definition of a Ledger command. The Scribe ID is the message type, and the
@@ -45,7 +46,7 @@ export function scribeCommand(commandType: CommandType<any>, options: ScribeComm
 /** A client ID that names a command of another user, or of another type, gets a 409 with the code bad-header. */
 async function checkReplay(runtime: Runtime, commandId: string, type: string, userId: string | null): Promise<void> {
   const command = await runtime.messageStore.messageById(commandId)
-  if (command && command.type === type && String(command.metadata['userId'] ?? '') === (userId ?? '')) return
+  if (command?.type === type && sentBy(command, userId)) return
   throw new HttpError(409, [
     {
       status: '409',

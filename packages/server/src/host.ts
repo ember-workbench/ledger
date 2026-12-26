@@ -132,7 +132,10 @@ export class Host {
     for (const end of this.#waits) end()
   }
 
-  /** Moves each consumer with the name back to the start of its category. The next run gives it each message again. */
+  /**
+   * Moves each consumer with the name back to the start of its category. The next run gives it each
+   * message again. A host with no group moves each member of a group. A member moves only itself.
+   */
   async rewind(name: string): Promise<void> {
     const selected = this.consumers.filter(([consumer]) => consumer.name === name)
     if (selected.length === 0) throw new ConfigurationError(`No consumer is named ${name}`)

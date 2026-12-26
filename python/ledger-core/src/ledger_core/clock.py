@@ -6,6 +6,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING, ClassVar
 
 from .errors import ConfigurationError
+from .fields import in_utc
 from .ids import uuid5
 from .message import Command, format_time
 from .result import Result
@@ -45,7 +46,7 @@ class Clock:
         """The start of the interval that has the time."""
         if cls.every <= 0:
             raise ConfigurationError(f"{cls.__name__} has no interval. Set `every` to a count of seconds.")
-        seconds = int(time.timestamp())
+        seconds = int(in_utc(time).timestamp())
         return datetime.fromtimestamp(seconds - seconds % cls.every, UTC)
 
     def __init__(self, runtime: Runtime, now: datetime) -> None:

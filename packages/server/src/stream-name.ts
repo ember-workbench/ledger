@@ -34,6 +34,14 @@ export const commandStream = (category: string, id: string): string => streamNam
 export const snapshotStream = (category: string, id: string): string => streamName(category, id, 'snapshot')
 
 /**
+ * The stream of the position of a consumer: `account:position-balances`. Each member of a group
+ * has its own stream: `account:position-balances+0of2`. A group of one is a consumer with no group.
+ */
+export function positionStream(category: string, name: string, group: { member: number; size: number } = { member: 0, size: 1 }): string {
+  return streamName(category, group.size > 1 ? `${name}+${group.member}of${group.size}` : name, 'position')
+}
+
+/**
  * The hash_64 function of Message DB: the first 8 bytes of the MD5 of the value, as a signed
  * 64-bit big-endian integer.
  */

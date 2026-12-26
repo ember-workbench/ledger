@@ -15,7 +15,7 @@ import {
   Runtime,
 } from '../src/index.js'
 import { ledgerFetch, scribeCommands } from '../src/scribe.js'
-import { pointsHandler, pointsPresenter } from './support/points.js'
+import { Open, pointsHandler, pointsPresenter } from './support/points.js'
 
 describe('Scribe and the Ledger routes', () => {
   let store: MemoryStore
@@ -106,6 +106,30 @@ describe('Scribe and the Ledger routes', () => {
     expect(await store.readStream('points-a1')).toHaveLength(2)
   })
 
+  it.each<[unknown, string | undefined]>([
+    [{ id: 'alice' }, 'alice'],
+    [{ id: 7 }, '7'],
+    [{ id: null }, undefined],
+    [{ id: undefined }, undefined],
+    [{}, undefined],
+  ])('takes the ID of a user from its id: %j', async (person, expected) => {
+    const given = () => person as { id: string }
+    const scribe = createServer({ store: memoryStore(), user: given, commands: scribeCommands({ runtime }) })
+    fetch = ledgerFetch({ scribe, runtime, user: given, userId })
+    const { result } = await run('points.open', { arguments: { accountId: 'a1', owner: 'alice' } })
+    expect((await store.messageById(result.commandId))?.metadata['userId']).toBe(expected)
+  })
+
+  it('compares the user of a replay', async () => {
+    const { allowed } = Open
+    Object.assign(Open, { allowed: () => true })
+    const clientId = randomUUID()
+    await runtime.sendCommand('points.open', { id: clientId, data: { accountId: 'a1', owner: 'alice' } })
+    const { status } = await run('points.open', { arguments: { accountId: 'a2', owner: 'bob' }, user: null, clientId })
+    Object.assign(Open, { allowed })
+    expect(status).toBe(409)
+  })
+
   it('answers 409 for the client ID of another user', async () => {
     const clientId = randomUUID()
     await run('points.open', { arguments: { accountId: 'a1', owner: 'alice' }, clientId })
@@ -172,6 +196,14 @@ describe('Scribe and the Ledger routes', () => {
     expect(await authorizeTopic(options, { id: 'alice' }, 'ledger.entity.points-a1', 'write')).toBe(false)
     expect(await authorizeTopic(options, { id: 'alice' }, 'note:1')).toBeNull()
   })
+
+  it.each([null, { id: '' }, { id: 'undefined' }, { id: 'null' }])(
+    'compares the user of a command: %j',
+    async (guest) => {
+      const { commandId } = await runtime.sendCommand('points.open', { data: { accountId: 'a1', owner: 'alice' } })
+      expect(await authorizeTopic({ runtime, user, userId }, guest, `ledger.command.${commandId}`)).toBe(false)
+    },
+  )
 
   it('sends JSON:API documents to Dovetail', () => {
     const server = new MemoryPublisher()

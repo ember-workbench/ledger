@@ -72,3 +72,6 @@ fails on PostgreSQL and MySQL when the lock is removed.
 A member reads the messages where `ABS(group_hash) % size = member`. Put the two integers in the
 SQL text, not in bind parameters. MySQL calculates `%` in floating point when an operand is a
 string, and the result is not correct for 64-bit hashes.
+
+Each member has its own stream for its position. See
+[The positions of a consumer](../conformance/README.md#the-positions-of-a-consumer).
