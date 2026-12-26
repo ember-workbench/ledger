@@ -4,6 +4,11 @@
   "description": "The Ember client of Ledger: run commands through Scribe, wait on Dovetail topics, and show entities that stay current.",
   "license": "MIT",
   "author": "Joe Gaudet",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ember-workbench/ledger.git",
+    "directory": "packages/ember"
+  },
   "homepage": "https://ember-workbench.dev/",
   "keywords": [
     "ember-addon",
