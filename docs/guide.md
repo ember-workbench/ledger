@@ -31,12 +31,12 @@ Status: 0.x, in development. The plan, with each decision and its reason, is
 
 ## Choose a server package
 
-| Server  | Package             | Page                                    |
-| ------- | ------------------- | --------------------------------------- |
-| Rails   | `ledger-rails`      | [Rails](../ruby/ledger-rails/README.md) |
-| Django  | `ledger-django`     | [Django](../python/ledger-django/README.md) |
+| Server  | Package             | Page                                          |
+| ------- | ------------------- | --------------------------------------------- |
+| Rails   | `ledger-rails`      | [Rails](../ruby/ledger-rails/README.md)       |
+| Django  | `ledger-django`     | [Django](../python/ledger-django/README.md)   |
 | FastAPI | `ledger-fastapi`    | [FastAPI](../python/ledger-fastapi/README.md) |
-| Node    | `@ledger-ts/server` | [Node](../packages/server/README.md)    |
+| Node    | `@ledger-ts/server` | [Node](../packages/server/README.md)          |
 
 Django and FastAPI use the classes of `ledger-py-core`: see
 [the Python core](../python/ledger-core/README.md). The Ember app uses `@ledger-ts/ember`: see
@@ -47,32 +47,25 @@ a Node worker can use the same table. See [the SQL table](sql-table.md).
 
 ## Install
 
-The packages are not on RubyGems, PyPI or npm yet. Until the first release, clone the repository
-next to your app, and use its folders as path dependencies.
+Rails, from RubyGems:
+
+```sh
+bundle add ledger-rails
+```
+
+Node and the Ember app, from npm:
+
+```sh
+pnpm add @ledger-ts/server kysely    # the server
+pnpm add @ledger-ts/ember            # the Ember app
+```
+
+Django or FastAPI. The Python packages are not on PyPI yet, so clone the repository next to your app,
+and use its folders as path dependencies. `ledger-django` and `ledger-fastapi` need `ledger-py-core`:
 
 ```sh
 git clone https://github.com/ember-workbench/ledger.git
-```
-
-Rails:
-
-```ruby
-# Gemfile
-gem "ledger-rails", path: "../ledger/ruby/ledger-rails"
-```
-
-Django or FastAPI (`ledger-django` and `ledger-fastapi` need `ledger-py-core`):
-
-```sh
 pip install -e ../ledger/python/ledger-core -e ../ledger/python/ledger-django
-```
-
-Node and the Ember app. The packages give their `dist` folder, so build them first:
-
-```sh
-(cd ../ledger && pnpm install && pnpm --filter @ledger-ts/server --filter @ledger-ts/ember build)
-pnpm add ../ledger/packages/server    # the server
-pnpm add ../ledger/packages/ember     # the Ember app
 ```
 
 Then follow the page of your server package, and the page of the Ember client.
