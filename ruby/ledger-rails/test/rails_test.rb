@@ -9,6 +9,7 @@ require "action_controller/railtie"
 require "active_job/railtie"
 require "ledger/rails"
 require "json_schemer"
+require "minitest/mock"
 require_relative "support/points"
 
 ENV["DATABASE_URL"] = "sqlite3:#{File.join(Dir.mktmpdir('ledger-rails'), 'app.sqlite3')}?timeout=10000"
@@ -113,6 +114,15 @@ class RailsTest < ActionDispatch::IntegrationTest
     assert third["replayed"]
     assert_equal "accepted", third["status"]
     assert_equal 2, Ledger::Rails.runtime.message_store.read_stream("points-a1").size
+  end
+
+  def test_a_replay_compares_the_user
+    client_id = SecureRandom.uuid
+    Ledger::Rails.runtime.send_command("points.open", id: client_id, data: { "accountId" => "a1", "owner" => "alice" })
+    Points::Open.stub(:allowed?, true) do
+      run_command("points.open", arguments: { accountId: "a2", owner: "bob" }, user: nil, client_id: client_id)
+    end
+    assert_equal 409, response.status
   end
 
   def test_the_client_id_of_another_user_is_a_conflict

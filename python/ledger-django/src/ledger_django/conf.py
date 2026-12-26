@@ -52,7 +52,9 @@ def default_user_id(user: Any) -> str | None:
         return None
     from scribe_django.conf import config
 
-    return str(config().actor(user))
+    actor = str(config().actor(user))
+    # The default actor of Scribe gives the text "None" for a user with no key.
+    return None if actor == "None" and getattr(user, "pk", user) is None else actor
 
 
 @dataclass
