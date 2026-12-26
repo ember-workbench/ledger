@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.11"
 resolution-markers = [
     "python_full_version >= '3.15'",
@@ -9,9 +9,9 @@ resolution-markers = [
 
 [manifest]
 members = [
-    "ledger-core",
     "ledger-django",
     "ledger-fastapi",
+    "ledger-py-core",
 ]
 
 [manifest.dependency-groups]
@@ -327,7 +327,44 @@ wheels = [
 ]
 
 [[package]]
-name = "ledger-core"
+name = "ledger-django"
+version = "0.1.0"
+source = { editable = "ledger-django" }
+dependencies = [
+    { name = "django", version = "5.2.20", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
+    { name = "django", version = "6.1.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+    { name = "ledger-py-core" },
+    { name = "scribe-django" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "django", specifier = ">=5.2" },
+    { name = "ledger-py-core", editable = "ledger-core" },
+    { name = "scribe-django", specifier = ">=1.0,<2" },
+]
+
+[[package]]
+name = "ledger-fastapi"
+version = "0.1.0"
+source = { editable = "ledger-fastapi" }
+dependencies = [
+    { name = "fastapi" },
+    { name = "ledger-py-core" },
+    { name = "scribe-fastapi" },
+    { name = "sqlalchemy" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "fastapi", specifier = ">=0.121" },
+    { name = "ledger-py-core", editable = "ledger-core" },
+    { name = "scribe-fastapi", specifier = ">=1.0,<2" },
+    { name = "sqlalchemy", specifier = ">=2.0" },
+]
+
+[[package]]
+name = "ledger-py-core"
 version = "0.1.0"
 source = { editable = "ledger-core" }
 
@@ -339,43 +376,6 @@ conformance = [
 [package.metadata]
 requires-dist = [{ name = "pyyaml", marker = "extra == 'conformance'", specifier = ">=6.0" }]
 provides-extras = ["conformance"]
-
-[[package]]
-name = "ledger-django"
-version = "0.1.0"
-source = { editable = "ledger-django" }
-dependencies = [
-    { name = "django", version = "5.2.20", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
-    { name = "django", version = "6.1.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
-    { name = "ledger-core" },
-    { name = "scribe-django" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "django", specifier = ">=5.2" },
-    { name = "ledger-core", editable = "ledger-core" },
-    { name = "scribe-django", specifier = ">=1.0,<2" },
-]
-
-[[package]]
-name = "ledger-fastapi"
-version = "0.1.0"
-source = { editable = "ledger-fastapi" }
-dependencies = [
-    { name = "fastapi" },
-    { name = "ledger-core" },
-    { name = "scribe-fastapi" },
-    { name = "sqlalchemy" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "fastapi", specifier = ">=0.121" },
-    { name = "ledger-core", editable = "ledger-core" },
-    { name = "scribe-fastapi", specifier = ">=1.0,<2" },
-    { name = "sqlalchemy", specifier = ">=2.0" },
-]
 
 [[package]]
 name = "librt"

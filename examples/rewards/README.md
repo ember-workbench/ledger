@@ -12,7 +12,7 @@ refunds, adjustments, transfers and expiry. It is an example. It is not part of 
 | Folder    | Language | Package             |
 | --------- | -------- | ------------------- |
 | `rails/`  | Ruby     | `ledger-rails`      |
-| `django/` | Python   | `ledger-core`       |
+| `django/` | Python   | `ledger-py-core`       |
 | `node/`   | Node     | `@ledger-ts/server` |
 | `app/`    | Ember    | `@ledger-ts/ember`  |
 

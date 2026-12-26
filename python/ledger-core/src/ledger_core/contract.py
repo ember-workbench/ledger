@@ -17,7 +17,7 @@ def contract(runtime: Runtime, server: str | None = None) -> dict[str, Any]:
 
     return {
         "format": FORMAT,
-        "server": server or f"ledger-core {__version__}",
+        "server": server or f"ledger-py-core {__version__}",
         "commands": [_command(command_class) for command_class in runtime.command_classes],
         "events": [
             {

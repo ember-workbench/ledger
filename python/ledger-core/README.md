@@ -1,4 +1,4 @@
-# ledger-core
+# ledger-py-core
 
 The Python core of [Ledger](../../README.md): commands, events, entities, projections, handlers,
 the entity store, the runtime, the consumer and a memory message store.
@@ -21,7 +21,7 @@ commands that a request did not finish, and run the async views and the processe
 the clocks.
 
 `Host(runtime, group_member=0, group_size=2)` is one member of a consumer group. **A consumer group of
-ledger-core 0.1 lost messages:** see
+Ledger 0.1 lost messages:** see
 [Upgrade a group of Ledger 0.1](../../docs/views-and-processes.md#upgrade-a-group-of-ledger-01).
 
 ## Views, processes and clocks

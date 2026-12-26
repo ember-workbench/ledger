@@ -117,7 +117,7 @@ class SqlAlchemyStore:
         )
         return self._rows(query)
 
-    # skillsaw-exempt CQ-PARAM: The MessageStore protocol of ledger-core sets these parameters
+    # skillsaw-exempt CQ-PARAM: The MessageStore protocol of ledger-py-core sets these parameters
     def read_category(
         self,
         category: str,

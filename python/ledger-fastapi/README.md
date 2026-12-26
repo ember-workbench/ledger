@@ -2,7 +2,7 @@
 
 The FastAPI package of [Ledger](../../README.md): event sourcing on the server, in classes, for
 Ember apps. Commands run through [Scribe](https://pypi.org/project/scribe-fastapi/). The core is
-[ledger-core](../ledger-core/README.md). The store is one SQL table, through SQLAlchemy.
+[ledger-py-core](../ledger-core/README.md). The store is one SQL table, through SQLAlchemy.
 
 Status: 0.x, in development.
 
@@ -54,7 +54,7 @@ inline view writes in the transaction of the events: use `ledger.store.bound_ses
 to get the session of that transaction. See
 [docs/views-and-processes.md](../../docs/views-and-processes.md).
 
-The classes are the classes of `ledger-core`. The [ledger-django README](../ledger-django/README.md)
+The classes are the classes of `ledger-py-core`. The [ledger-django README](../ledger-django/README.md)
 has an example.
 
 ## Transactions
@@ -66,7 +66,7 @@ The routes are async. The core is sync: the routes run it in the thread pool, as
 
 ## Topics
 
-There is no Python package for Dovetail. `DovetailPublisher` from `ledger-core` gives each topic
+There is no Python package for Dovetail. `DovetailPublisher` from `ledger-py-core` gives each topic
 message, as a JSON:API document, to a function that you supply. Add `ledger.authorize_topic` to
 the `authorize` hook of the Dovetail server. It gives `None` for a room that is not a Ledger topic.
 

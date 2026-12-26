@@ -1,4 +1,4 @@
-"""The Tools of ledger-core, for the Django commands."""
+"""The Tools of ledger-py-core, for the Django commands."""
 
 from __future__ import annotations
 

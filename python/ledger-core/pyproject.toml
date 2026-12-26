@@ -1,5 +1,5 @@
 [project]
-name = "ledger-core"
+name = "ledger-py-core"
 version = "0.1.0"
 description = "Event sourcing on the server, in classes, for Ember apps: the Python core of Ledger."
 readme = "README.md"
