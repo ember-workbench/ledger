@@ -1,6 +1,6 @@
 {
   "name": "@ledger-ts/server",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Event sourcing on the Node server for Ember apps: commands, events, entities, projections, snapshots, consumers, and Scribe commands.",
   "license": "MIT",
   "author": "Joe Gaudet",

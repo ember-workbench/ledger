@@ -1,6 +1,6 @@
 {
   "name": "@ledger-ts/ember",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "The Ember client of Ledger: run commands through Scribe, wait on Dovetail topics, and show entities that stay current.",
   "license": "MIT",
   "author": "Joe Gaudet",
