@@ -4,6 +4,8 @@ site/index.html
 site/guide/
 site/demo/
 site/workbench-footer.css
+site/workbench-landing.css
+site/workbench-guide.css
 pnpm-lock.yaml
 node_modules/
 dist/

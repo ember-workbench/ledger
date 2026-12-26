@@ -1,39 +1,26 @@
-/* The demo app. Plain CSS, light and dark. */
+/* The demo app. Plain CSS, in the dark look of the Workbench site that shows it. */
 :root {
   --accent: #8fd6a6;
-  --accent-text: #23704a;
-  --bar: #0b0b14;
-  --bg: #fbfaf7;
-  --surface: #ffffff;
-  --text: #1d1b16;
-  --muted: #6b665c;
-  --line: #e4dfd4;
-  --ok: #1f7a46;
-  --no: #b3261e;
-  --wait: #8a6d00;
+  --accent-text: #8fd6a6;
+  --bar: #1b1c1e;
+  --bg: #1b1c1e;
+  --surface: #232427;
+  --text: #ededee;
+  --muted: #a9acb1;
+  --line: #37383c;
+  --ok: #7bcf9d;
+  --no: #f49a8b;
+  --wait: #e6b962;
   --radius: 8px;
-  color-scheme: light dark;
+  color-scheme: dark;
   font:
-    15px/1.5 system-ui,
+    15px/1.5 'Mona Sans',
+    system-ui,
     -apple-system,
     'Segoe UI',
     sans-serif;
   color: var(--text);
   background: var(--bg);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --accent-text: #8fd6a6;
-    --bg: #12121a;
-    --surface: #1a1a24;
-    --text: #ece9e2;
-    --muted: #a39e93;
-    --line: #2e2d38;
-    --ok: #5fd08f;
-    --no: #ff8a80;
-    --wait: #f2cf5b;
-  }
 }
 
 * {
@@ -45,7 +32,7 @@ body {
 }
 
 code {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-family: 'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 0.86em;
   overflow-wrap: anywhere;
 }
@@ -140,9 +127,9 @@ h4 {
 /* The bar is dark in both schemes, so its selects are too. */
 .controls select {
   margin-left: 0.35rem;
-  background: #1d1d2a;
+  background: #2b2c30;
   color: #f4f1ea;
-  border-color: #3a3a48;
+  border-color: #54565d;
 }
 
 .clock {
@@ -412,7 +399,7 @@ form.inline {
   background: transparent;
   color: var(--text);
   border-color: var(--line);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-family: 'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 0.78rem;
 }
 
