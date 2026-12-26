@@ -1,7 +1,8 @@
 {
-  "slug": null,
+  "slug": "ledger",
   "name": "Ledger",
   "logo": "logo.svg",
+  "header": true,
   "indexFile": "index.html",
   "links": [
     ["Guide", "guide/"],

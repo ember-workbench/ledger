@@ -28,172 +28,127 @@
     <meta property="og:image:height" content="630" />
     <meta property="og:image:alt" content="Ledger: event sourcing on the server, with an Ember client." />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="theme-color" content="#0b0b14" />
+    <meta name="theme-color" content="#1b1c1e" />
     <link rel="icon" href="favicon.svg" type="image/svg+xml" />
     <link rel="alternate" type="text/plain" href="llms.txt" title="llms.txt" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
       rel="stylesheet"
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@400;600&amp;display=swap"
+      href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400..500&amp;family=Mona+Sans:wght@400..700&amp;display=swap"
     />
+    <link rel="stylesheet" href="workbench-landing.css" />
     <link rel="stylesheet" href="site.css" />
     <link rel="stylesheet" href="workbench-footer.css" />
-    <script src="site.js"></script>
+    <script src="site.js" defer></script>
   </head>
   <body>
     <a class="skip" href="#main">Skip to the content</a>
-    <nav class="site-nav" aria-label="Site">
-      <div class="container">
-        <a href="index.html" class="brand-link"><img src="logo.svg" alt="" width="28" height="28" />Ledger</a>
-        <ul>
-          <li class="wide-only"><a href="#how">How it works</a></li>
-          <li class="wide-only"><a href="#servers">Servers</a></li>
-          <li><a href="guide/index.html">Guide</a></li>
-          <li><a href="#demo">Demo</a></li>
-          <li class="wide-only"><a href="https://github.com/ember-workbench/ledger">GitHub</a></li>
-          <li>
-            <button type="button" class="theme-toggle" data-theme-toggle aria-label="Change to the dark theme">Dark</button>
-          </li>
-        </ul>
-      </div>
-    </nav>
+    <!-- workbench-header: written by scripts/build-site.mjs from workbench-footer.json; do not edit -->
+<!-- prettier-ignore -->
+<header class="wb-header">
+<div class="wb-bar">
+<a class="wb-home" href="https://ember-workbench.dev/"><img src="https://ember-workbench.dev/images/logo.svg" alt="" width="26" height="26"><span>Ember Workbench</span></a>
+<a class="wb-tool" href="index.html"><img src="logo.svg" alt="" width="26" height="26">Ledger</a>
+<nav class="wb-nav" aria-label="Site">
+<ul>
+<li><a href="https://ember-workbench.dev/#tools">Tools</a></li>
+<li><a href="guide/index.html">Guide</a></li>
+<li><a href="demo/index.html">Live demo</a></li>
+<li><a href="https://github.com/ember-workbench/ledger">GitHub</a></li>
+</ul>
+</nav>
+<a class="wb-search" data-workbench-search="header" href="https://ember-workbench.dev/?q=" aria-label="Search this site and the Workbench"><svg viewBox="0 0 22 22" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="9.5" cy="9.5" r="6.5"/><path d="M14.5 14.5 20 20"/></svg><span class="wb-search-label">Search</span><span class="wb-search-key" aria-hidden="true"></span></a>
+<details class="wb-menu">
+<summary>Menu</summary>
+<nav aria-label="Site menu">
+<ul>
+<li><a href="https://ember-workbench.dev/#tools">Tools</a></li>
+<li><a href="guide/index.html">Guide</a></li>
+<li><a href="demo/index.html">Live demo</a></li>
+<li><a href="https://github.com/ember-workbench/ledger">GitHub</a></li>
+</ul>
+</nav>
+</details>
+</div>
+</header>
+<!-- /workbench-header -->
 
-    <main id="main">
-      <header class="hero-band">
-        <div class="wood" aria-hidden="true"></div>
-        <script>
-          // A new wood grain on each load: a random seed and grain size.
-          ;(() => {
-            const wood = document.currentScript.previousElementSibling
-            const s = Math.floor(Math.random() * 10000)
-            const f = `${(0.0004 + Math.random() * 0.0004).toFixed(5)} ${(0.007 + Math.random() * 0.005).toFixed(4)}`
-            const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='1600' height='900' viewBox='0 0 1600 900' preserveAspectRatio='none'><filter id='g' x='0' y='0' width='100%' height='100%'><feTurbulence type='fractalNoise' baseFrequency='${f}' numOctaves='2' seed='${s}'/><feColorMatrix type='matrix' values='0 0 0 0 1  0 0 0 0 0.83  0 0 0 0 0.64  1 0 0 0 0'/><feComponentTransfer><feFuncA type='table' tableValues='0 0.35 1 0.35 0 0 0 0.35 1 0.35 0 0 0 0.35 1 0.35 0 0 0 0.35 1 0.35 0 0 0 0.35 1 0.35 0 0 0 0.35 1 0.35 0 0 0 0.35 1 0.35 0 0 0 0.35 1 0.35 0 0 0 0.35 1 0.35 0 0 0 0.35 1 0.35 0 0 0 0.35 1 0.35 0 0 0 0.35 1 0.35 0 0'/></feComponentTransfer></filter><rect width='1600' height='900' filter='url(#g)'/></svg>`
-            wood.style.backgroundImage = `url("data:image/svg+xml;utf8,${encodeURIComponent(svg)}")`
-          })()
-        </script>
-        <div class="container hero">
-          <div class="hero-copy">
-            <p class="eyebrow">Event sourcing for Ember apps · Rails, Django, FastAPI, Node</p>
-            <h1>Event sourcing on the server, <span class="gradient-text">with an Ember client</span>.</h1>
-            <p class="hero-sub">
+    <div class="wb-page" style="--a: #3f9a66; --at: #95c7ab">
+      <main id="main">
+        <header class="px top" id="top">
+          <h1>Event sourcing on the server, with an Ember client</h1>
+          <div>
+            <p class="s2">
               Write commands, events, entities and handlers as classes in Rails, Django, FastAPI or Node. Ledger keeps the events in one SQL
-              table, and four checks make sure that a command has an effect one time only. The Ember client runs the commands, waits for the
-              result on a Dovetail topic, and shows entities that stay current.
+              table, and four checks make sure that a command has an effect one time only.
             </p>
-            <div class="hero-actions">
-              <a class="button" href="guide/index.html">Read the guide</a>
-              <a class="button ghost" href="#demo">Try the demo</a>
+            <div class="actions">
+              <a class="b1" href="guide/index.html">Read the guide</a>
+              <a class="b2" href="#demo">Try the demo</a>
             </div>
-            <div class="install">
-              <span class="prompt" aria-hidden="true">$</span>
-              <code>pnpm add @ledger-ts/ember</code>
-              <button type="button" class="copy" data-copy aria-label="Copy the install command">Copy</button>
-            </div>
-            <p class="install-note">Ember 6.12 or later. Version 0.x: the packages are not on npm, RubyGems or PyPI yet.</p>
           </div>
-
-          <figure class="hero-art">
-            <div
-              class="art"
-              role="img"
-              aria-label="The stream pointsAccount-ada+cafe in the inspector: eight messages, from AccountOpened to a rejected redemption, and the account after the last message, with a balance of 140 points."
-            >
-              <div class="art-bar">
-                <span class="dots"><i></i><i></i><i></i></span>
-                <b>pointsAccount-ada+cafe</b>
-                <span>version 7</span>
-              </div>
-              <div class="art-body">
-                <ol class="art-stream" start="0">
-                  <li><span class="pos">0</span><b>AccountOpened</b><small>program cafe</small></li>
-                  <li class="marker"><span class="pos">1</span><b>ledger.handled</b><small>points.open_account · accepted</small></li>
-                  <li>
-                    <span class="pos">2</span><b>PointsEarned <span class="plus">+240</span></b
-                    ><small>order-1042 · expires 2027-12-12</small>
-                  </li>
-                  <li class="marker"><span class="pos">3</span><b>ledger.handled</b><small>points.earn · accepted</small></li>
-                  <li>
-                    <span class="pos">4</span><b>PointsRedeemed <span class="minus">−100</span></b
-                    ><small>r-88 · from lot order-1042</small>
-                  </li>
-                  <li class="marker"><span class="pos">5</span><b>ledger.handled</b><small>points.redeem · accepted</small></li>
-                  <li class="rejected"><span class="pos">6</span><b>RedemptionRejected</b><small>r-89 · insufficient_points</small></li>
-                  <li class="marker on"><span class="pos">7</span><b>ledger.handled</b><small>points.redeem · rejected</small></li>
-                </ol>
-                <div class="art-entity">
-                  <p>The account at position 7</p>
-                  <pre>{
-  <span class="k">"status"</span>: <span class="s">"open"</span>,
-  <span class="k">"balance"</span>: <span class="n">140</span>,
-  <span class="k">"available"</span>: <span class="n">140</span>,
-  <span class="k">"reserved"</span>: <span class="n">0</span>,
-  <span class="k">"lots"</span>: [{
-    <span class="k">"lotId"</span>: <span class="s">"order-1042"</span>,
-    <span class="k">"points"</span>: <span class="n">140</span>,
-    <span class="k">"expiryTime"</span>: <span class="s">"2027-12-12"</span>
+        </header>
+        <!-- prettier-ignore -->
+        <div class="stage" role="img" aria-label="An example app that uses Ledger. Each tag names a part."><div class="in14"><div class="fg" style="height:580px"><div class="a lr" style="left:0;top:0;bottom:0;width:560px"><div class="r sb lb" style="height:58px;padding:0 18px;gap:14px"><h4 style="font-size:18px;letter-spacing:-.012em;white-space:nowrap"><span class="mo" style="font-size:15px;font-weight:500">pointsAccount-ada+cafe</span></h4><span class="r" style="gap:8px"><span class="m">version 7</span></span></div><div class="g lt " style="grid-template-columns:28px 1fr auto;gap:14px;align-items:center;height:51px;padding:0 20px"><span class="mo m">0</span><span style="line-height:1.32"><b class="q" style="font-weight:600">AccountOpened</b><span class="m" style="display:block;font-size:13px">program cafe</span></span><span class="mo "></span></div><div class="g lt " style="grid-template-columns:28px 1fr auto;gap:14px;align-items:center;height:51px;padding:0 20px"><span class="mo m">1</span><span style="line-height:1.32"><b class="m" style="font-weight:400">ledger.handled</b><span class="m" style="display:block;font-size:13px">points.open_account</span></span><span class="mo ok">accepted</span></div><div class="g lt " style="grid-template-columns:28px 1fr auto;gap:14px;align-items:center;height:51px;padding:0 20px"><span class="mo m">2</span><span style="line-height:1.32"><b class="q" style="font-weight:600">PointsEarned</b><span class="m" style="display:block;font-size:13px">order-1042, expires 2027-12-12</span></span><span class="mo ok">+240</span></div><div class="g lt " style="grid-template-columns:28px 1fr auto;gap:14px;align-items:center;height:51px;padding:0 20px"><span class="mo m">3</span><span style="line-height:1.32"><b class="m" style="font-weight:400">ledger.handled</b><span class="m" style="display:block;font-size:13px">points.earn</span></span><span class="mo ok">accepted</span></div><div class="g lt " style="grid-template-columns:28px 1fr auto;gap:14px;align-items:center;height:51px;padding:0 20px"><span class="mo m">4</span><span style="line-height:1.32"><b class="q" style="font-weight:600">PointsRedeemed</b><span class="m" style="display:block;font-size:13px">r-88, from lot order-1042</span></span><span class="mo ">−100</span></div><div class="g lt " style="grid-template-columns:28px 1fr auto;gap:14px;align-items:center;height:51px;padding:0 20px"><span class="mo m">5</span><span style="line-height:1.32"><b class="m" style="font-weight:400">ledger.handled</b><span class="m" style="display:block;font-size:13px">points.redeem</span></span><span class="mo ok">accepted</span></div><div class="g lt " style="grid-template-columns:28px 1fr auto;gap:14px;align-items:center;height:51px;padding:0 20px"><span class="mo m">6</span><span style="line-height:1.32"><b class="q" style="font-weight:600">RedemptionRejected</b><span class="m" style="display:block;font-size:13px">r-89</span></span><span class="mo no">insufficient_points</span></div><div class="g lt f3" style="grid-template-columns:28px 1fr auto;gap:14px;align-items:center;height:51px;padding:0 20px"><span class="mo m">7</span><span style="line-height:1.32"><b class="m" style="font-weight:400">ledger.handled</b><span class="m" style="display:block;font-size:13px">points.redeem</span></span><span class="mo no">rejected</span></div><div class="a lt r" style="left:0;right:0;bottom:0;height:70px;padding:0 20px;gap:10px"><span class="mo " style="padding:6px 10px;border-radius:8px;box-shadow:inset 0 0 0 1px var(--fl2)">points.earn</span><span class="mo " style="padding:6px 10px;border-radius:8px;box-shadow:inset 0 0 0 1px var(--fl2)">201</span><span class="mo " style="padding:6px 10px;border-radius:8px;box-shadow:inset 0 0 0 1px var(--fl2)">pending</span><span class="m">then</span><span class="mo ok" style="padding:6px 10px;border-radius:8px;box-shadow:inset 0 0 0 1px var(--fl2)">accepted</span></div></div><div class="a f0" style="left:560px;right:0;top:0;bottom:0;padding:22px 26px"><h4>The account at position 7</h4><pre style="padding-top:14px;font-size:13px">{
+  <i class="t">"status"</i>: <i class="t">"open"</i>,
+  <i class="t">"balance"</i>: <i class="n">140</i>,
+  <i class="t">"available"</i>: <i class="n">140</i>,
+  <i class="t">"reserved"</i>: <i class="n">0</i>,
+  <i class="t">"lots"</i>: [{
+    <i class="t">"lotId"</i>: <i class="t">"order-1042"</i>,
+    <i class="t">"points"</i>: <i class="n">140</i>,
+    <i class="t">"expiryTime"</i>: <i class="t">"2027-12-12"</i>
   }]
-}</pre>
-                </div>
-              </div>
-              <div class="art-run">
-                <code>points.earn</code>
-                <span class="http">201</span>
-                <span>pending</span>
-                <span class="arrow">→</span>
-                <span class="topic">ledger.command.7d1c0a52…</span>
-                <span class="arrow">→</span>
-                <span class="ok">accepted</span>
-              </div>
-            </div>
-            <figcaption>
-              A drawing of the inspector of the demo: the stream of one points account, and the account after the last message. The
-              <a href="#demo">live demo</a> is lower on this page.
-            </figcaption>
-          </figure>
-        </div>
-      </header>
+}</pre><h4 style="padding-top:26px">One command, one effect</h4><p class="s" style="margin:8px 0 0;line-height:1.55;max-width:34em">The same command came two times. Its ID is already in the stream, so the second run changed nothing.</p></div></div><span class="tg tl_" style="top:18px;height:24px">the stream</span><span class="wire" style="left:192px;top:30px;width:17px"></span><span class="pin" style="left:205px;top:26px"></span><span class="tg tl_" style="top:174px;height:24px">event</span><span class="wire" style="left:192px;top:186px;width:17px"></span><span class="pin" style="left:205px;top:182px"></span><span class="tg tl_" style="top:532px;height:24px">command</span><span class="wire" style="left:192px;top:544px;width:17px"></span><span class="pin" style="left:205px;top:540px"></span><span class="tg tr_" style="top:22px;height:24px"><code>entity(…)</code></span><span class="wire" style="left:986px;top:34px;width:262px"></span><span class="pin" style="left:982px;top:30px"></span><span class="tg tr_" style="top:373px;height:24px">message ID check</span><span class="wire" style="left:1228px;top:385px;width:20px"></span><span class="pin" style="left:1224px;top:381px"></span></div></div>
 
-      <section class="section" id="how" aria-labelledby="how-title">
-        <div class="container">
-          <div class="section-head">
-            <p class="eyebrow">How it works</p>
-            <h2 id="how-title">
-              The path of one command<a class="section-link" href="#how" aria-label="Link to “The path of one command”">#</a>
-            </h2>
-            <p>
-              The server does the work. The Ember app sends commands and reads the results. Each command goes through
-              <a href="https://ember-workbench.dev/scribe/">Scribe</a>, so a command of Ledger is also a command of the Scribe palette.
-            </p>
-          </div>
-          <div class="split code-right">
-            <ol class="steps">
-              <li>
-                <strong>The app sends a command.</strong>
+        <section class="px scn" id="how" aria-labelledby="how-title">
+          <h2 id="how-title">
+            The path of one command<a class="section-link" href="#how" aria-label="Link to “The path of one command”">#</a>
+          </h2>
+          <p class="sub">
+            The server does the work. The Ember app sends commands and reads the results. Each command goes through
+            <a href="https://ember-workbench.dev/scribe/">Scribe</a>, so a command of Ledger is also a command of the Scribe palette.
+          </p>
+          <ol class="st5 five">
+            <li>
+              <h3>The app sends a command</h3>
+              <p>
                 The app calls <code>ledger.run(Redeem, { points: 100 })</code> with the account in the context. The client sends
                 <code>POST /scribe/command-runs</code> with a client ID.
-              </li>
-              <li>
-                <strong>Scribe checks the request.</strong>
+              </p>
+            </li>
+            <li>
+              <h3>Scribe checks the request</h3>
+              <p>
                 The policy refuses a user with <code>403</code>, and arguments that do not match their schema get <code>422</code>. Ledger
                 writes nothing.
-              </li>
-              <li>
-                <strong>The handler reads the entity.</strong>
+              </p>
+            </li>
+            <li>
+              <h3>The handler reads the entity</h3>
+              <p>
                 The store reads it from its cache, its last snapshot and the events after the snapshot. The projection applies each event.
-              </li>
-              <li>
-                <strong>The handler writes events, or a rejection.</strong>
+              </p>
+            </li>
+            <li>
+              <h3>The handler writes events, or a rejection</h3>
+              <p>
                 The store writes them in one transaction, with the expected version of the stream and a <code>ledger.handled</code> marker.
-              </li>
-              <li>
-                <strong>The result goes to the app.</strong>
+              </p>
+            </li>
+            <li>
+              <h3>The result goes to the app</h3>
+              <p>
                 The answer has the result, and Ledger publishes it on the topic <code>ledger.command.&lt;id&gt;</code>. Each
                 <code>entity()</code> of the account reads the presenter again.
-              </li>
-            </ol>
+              </p>
+            </li>
+          </ol>
+          <div class="win pair">
             <div>
-              <pre><code class="language-http">POST /scribe/command-runs
+              <p class="bar">The request</p>
+              <pre class="cb"><code class="language-http">POST /scribe/command-runs
 <span class="token header"><span class="token header-name keyword">Content-Type</span><span class="token punctuation">:</span> <span class="token header-value">application/vnd.api+json</span></span>
 <span class="token header"><span class="token header-name keyword">X-Command-Client-Id</span><span class="token punctuation">:</span> <span class="token header-value">7d1c0a52-3f0e-4c55-9d8e-1f3b8a0c6e21</span></span>
 <span class="token application-json">
@@ -201,7 +156,10 @@
     <span class="token property">"command"</span><span class="token operator">:</span> <span class="token string">"points.redeem"</span><span class="token punctuation">,</span>
     <span class="token property">"arguments"</span><span class="token operator">:</span> <span class="token punctuation">{</span> <span class="token property">"redemptionId"</span><span class="token operator">:</span> <span class="token string">"r-88"</span><span class="token punctuation">,</span> <span class="token property">"points"</span><span class="token operator">:</span> <span class="token number">100</span> <span class="token punctuation">}</span><span class="token punctuation">,</span>
     <span class="token property">"context"</span><span class="token operator">:</span> <span class="token punctuation">{</span> <span class="token property">"points_account"</span><span class="token operator">:</span> <span class="token string">"ada+cafe"</span> <span class="token punctuation">}</span> <span class="token punctuation">}</span> <span class="token punctuation">}</span> <span class="token punctuation">}</span></span></code></pre>
-              <pre><code class="language-json"><span class="token punctuation">{</span> <span class="token property">"commandId"</span><span class="token operator">:</span> <span class="token string">"7d1c0a52-3f0e-4c55-9d8e-1f3b8a0c6e21"</span><span class="token punctuation">,</span>
+            </div>
+            <div>
+              <p class="bar">The result</p>
+              <pre class="cb"><code class="language-json"><span class="token punctuation">{</span> <span class="token property">"commandId"</span><span class="token operator">:</span> <span class="token string">"7d1c0a52-3f0e-4c55-9d8e-1f3b8a0c6e21"</span><span class="token punctuation">,</span>
   <span class="token property">"status"</span><span class="token operator">:</span> <span class="token string">"accepted"</span><span class="token punctuation">,</span> <span class="token property">"reason"</span><span class="token operator">:</span> <span class="token null keyword">null</span><span class="token punctuation">,</span> <span class="token property">"replayed"</span><span class="token operator">:</span> <span class="token boolean">false</span><span class="token punctuation">,</span>
   <span class="token property">"events"</span><span class="token operator">:</span> <span class="token punctuation">[</span><span class="token punctuation">{</span> <span class="token property">"type"</span><span class="token operator">:</span> <span class="token string">"PointsRedeemed"</span><span class="token punctuation">,</span>
                <span class="token property">"streamName"</span><span class="token operator">:</span> <span class="token string">"pointsAccount-ada+cafe"</span><span class="token punctuation">,</span>
@@ -209,39 +167,40 @@
                <span class="token property">"data"</span><span class="token operator">:</span> <span class="token punctuation">{</span> <span class="token property">"redemptionId"</span><span class="token operator">:</span> <span class="token string">"r-88"</span><span class="token punctuation">,</span> <span class="token property">"points"</span><span class="token operator">:</span> <span class="token number">100</span> <span class="token punctuation">}</span> <span class="token punctuation">}</span><span class="token punctuation">]</span><span class="token punctuation">,</span>
   <span class="token property">"topic"</span><span class="token operator">:</span> <span class="token string">"ledger.command.7d1c0a52-3f0e-4c55-9d8e-1f3b8a0c6e21"</span><span class="token punctuation">,</span>
   <span class="token property">"location"</span><span class="token operator">:</span> <span class="token string">"/ledger/commands/7d1c0a52-3f0e-4c55-9d8e-1f3b8a0c6e21"</span> <span class="token punctuation">}</span></code></pre>
-              <p class="more"><a href="guide/http.html">Guide: HTTP and topics</a></p>
             </div>
           </div>
-        </div>
-      </section>
+          <p class="note"><a href="guide/http.html">Guide: HTTP and topics</a></p>
+        </section>
 
-      <section class="section soft" id="classes" aria-labelledby="classes-title">
-        <div class="container">
-          <div class="section-head">
-            <p class="eyebrow">Classes</p>
-            <h2 id="classes-title">
-              Commands, events, entities and handlers as classes<a
-                class="section-link"
-                href="#classes"
-                aria-label="Link to “Commands, events, entities and handlers as classes”"
-                >#</a
-              >
-            </h2>
-            <p>
-              Each server package has the same parts, in the idiom of its language. A command has a type, attributes, a policy and an
-              optional reservation. A projection applies events to an entity. A handler reads the entity, then writes events with
-              <code>follow</code>, which copies the correlation and the time of the command.
-            </p>
-          </div>
-          <div class="tabs" data-tabs>
-            <div role="tablist" aria-label="Language">
-              <button type="button" role="tab" id="tab-ruby" aria-controls="panel-ruby">Ruby</button>
-              <button type="button" role="tab" id="tab-python" aria-controls="panel-python">Python</button>
-              <button type="button" role="tab" id="tab-ts" aria-controls="panel-ts">TypeScript</button>
+        <section class="px scn" id="classes" aria-labelledby="classes-title">
+          <div class="side">
+            <div>
+              <h2 id="classes-title">
+                Commands, events, entities and handlers as classes<a
+                  class="section-link"
+                  href="#classes"
+                  aria-label="Link to “Commands, events, entities and handlers as classes”"
+                  >#</a
+                >
+              </h2>
+              <p class="sub">
+                Each server package has the same parts, in the idiom of its language. A command has a type, attributes, a policy and an
+                optional reservation. A projection applies events to an entity. A handler reads the entity, then writes events with
+                <code>follow</code>, which copies the correlation and the time of the command.
+              </p>
+              <p class="note">
+                <a href="guide/rails.html">Rails</a> · <a href="guide/django.html">Django</a> · <a href="guide/node.html">Node</a>
+              </p>
             </div>
-            <div role="tabpanel" id="panel-ruby" aria-labelledby="tab-ruby">
-              <p class="lang">Ruby: ledger-rails</p>
-              <pre><code class="language-ruby"><span class="token keyword">class</span> <span class="token class-name">Credit</span> <span class="token operator">&lt;</span> Ledger<span class="token double-colon punctuation">::</span>Command
+            <div class="tabs win" data-tabs>
+              <div role="tablist" aria-label="Language">
+                <button type="button" role="tab" id="tab-ruby" aria-controls="panel-ruby">Ruby</button>
+                <button type="button" role="tab" id="tab-python" aria-controls="panel-python">Python</button>
+                <button type="button" role="tab" id="tab-ts" aria-controls="panel-ts">TypeScript</button>
+              </div>
+              <div role="tabpanel" id="panel-ruby" aria-labelledby="tab-ruby">
+                <p class="lang">Ruby: ledger-rails</p>
+                <pre class="cb"><code class="language-ruby"><span class="token keyword">class</span> <span class="token class-name">Credit</span> <span class="token operator">&lt;</span> Ledger<span class="token double-colon punctuation">::</span>Command
   type <span class="token string-literal"><span class="token string">"points.credit"</span></span>                <span class="token comment"># also the Scribe ID</span>
   title <span class="token string-literal"><span class="token string">"Credit points"</span></span>
   id_field <span class="token symbol">:account_id</span>
@@ -268,10 +227,10 @@
     write Credited<span class="token punctuation">.</span>follow<span class="token punctuation">(</span>command<span class="token punctuation">)</span>
   <span class="token keyword">end</span>
 <span class="token keyword">end</span></code></pre>
-            </div>
-            <div role="tabpanel" id="panel-python" aria-labelledby="tab-python">
-              <p class="lang">Python: ledger-py-core, for Django and FastAPI</p>
-              <pre><code class="language-python"><span class="token keyword">class</span> <span class="token class-name">Credit</span><span class="token punctuation">(</span>Command<span class="token punctuation">)</span><span class="token punctuation">:</span>
+              </div>
+              <div role="tabpanel" id="panel-python" aria-labelledby="tab-python">
+                <p class="lang">Python: ledger-py-core, for Django and FastAPI</p>
+                <pre class="cb"><code class="language-python"><span class="token keyword">class</span> <span class="token class-name">Credit</span><span class="token punctuation">(</span>Command<span class="token punctuation">)</span><span class="token punctuation">:</span>
     <span class="token builtin">type</span> <span class="token operator">=</span> <span class="token string">"points.credit"</span>  <span class="token comment"># also the Scribe ID</span>
     title <span class="token operator">=</span> <span class="token string">"Credit points"</span>
     id_field <span class="token operator">=</span> <span class="token string">"account_id"</span>
@@ -304,10 +263,10 @@
             self<span class="token punctuation">.</span>reject<span class="token punctuation">(</span>CreditRejected<span class="token punctuation">,</span> command<span class="token punctuation">,</span> reason<span class="token operator">=</span><span class="token string">"not_open"</span><span class="token punctuation">)</span>
             <span class="token keyword">return</span>
         self<span class="token punctuation">.</span>write<span class="token punctuation">(</span>Credited<span class="token punctuation">.</span>follow<span class="token punctuation">(</span>command<span class="token punctuation">)</span><span class="token punctuation">)</span></code></pre>
-            </div>
-            <div role="tabpanel" id="panel-ts" aria-labelledby="tab-ts">
-              <p class="lang">TypeScript: @ledger-ts/server</p>
-              <pre><code class="language-typescript"><span class="token keyword">export</span> <span class="token keyword">const</span> Credit <span class="token operator">=</span> <span class="token function">command</span><span class="token punctuation">(</span><span class="token string">'points.credit'</span><span class="token punctuation">,</span> <span class="token punctuation">{</span>
+              </div>
+              <div role="tabpanel" id="panel-ts" aria-labelledby="tab-ts">
+                <p class="lang">TypeScript: @ledger-ts/server</p>
+                <pre class="cb"><code class="language-typescript"><span class="token keyword">export</span> <span class="token keyword">const</span> Credit <span class="token operator">=</span> <span class="token function">command</span><span class="token punctuation">(</span><span class="token string">'points.credit'</span><span class="token punctuation">,</span> <span class="token punctuation">{</span>
   accountId<span class="token operator">:</span> field<span class="token punctuation">.</span><span class="token function">string</span><span class="token punctuation">(</span><span class="token punctuation">{</span> required<span class="token operator">:</span> <span class="token boolean">true</span> <span class="token punctuation">}</span><span class="token punctuation">)</span><span class="token punctuation">,</span>
   creditId<span class="token operator">:</span> field<span class="token punctuation">.</span><span class="token function">string</span><span class="token punctuation">(</span><span class="token punctuation">{</span> required<span class="token operator">:</span> <span class="token boolean">true</span> <span class="token punctuation">}</span><span class="token punctuation">)</span><span class="token punctuation">,</span>
   points<span class="token operator">:</span> field<span class="token punctuation">.</span><span class="token function">integer</span><span class="token punctuation">(</span><span class="token punctuation">{</span> required<span class="token operator">:</span> <span class="token boolean">true</span> <span class="token punctuation">}</span><span class="token punctuation">)</span><span class="token punctuation">,</span>
@@ -327,28 +286,21 @@
     <span class="token keyword">if</span> <span class="token punctuation">(</span>account<span class="token punctuation">.</span>status <span class="token operator">!==</span> <span class="token string">'open'</span><span class="token punctuation">)</span> <span class="token keyword">return</span> <span class="token keyword">void</span> h<span class="token punctuation">.</span><span class="token function">reject</span><span class="token punctuation">(</span>CreditRejected<span class="token punctuation">,</span> credit<span class="token punctuation">,</span> <span class="token punctuation">{</span> reason<span class="token operator">:</span> <span class="token string">'not_open'</span> <span class="token punctuation">}</span><span class="token punctuation">)</span>
     h<span class="token punctuation">.</span><span class="token function">write</span><span class="token punctuation">(</span>Credited<span class="token punctuation">.</span><span class="token function">follow</span><span class="token punctuation">(</span>credit<span class="token punctuation">)</span><span class="token punctuation">)</span>
   <span class="token punctuation">}</span><span class="token punctuation">)</span></code></pre>
+              </div>
             </div>
           </div>
-          <p class="more">
-            <a href="guide/rails.html">Rails</a> · <a href="guide/django.html">Django</a> · <a href="guide/node.html">Node</a>
-          </p>
-        </div>
-      </section>
+        </section>
 
-      <section class="section" id="modes" aria-labelledby="modes-title">
-        <div class="container">
-          <div class="section-head">
-            <p class="eyebrow">HTTP</p>
-            <h2 id="modes-title">
-              Direct mode and async mode<a class="section-link" href="#modes" aria-label="Link to “Direct mode and async mode”">#</a>
-            </h2>
-            <p>
-              Each command has a mode. In direct mode, the request runs the handler, and the answer has the result. In async mode, the
-              request writes only the command. The host handles it later and publishes the result on the Dovetail topic of the command.
-              <code>run()</code> in the Ember client gives the same result for the two modes.
-            </p>
-          </div>
-          <div class="table-wrap">
+        <section class="px scn" id="modes" aria-labelledby="modes-title">
+          <h2 id="modes-title">
+            Direct mode and async mode<a class="section-link" href="#modes" aria-label="Link to “Direct mode and async mode”">#</a>
+          </h2>
+          <p class="sub">
+            Each command has a mode. In direct mode, the request runs the handler, and the answer has the result. In async mode, the request
+            writes only the command. The host handles it later and publishes the result on the Dovetail topic of the command.
+            <code>run()</code> in the Ember client gives the same result for the two modes.
+          </p>
+          <div class="tbl">
             <table>
               <thead>
                 <tr>
@@ -359,86 +311,77 @@
               </thead>
               <tbody>
                 <tr>
-                  <td>Direct mode, handled</td>
+                  <th scope="row">Direct mode, handled</th>
                   <td><code>201 Created</code>, status <code>accepted</code> or <code>rejected</code>, with the events</td>
                   <td>The same, and <code>Location</code></td>
                 </tr>
                 <tr>
-                  <td>Async mode</td>
+                  <th scope="row">Async mode</th>
                   <td><code>201</code>, status <code>pending</code>, with the topic</td>
                   <td><code>202 Accepted</code>, <code>{ id, topic }</code>, <code>Location</code></td>
                 </tr>
                 <tr>
-                  <td>Direct mode, three version conflicts</td>
+                  <th scope="row">Direct mode, three version conflicts</th>
                   <td><code>201</code>, status <code>unfinished</code>, with the topic: the host finishes it</td>
                   <td><code>202 Accepted</code>, <code>{ id, topic }</code>, <code>Location</code></td>
                 </tr>
                 <tr>
-                  <td>The same client ID again</td>
+                  <th scope="row">The same client ID again</th>
                   <td><code>200</code>, the first answer, and the result is marked as replayed</td>
                   <td>The same, and <code>Idempotent-Replayed</code></td>
                 </tr>
                 <tr>
-                  <td>The client ID of another user or command</td>
+                  <th scope="row">The client ID of another user or command</th>
                   <td><code>409</code></td>
                   <td>The same</td>
                 </tr>
               </tbody>
             </table>
           </div>
-          <p>
+          <p class="note">
             A rejection is a result with the status <code>rejected</code> and HTTP <code>201</code>. The <code>202</code> answer needs a
             change in Scribe; <a href="guide/scribe-changes.html">the Scribe changes</a> tell which. A client that waits subscribes to the
             topic first, then reads the location one time, so it does not lose a result that came before the subscription.
           </p>
-          <p class="more"><a href="guide/http.html">Guide: HTTP and topics</a></p>
-        </div>
-      </section>
+          <p class="note"><a href="guide/http.html">Guide: HTTP and topics</a></p>
+        </section>
 
-      <section class="section soft" id="idempotence" aria-labelledby="idempotence-title">
-        <div class="container">
-          <div class="section-head">
-            <p class="eyebrow">Idempotence</p>
-            <h2 id="idempotence-title">
-              Four checks against a second run of a command<a
-                class="section-link"
-                href="#idempotence"
-                aria-label="Link to “Four checks against a second run of a command”"
-                >#</a
-              >
-            </h2>
-            <p>
-              A network retry, a double click and a second delivery of a message must not earn points two times. Each command goes through
-              these four checks, in each server package. A handler cannot turn them off.
-            </p>
-          </div>
-          <ol class="cards">
-            <li class="card">
-              <span class="n">1</span>
+        <section class="px scn" id="idempotence" aria-labelledby="idempotence-title">
+          <h2 id="idempotence-title">
+            Four checks against a second run of a command<a
+              class="section-link"
+              href="#idempotence"
+              aria-label="Link to “Four checks against a second run of a command”"
+              >#</a
+            >
+          </h2>
+          <p class="sub">
+            A network retry, a double click and a second delivery of a message must not earn points two times. Each command goes through
+            these four checks, in each server package. A handler cannot turn them off.
+          </p>
+          <ol class="win pn p2">
+            <li>
               <h3>The message ID</h3>
               <p>
                 The client sends <code>X-Command-Client-Id</code>, and it becomes the ID of the command message. A retry with the same ID
                 writes nothing. It gets the first answer, marked as replayed.
               </p>
             </li>
-            <li class="card">
-              <span class="n">2</span>
+            <li>
               <h3>The command position</h3>
               <p>
                 Each handled command writes a <code>ledger.handled</code> marker with its events. The entity keeps the position of its last
                 handled command, so a command at or before that position does not run again.
               </p>
             </li>
-            <li class="card">
-              <span class="n">3</span>
+            <li>
               <h3>Reservation streams</h3>
               <p>
                 A business key, for example the reference of an order, writes a stream such as <code>earnReference-order-1042</code> with
                 the expected version −1. A second command with that key gets the rejection <code>duplicate_reference</code>.
               </p>
             </li>
-            <li class="card">
-              <span class="n">4</span>
+            <li>
               <h3>The expected version</h3>
               <p>
                 The events of a command are written with the version of the entity that the handler read. If a different write came first,
@@ -446,50 +389,45 @@
               </p>
             </li>
           </ol>
-        </div>
-      </section>
+        </section>
 
-      <section class="section" id="servers" aria-labelledby="servers-title">
-        <div class="container">
-          <div class="section-head">
-            <p class="eyebrow">Servers</p>
-            <h2 id="servers-title">
-              Server packages for Rails, Django, FastAPI and Node<a
-                class="section-link"
-                href="#servers"
-                aria-label="Link to “Server packages for Rails, Django, FastAPI and Node”"
-                >#</a
-              >
-            </h2>
-            <p>
-              The four packages write the same table, <code>ledger_messages</code>, with the same stored form. Thus a Rails app, a Django
-              app and a Node worker can read and write the same streams. Each package passes the same two conformance suites, in YAML: the
-              store suite and the runtime suite.
-            </p>
-          </div>
-          <ul class="cards">
-            <li class="card">
+        <section class="px scn" id="servers" aria-labelledby="servers-title">
+          <h2 id="servers-title">
+            Server packages for Rails, Django, FastAPI and Node<a
+              class="section-link"
+              href="#servers"
+              aria-label="Link to “Server packages for Rails, Django, FastAPI and Node”"
+              >#</a
+            >
+          </h2>
+          <p class="sub">
+            The four packages write the same table, <code>ledger_messages</code>, with the same stored form. Thus a Rails app, a Django app
+            and a Node worker can read and write the same streams. Each package passes the same two conformance suites, in YAML: the store
+            suite and the runtime suite.
+          </p>
+          <ul class="win pn p2">
+            <li>
               <h3><a href="guide/rails.html">Rails</a></h3>
               <p>
                 <code>ledger-rails</code>: the Ruby core and a Rails engine. Rails 7.2 or later. The ActiveRecord store, a migration, and
                 rake tasks for the host and the command line.
               </p>
             </li>
-            <li class="card">
+            <li>
               <h3><a href="guide/django.html">Django</a></h3>
               <p>
                 <code>ledger-django</code>: Django 5.2 or later. A migration for the table, the Scribe commands, inline and async views, and
                 management commands.
               </p>
             </li>
-            <li class="card">
+            <li>
               <h3><a href="guide/fastapi.html">FastAPI</a></h3>
               <p>
                 <code>ledger-fastapi</code>: the SQLAlchemy store, an async router, the Scribe commands and the
                 <code>ledger-fastapi</code> command.
               </p>
             </li>
-            <li class="card">
+            <li>
               <h3><a href="guide/node.html">Node</a></h3>
               <p>
                 <code>@ledger-ts/server</code>: the Kysely store, and <code>ledgerFetch</code> for Hono, Next.js route handlers or a
@@ -497,25 +435,26 @@
               </p>
             </li>
           </ul>
-          <p>
+          <p class="note">
             The stores: a memory store for tests and demos, and one SQL table on PostgreSQL, MySQL or SQLite. A store of your own passes the
             store suite. The <a href="guide/sql-table.html">SQL table</a> page gives the columns and the category lock.
           </p>
-        </div>
-      </section>
+        </section>
 
-      <section class="section soft" id="client" aria-labelledby="client-title">
-        <div class="container">
-          <div class="section-head">
-            <p class="eyebrow">Ember</p>
-            <h2 id="client-title">The Ember client<a class="section-link" href="#client" aria-label="Link to “The Ember client”">#</a></h2>
-            <p>
-              <code>@ledger-ts/ember</code> runs the commands through Scribe, waits on the Dovetail topic of an async command, and shows
-              entities that stay current. The types come from <code>ledger-contract.json</code>, which the server writes.
-            </p>
-          </div>
-          <div class="split code-left">
-            <pre><code class="language-typescript"><span class="token keyword">import</span> Component <span class="token keyword">from</span> <span class="token string">'@glimmer/component'</span>
+        <section class="px scn" id="client" aria-labelledby="client-title">
+          <div class="side flip">
+            <div>
+              <h2 id="client-title">
+                The Ember client<a class="section-link" href="#client" aria-label="Link to “The Ember client”">#</a>
+              </h2>
+              <p class="sub">
+                <code>@ledger-ts/ember</code> runs the commands through Scribe, waits on the Dovetail topic of an async command, and shows
+                entities that stay current. The types come from <code>ledger-contract.json</code>, which the server writes.
+              </p>
+            </div>
+            <div class="win">
+              <p class="bar">wallet-card.gts</p>
+              <pre class="cb"><code class="language-typescript"><span class="token keyword">import</span> Component <span class="token keyword">from</span> <span class="token string">'@glimmer/component'</span>
 <span class="token keyword">import</span> <span class="token punctuation">{</span> tracked <span class="token punctuation">}</span> <span class="token keyword">from</span> <span class="token string">'@glimmer/tracking'</span>
 <span class="token keyword">import</span> <span class="token punctuation">{</span> service <span class="token punctuation">}</span> <span class="token keyword">from</span> <span class="token string">'@ember/service'</span>
 <span class="token keyword">import</span> <span class="token punctuation">{</span> entity<span class="token punctuation">,</span> <span class="token keyword">type</span> <span class="token class-name">LedgerService</span> <span class="token punctuation">}</span> <span class="token keyword">from</span> <span class="token string">'@ledger-ts/ember'</span>
@@ -538,70 +477,73 @@
     <span class="token operator">&lt;</span>p<span class="token operator">></span><span class="token punctuation">{</span><span class="token punctuation">{</span><span class="token keyword">this</span><span class="token punctuation">.</span>wallet<span class="token punctuation">.</span>value<span class="token punctuation">.</span>available<span class="token punctuation">}</span><span class="token punctuation">}</span> points<span class="token operator">&lt;</span><span class="token operator">/</span>p<span class="token operator">></span>
   <span class="token operator">&lt;</span><span class="token operator">/</span>template<span class="token operator">></span>
 <span class="token punctuation">}</span></code></pre>
-            <ul>
-              <li>
-                <strong><code>run()</code></strong> gives the result of a direct command from the answer. For an async command, it joins the
-                command topic, reads the result one time, and waits for the topic.
-              </li>
-              <li>
-                <strong><code>entity()</code></strong> reads a presenter, joins the entity topic, and reads again after each change and
-                after each reconnect.
-              </li>
-              <li>
-                <strong><code>ledger-ember-types</code></strong> writes a ref for each command and each presenter, with the types of the
-                arguments, the context and the rejection reasons.
-              </li>
-              <li>
-                <strong><code>&lt;LedgerInspector&gt;</code></strong> shows the streams of the entities that the page watches, and the
-                entity after each message.
-              </li>
-              <li>
-                <strong><code>FakeLedger</code></strong> is a fake server for the tests of the app. Each request and each wait is a test
-                waiter.
-              </li>
-            </ul>
+            </div>
           </div>
-          <p class="more"><a href="guide/ember.html">Guide: the Ember client</a></p>
-        </div>
-      </section>
+          <div class="win dl">
+            <div>
+              <h3><code>run()</code></h3>
+              <p>
+                Gives the result of a direct command from the answer. For an async command, it joins the command topic, reads the result one
+                time, and waits for the topic.
+              </p>
+            </div>
+            <div>
+              <h3><code>entity()</code></h3>
+              <p>Reads a presenter, joins the entity topic, and reads again after each change and after each reconnect.</p>
+            </div>
+            <div>
+              <h3><code>ledger-ember-types</code></h3>
+              <p>
+                Writes a ref for each command and each presenter, with the types of the arguments, the context and the rejection reasons.
+              </p>
+            </div>
+            <div>
+              <h3><code>&lt;LedgerInspector&gt;</code></h3>
+              <p>Shows the streams of the entities that the page watches, and the entity after each message.</p>
+            </div>
+            <div>
+              <h3><code>FakeLedger</code></h3>
+              <p>A fake server for the tests of the app. Each request and each wait is a test waiter.</p>
+            </div>
+          </div>
+          <p class="note"><a href="guide/ember.html">Guide: the Ember client</a></p>
+        </section>
 
-      <section class="section" id="read-side" aria-labelledby="read-side-title">
-        <div class="container">
-          <div class="section-head">
-            <p class="eyebrow">After the write</p>
-            <h2 id="read-side-title">
-              Views, processes, clocks and the host<a
-                class="section-link"
-                href="#read-side"
-                aria-label="Link to “Views, processes, clocks and the host”"
-                >#</a
-              >
-            </h2>
-            <p>The host runs in its own process. Its consumers read each category in order and keep their positions in a stream.</p>
-          </div>
-          <ul class="cards">
-            <li class="card">
+        <section class="px scn" id="read-side" aria-labelledby="read-side-title">
+          <h2 id="read-side-title">
+            Views, processes, clocks and the host<a
+              class="section-link"
+              href="#read-side"
+              aria-label="Link to “Views, processes, clocks and the host”"
+              >#</a
+            >
+          </h2>
+          <p class="sub">
+            The host runs in its own process. Its consumers read each category in order and keep their positions in a stream.
+          </p>
+          <ul class="win pn p2">
+            <li>
               <h3>Views</h3>
               <p>
                 A view is a table of the app that events change. An inline view writes in the transaction of the events. An async view
                 writes in the host. A view can be built again from the events.
               </p>
             </li>
-            <li class="card">
+            <li>
               <h3>Processes</h3>
               <p>
                 A process handles events and sends commands. The demo moves points between two accounts with a process: send, receive, then
                 complete or return.
               </p>
             </li>
-            <li class="card">
+            <li>
               <h3>Clocks</h3>
               <p>
                 A clock sends commands one time in each interval. In the demo, a clock sends <code>points.expire</code> to each account with
                 a lot that has expired.
               </p>
             </li>
-            <li class="card">
+            <li>
               <h3>Snapshots</h3>
               <p>
                 An entity with <code>snapshot every: 100</code> writes a snapshot after each 100 events. The store reads the last snapshot
@@ -609,118 +551,126 @@
               </p>
             </li>
           </ul>
-          <p class="more"><a href="guide/views-and-processes.html">Guide: views, processes and clocks</a></p>
-        </div>
-      </section>
+          <p class="note"><a href="guide/views-and-processes.html">Guide: views, processes and clocks</a></p>
+        </section>
 
-      <section class="section soft" id="tools" aria-labelledby="tools-title">
-        <div class="container">
-          <div class="section-head">
-            <p class="eyebrow">Tools</p>
-            <h2 id="tools-title">
-              The command line, the inspector and the test kits<a
-                class="section-link"
-                href="#tools"
-                aria-label="Link to “The command line, the inspector and the test kits”"
-                >#</a
-              >
-            </h2>
-            <p>Each server package has the same commands. They read the message store of the app, with its settings.</p>
-          </div>
-          <div class="split code-left">
-            <pre><code class="language-bash">bin/rails <span class="token string">"ledger:streams[pointsAccount]"</span>         <span class="token comment"># the streams</span>
+        <section class="px scn" id="tools" aria-labelledby="tools-title">
+          <div class="side flip">
+            <div>
+              <h2 id="tools-title">
+                The command line, the inspector and the test kits<a
+                  class="section-link"
+                  href="#tools"
+                  aria-label="Link to “The command line, the inspector and the test kits”"
+                  >#</a
+                >
+              </h2>
+              <p class="sub">Each server package has the same commands. They read the message store of the app, with its settings.</p>
+            </div>
+            <div class="win">
+              <p class="bar">Rails</p>
+              <pre class="cb"><code class="language-bash">bin/rails <span class="token string">"ledger:streams[pointsAccount]"</span>         <span class="token comment"># the streams</span>
 bin/rails <span class="token string">"ledger:read[pointsAccount-ada+cafe]"</span>   <span class="token comment"># the messages</span>
 bin/rails <span class="token string">"ledger:replay[pointsAccount-ada+cafe]"</span> <span class="token comment"># the entity after each</span>
 bin/rails <span class="token string">"ledger:rebuild[balances]"</span>              <span class="token comment"># build a view again</span>
 bin/rails ledger:contract                         <span class="token comment"># ledger-contract.json</span>
 <span class="token assign-left variable">CONFIRM</span><span class="token operator">=</span>yes bin/rails ledger:conformance          <span class="token comment"># the store suite</span></code></pre>
-            <ul>
-              <li>
-                <strong>The commands</strong> are the same in Django (<code>manage.py ledger_read</code>), FastAPI (<code
-                  >ledger-fastapi read</code
-                >) and Node (<code>npx ledger-ts read</code>).
-              </li>
-              <li>
-                <strong>The inspect routes</strong> give the same data to <code>&lt;LedgerInspector&gt;</code>. A policy decides who can use
-                them; the default allows no user.
-              </li>
-              <li>
-                <strong>The test kits</strong> give <code>handle</code> and <code>project</code> for a unit test of a handler or a
-                projection, a fixed clock, controls for messages, and a harness that runs commands, views and processes in memory.
-              </li>
-            </ul>
+            </div>
           </div>
-          <p class="more"><a href="guide/cli.html">Guide: the command line</a> · <a href="guide/testing.html">Guide: testing</a></p>
-        </div>
-      </section>
+          <div class="win dl">
+            <div>
+              <h3>The commands</h3>
+              <p>
+                The same in Django (<code>manage.py ledger_read</code>), FastAPI (<code>ledger-fastapi read</code>) and Node (<code
+                  >npx ledger-ts read</code
+                >).
+              </p>
+            </div>
+            <div>
+              <h3>The inspect routes</h3>
+              <p>
+                Give the same data to <code>&lt;LedgerInspector&gt;</code>. A policy decides who can use them; the default allows no user.
+              </p>
+            </div>
+            <div>
+              <h3>The test kits</h3>
+              <p>
+                Give <code>handle</code> and <code>project</code> for a unit test of a handler or a projection, a fixed clock, controls for
+                messages, and a harness that runs commands, views and processes in memory.
+              </p>
+            </div>
+          </div>
+          <p class="note"><a href="guide/cli.html">Guide: the command line</a> · <a href="guide/testing.html">Guide: testing</a></p>
+        </section>
 
-      <section class="section" id="demo" aria-labelledby="demo-title">
-        <div class="container">
-          <div class="section-head">
-            <p class="eyebrow">Live demo</p>
-            <h2 id="demo-title">
-              The live demo: a rewards points registry<a
-                class="section-link"
-                href="#demo"
-                aria-label="Link to “The live demo: a rewards points registry”"
-                >#</a
-              >
-            </h2>
-            <p>
-              Two members of a cafe earn and redeem points. A checkout holds points, then captures or releases them. Points expire after a
-              year. An admin adjusts points, moves points between accounts, suspends an account and sees the liability of the program. On
-              this site, the Node server runs in your browser with a memory store. On your computer, the same app can use the Rails, Django
-              or Node server.
-            </p>
-          </div>
-          <div class="live-demo">
+        <section class="px scn" id="demo" aria-labelledby="demo-title">
+          <h2 id="demo-title">
+            The live demo: a rewards points registry<a
+              class="section-link"
+              href="#demo"
+              aria-label="Link to “The live demo: a rewards points registry”"
+              >#</a
+            >
+          </h2>
+          <p class="sub">
+            Two members of a cafe earn and redeem points. A checkout holds points, then captures or releases them. Points expire after a
+            year. An admin adjusts points, moves points between accounts, suspends an account and sees the liability of the program. On this
+            site, the Node server runs in your browser with a memory store. On your computer, the same app can use the Rails, Django or Node
+            server.
+          </p>
+          <div class="live-demo win">
             <iframe src="demo/index.html" title="The Ledger demo: a rewards points registry" loading="lazy"></iframe>
           </div>
-          <ul>
-            <li>On the wallet page, click "Open the account".</li>
+          <ol class="stv">
+            <li><p>On the wallet page, click "Open the account".</p></li>
             <li>
-              On the checkout page, click "Pay with a card". It sends <code>points.earn</code>, an async command: the answer is
-              <code>201</code> with <code>pending</code>, then the topic gives the result.
+              <p>
+                On the checkout page, click "Pay with a card". It sends <code>points.earn</code>, an async command: the answer is
+                <code>201</code> with <code>pending</code>, then the topic gives the result.
+              </p>
             </li>
             <li>
-              Click "Send again with the same client ID". Ledger runs nothing, and the command requests show <code>200</code> and
-              "replayed".
+              <p>
+                Click "Send again with the same client ID". Ledger runs nothing, and the command requests show <code>200</code> and
+                "replayed".
+              </p>
             </li>
             <li>
-              Click "Send again with a new client ID". The order reference is the same, so the result is the rejection
-              <code>duplicate_reference</code>.
+              <p>
+                Click "Send again with a new client ID". The order reference is the same, so the result is the rejection
+                <code>duplicate_reference</code>.
+              </p>
             </li>
             <li>
-              Choose the user Admin, and click "366 days later". The expiry clock sends <code>points.expire</code>, and the points expire.
+              <p>
+                Choose the user Admin, and click "366 days later". The expiry clock sends <code>points.expire</code>, and the points expire.
+              </p>
             </li>
             <li>
-              As the admin, select the stream of the account in the inspector. It shows each message, and the account after the message.
+              <p>
+                As the admin, select the stream of the account in the inspector. It shows each message, and the account after the message.
+              </p>
             </li>
-          </ul>
-          <p class="more">
+          </ol>
+          <p class="note">
             <a href="demo/index.html">Open the demo in its own page</a> · <a href="guide/demo.html">Run it on your computer</a>
           </p>
-        </div>
-      </section>
+        </section>
 
-      <section class="section soft" id="terms" aria-labelledby="terms-title">
-        <div class="container">
-          <div class="section-head">
-            <p class="eyebrow">Terms</p>
-            <h2 id="terms-title">
-              Terms in Eventide, Axon, Marten and DDD<a
-                class="section-link"
-                href="#terms"
-                aria-label="Link to “Terms in Eventide, Axon, Marten and DDD”"
-                >#</a
-              >
-            </h2>
-            <p>
-              Ledger takes most of its terms from the <a href="https://eventide-project.org/">Eventide Project</a>. This table gives the
-              nearest part in other tools. The parts are not always the same.
-            </p>
-          </div>
-          <div class="table-wrap">
+        <section class="px scn" id="terms" aria-labelledby="terms-title">
+          <h2 id="terms-title">
+            Terms in Eventide, Axon, Marten and DDD<a
+              class="section-link"
+              href="#terms"
+              aria-label="Link to “Terms in Eventide, Axon, Marten and DDD”"
+              >#</a
+            >
+          </h2>
+          <p class="sub">
+            Ledger takes most of its terms from the <a href="https://eventide-project.org/">Eventide Project</a>. This table gives the
+            nearest part in other tools. The parts are not always the same.
+          </p>
+          <div class="tbl">
             <table>
               <thead>
                 <tr>
@@ -733,42 +683,42 @@ bin/rails ledger:contract                         <span class="token comment"># 
               </thead>
               <tbody>
                 <tr>
-                  <td>Entity</td>
+                  <th scope="row">Entity</th>
                   <td>Entity</td>
                   <td>Aggregate</td>
                   <td>Aggregate</td>
                   <td>Aggregate</td>
                 </tr>
                 <tr>
-                  <td>Projection</td>
+                  <th scope="row">Projection</th>
                   <td>Projection</td>
                   <td><code>@EventSourcingHandler</code></td>
                   <td><code>Apply</code> methods</td>
                   <td>Rehydration</td>
                 </tr>
                 <tr>
-                  <td>Handler</td>
+                  <th scope="row">Handler</th>
                   <td>Handler</td>
                   <td><code>@CommandHandler</code></td>
                   <td>Wolverine aggregate handler</td>
                   <td>Application service</td>
                 </tr>
                 <tr>
-                  <td>Consumer</td>
+                  <th scope="row">Consumer</th>
                   <td>Consumer</td>
                   <td>Event processor</td>
                   <td>Async daemon</td>
                   <td>Event subscriber</td>
                 </tr>
                 <tr>
-                  <td>View</td>
+                  <th scope="row">View</th>
                   <td>View data</td>
                   <td>Query model</td>
                   <td>Multi-stream projection</td>
                   <td>Read model</td>
                 </tr>
                 <tr>
-                  <td>Process</td>
+                  <th scope="row">Process</th>
                   <td>Handler that sends commands</td>
                   <td>Saga</td>
                   <td>Wolverine saga</td>
@@ -777,58 +727,113 @@ bin/rails ledger:contract                         <span class="token comment"># 
               </tbody>
             </table>
           </div>
-          <p class="more"><a href="guide/terms.html">Guide: all the terms</a></p>
-        </div>
-      </section>
+          <p class="note"><a href="guide/terms.html">Guide: all the terms</a></p>
+        </section>
 
-      <section class="section" id="install" aria-labelledby="install-title">
-        <div class="container">
-          <div class="section-head">
-            <p class="eyebrow">Get started</p>
-            <h2 id="install-title">Install<a class="section-link" href="#install" aria-label="Link to “Install”">#</a></h2>
-            <p>
-              Version 0.x is in development, and the packages are not on RubyGems, PyPI or npm yet. Until the first release, use the folders
-              of the repository as path dependencies: the guide shows how.
-            </p>
-          </div>
-          <pre><code class="language-bash">bundle <span class="token function">add</span> ledger-rails                 <span class="token comment"># Rails</span>
+        <section class="px scn" id="install" aria-labelledby="install-title">
+          <div class="side">
+            <div>
+              <h2 id="install-title">Install<a class="section-link" href="#install" aria-label="Link to “Install”">#</a></h2>
+              <p class="sub">
+                Version 0.x is in development, and the packages are not on RubyGems, PyPI or npm yet. Until the first release, use the
+                folders of the repository as path dependencies: the guide shows how.
+              </p>
+              <p class="note">The client needs Ember 6.12 or later.</p>
+              <p class="note"><a href="guide/index.html#install">Guide: install</a></p>
+            </div>
+            <div class="win">
+              <div class="bar">
+                Terminal<button type="button" class="b2 copy" data-copy aria-label="Copy the install commands">Copy</button>
+              </div>
+              <pre class="cb"><code class="language-bash">bundle <span class="token function">add</span> ledger-rails                 <span class="token comment"># Rails</span>
 pip <span class="token function">install</span> ledger-django               <span class="token comment"># Django (or ledger-fastapi)</span>
 <span class="token function">pnpm</span> <span class="token function">add</span> @ledger-ts/server kysely       <span class="token comment"># Node</span>
 <span class="token function">pnpm</span> <span class="token function">add</span> @ledger-ts/ember               <span class="token comment"># the Ember app</span></code></pre>
-          <p class="more"><a href="guide/index.html#install">Guide: install</a></p>
-        </div>
-      </section>
-
-      <section class="section soft" id="more" aria-labelledby="more-title">
-        <div class="container">
-          <div class="section-head">
-            <p class="eyebrow">More</p>
-            <h2 id="more-title">
-              Part of the Ember Workbench<a class="section-link" href="#more" aria-label="Link to “Part of the Ember Workbench”">#</a>
-            </h2>
-            <p>
-              Ledger is the event sourcing library of the <a href="https://ember-workbench.dev/">Ember Workbench</a>. It runs its commands
-              through <a href="https://ember-workbench.dev/scribe/">Scribe</a> and sends its results on
-              <a href="https://ember-workbench.dev/dovetail/">Dovetail</a> topics.
-            </p>
+            </div>
           </div>
-          <ul>
-            <li><a href="guide/index.html">Guide</a>: each server package, the Ember client, the HTTP answers and the terms.</li>
-            <li><a href="demo/index.html">Live demo</a>: the rewards points registry.</li>
-            <li><a href="https://github.com/ember-workbench/ledger">Source on GitHub</a>.</li>
-            <li><a href="llms.txt">llms.txt</a>, for AI coding agents.</li>
-            <li><a href="guide/plan.html">The plan</a>, with each decision and its reason.</li>
+        </section>
+
+        <section class="px scn" id="more" aria-labelledby="more-title">
+          <div class="lft">
+            <div>
+              <h2 id="more-title">
+                Part of the Ember Workbench<a class="section-link" href="#more" aria-label="Link to “Part of the Ember Workbench”">#</a>
+              </h2>
+              <p class="sub">
+                Ledger is the event sourcing library of the <a href="https://ember-workbench.dev/">Ember Workbench</a>. It runs its commands
+                through <a href="https://ember-workbench.dev/scribe/">Scribe</a> and sends its results on
+                <a href="https://ember-workbench.dev/dovetail/">Dovetail</a> topics.
+              </p>
+            </div>
+            <ul class="ls">
+              <li>
+                <p><a href="guide/index.html">Guide</a>: each server package, the Ember client, the HTTP answers and the terms.</p>
+              </li>
+              <li>
+                <p><a href="demo/index.html">Live demo</a>: the rewards points registry.</p>
+              </li>
+              <li>
+                <p><a href="https://github.com/ember-workbench/ledger">Source on GitHub</a>.</p>
+              </li>
+              <li>
+                <p><a href="llms.txt">llms.txt</a>, for AI coding agents.</p>
+              </li>
+              <li>
+                <p><a href="guide/plan.html">The plan</a>, with each decision and its reason.</p>
+              </li>
+            </ul>
+          </div>
+        </section>
+        <section class="px scn" id="with" aria-labelledby="with-title">
+          <h2 id="with-title">Works well with<a class="section-link" href="#with" aria-label="Link to “Works well with”">#</a></h2>
+          <ul class="win pn p4 rel">
+            <li>
+              <a href="https://ember-workbench.dev/dovetail/"
+                ><img src="https://ember-workbench.dev/images/logos/dovetail.svg" alt="" width="40" height="40" />
+                <div>
+                  <h3>Dovetail</h3>
+                  <p>Live and offline sync</p>
+                </div></a
+              >
+            </li>
+            <li>
+              <a href="https://ember-workbench.dev/scribe/"
+                ><img src="https://ember-workbench.dev/images/logos/scribe.svg" alt="" width="40" height="40" />
+                <div>
+                  <h3>Scribe</h3>
+                  <p>Search and a command palette</p>
+                </div></a
+              >
+            </li>
+            <li>
+              <a href="https://ember-workbench.dev/switchyard/"
+                ><img src="https://ember-workbench.dev/images/logos/switchyard.svg" alt="" width="40" height="40" />
+                <div>
+                  <h3>Switchyard</h3>
+                  <p>Statecharts, written as classes</p>
+                </div></a
+              >
+            </li>
+            <li>
+              <a href="https://ember-workbench.dev/benchdog/"
+                ><img src="https://ember-workbench.dev/images/logos/benchdog.svg" alt="" width="40" height="40" />
+                <div>
+                  <h3>Benchdog</h3>
+                  <p>Flags, experiments, APM and access</p>
+                </div></a
+              >
+            </li>
           </ul>
-        </div>
-      </section>
-    </main>
+        </section>
+      </main>
+    </div>
 
     <!-- workbench-footer: written by scripts/build-site.mjs from workbench-footer.json; do not edit -->
 <!-- prettier-ignore -->
 <footer class="wb-footer">
 <div class="wb-inner">
 <div class="wb-row">
-<p class="wb-brand"><a class="wb-name" href="index.html"><img src="logo.svg" alt="" width="24" height="24">Ledger</a> <span>MIT © <a class="wb-holder" href="https://joegaudet.com/"><img src="https://ember-workbench.dev/images/joe.webp" alt="" width="22" height="22">Joe Gaudet</a></span></p>
+<a class="wb-name" href="index.html"><img src="logo.svg" alt="" width="30" height="30">Ledger</a>
 <ul class="wb-links">
 <li><a href="guide/index.html">Guide</a></li>
 <li><a href="demo/index.html">Live demo</a></li>
@@ -836,9 +841,8 @@ pip <span class="token function">install</span> ledger-django               <spa
 <li><a href="llms.txt">llms.txt</a></li>
 <li><a href="guide/plan.html">Plan</a></li>
 </ul>
+<a class="wb-search" data-workbench-search="footer" href="https://ember-workbench.dev/?q=" aria-label="Search all the tools"><svg viewBox="0 0 22 22" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="9.5" cy="9.5" r="6.5"/><path d="M14.5 14.5 20 20"/></svg><span class="wb-search-label">Search</span><span class="wb-search-key" aria-hidden="true"></span></a>
 </div>
-<div class="wb-family">
-<a href="https://ember-workbench.dev/"><img src="https://ember-workbench.dev/images/logo.svg" alt="" width="16" height="16"> More from Ember Workbench</a>
 <div class="wb-kinds">
 <div class="wb-kind"><span>Libraries</span>
 <ul class="wb-tools" data-kind="library">
@@ -846,11 +850,12 @@ pip <span class="token function">install</span> ledger-django               <spa
 <li><a href="https://ember-workbench.dev/formwright/"><img src="https://ember-workbench.dev/images/logos/ember-formwright.svg" alt="" width="16" height="16">Formwright</a></li>
 <li><a href="https://ember-workbench.dev/lattice/"><img src="https://ember-workbench.dev/images/logos/ember-lattice.svg" alt="" width="16" height="16">Lattice</a></li>
 <li><a href="https://ember-workbench.dev/switchyard/"><img src="https://ember-workbench.dev/images/logos/switchyard.svg" alt="" width="16" height="16">Switchyard</a></li>
-<li><a href="https://ember-workbench.dev/truss/"><img src="https://ember-workbench.dev/images/logos/truss.svg" alt="" width="16" height="16">Truss</a></li>
 <li><a href="https://ember-workbench.dev/dovetail/"><img src="https://ember-workbench.dev/images/logos/dovetail.svg" alt="" width="16" height="16">Dovetail</a></li>
+<li><a href="https://ember-workbench.dev/ledger/" aria-current="page"><img src="https://ember-workbench.dev/images/logos/ledger.svg" alt="" width="16" height="16">Ledger</a></li>
 <li><a href="https://ember-workbench.dev/inlay/"><img src="https://ember-workbench.dev/images/logos/inlay.svg" alt="" width="16" height="16">Inlay</a></li>
 <li><a href="https://ember-workbench.dev/real-enums/"><img src="https://ember-workbench.dev/images/logos/real-enums.svg" alt="" width="16" height="16">Real Enums</a></li>
 <li><a href="https://ember-workbench.dev/millwork/"><img src="https://ember-workbench.dev/images/logos/millwork.svg" alt="" width="16" height="16">Millwork</a></li>
+<li><a href="https://ember-workbench.dev/truss/"><img src="https://ember-workbench.dev/images/logos/truss.svg" alt="" width="16" height="16">Truss</a></li>
 <li><a href="https://ember-workbench.dev/veneer/"><img src="https://ember-workbench.dev/images/logos/veneer.svg" alt="" width="16" height="16">Veneer</a></li>
 <li><a href="https://ember-workbench.dev/marquetry/"><img src="https://ember-workbench.dev/images/logos/ember-marquetry.svg" alt="" width="16" height="16">Marquetry</a></li>
 <li><a href="https://ember-workbench.dev/meridian/"><img src="https://ember-workbench.dev/images/logos/meridian.svg" alt="" width="16" height="16">Meridian</a></li>
@@ -872,10 +877,18 @@ pip <span class="token function">install</span> ledger-django               <spa
 <ul class="wb-tools" data-kind="tooling">
 <li><a href="https://ember-workbench.dev/jig/"><img src="https://ember-workbench.dev/images/logos/jig.svg" alt="" width="16" height="16">Jig</a></li>
 <li><a href="https://ember-workbench.dev/till/"><img src="https://ember-workbench.dev/images/logos/till.svg" alt="" width="16" height="16">Till</a></li>
+<li><a href="https://ember-workbench.dev/railyard/"><img src="https://ember-workbench.dev/images/logos/railyard.svg" alt="" width="16" height="16">Railyard</a></li>
 <li><a href="https://ember-workbench.dev/skillsaw/"><img src="https://ember-workbench.dev/images/logos/skillsaw.svg" alt="" width="16" height="16">Skillsaw</a></li>
 </ul>
 </div>
 </div>
+<div class="wb-end">
+<p class="wb-brand">MIT © <a class="wb-holder" href="https://joegaudet.com/"><img src="https://ember-workbench.dev/images/joe.webp" alt="" width="22" height="22">Joe Gaudet</a></p>
+<p class="wb-family"><a href="https://ember-workbench.dev/"><img src="https://ember-workbench.dev/images/logo.svg" alt="" width="16" height="16"> Part of Ember Workbench</a></p>
+<ul class="wb-links">
+<li><a href="https://ember-workbench.dev/status/">Status</a></li>
+<li><a href="https://ember-workbench.dev/knowledge-base/">Knowledge base</a></li>
+</ul>
 </div>
 </div>
 </footer>

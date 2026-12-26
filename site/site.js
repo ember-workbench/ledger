@@ -1,43 +1,6 @@
-// The Ledger site: the theme toggle, the tabs and the copy buttons.
-// The file loads in <head>, so the pinned theme applies before the first paint.
+// The Ledger site: the tabs and the copy button of the landing page. The search of the header and
+// the footer is the palette of the Workbench, on ember-workbench.dev.
 ;(function () {
-  var root = document.documentElement
-  var KEY = 'ledger-theme'
-
-  // A page from file:// or a private window can refuse storage.
-  function stored() {
-    try {
-      return localStorage.getItem(KEY)
-    } catch (e) {
-      return null
-    }
-  }
-
-  var pinned = stored()
-  if (pinned === 'light' || pinned === 'dark') root.dataset.theme = pinned
-
-  function theme() {
-    return root.dataset.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
-  }
-
-  function themeToggle(button) {
-    function show() {
-      var next = theme() === 'dark' ? 'light' : 'dark'
-      button.textContent = next === 'dark' ? 'Dark' : 'Light'
-      button.setAttribute('aria-label', 'Change to the ' + next + ' theme')
-    }
-    button.addEventListener('click', function () {
-      root.dataset.theme = theme() === 'dark' ? 'light' : 'dark'
-      try {
-        localStorage.setItem(KEY, root.dataset.theme)
-      } catch (e) {
-        // The theme then applies to this page only.
-      }
-      show()
-    })
-    show()
-  }
-
   // Tabs: the arrow keys move between the tabs, as the ARIA pattern says.
   function tabs(box) {
     var buttons = Array.prototype.slice.call(box.querySelectorAll('[role="tab"]'))
@@ -67,7 +30,7 @@
 
   function copyButton(button) {
     button.addEventListener('click', function () {
-      var code = button.parentElement.querySelector('code')
+      var code = button.closest('.win').querySelector('code')
       if (!code || !navigator.clipboard) return
       navigator.clipboard.writeText(code.textContent.trim()).then(function () {
         button.textContent = 'Copied'
@@ -78,9 +41,6 @@
     })
   }
 
-  document.addEventListener('DOMContentLoaded', function () {
-    document.querySelectorAll('[data-theme-toggle]').forEach(themeToggle)
-    document.querySelectorAll('[data-tabs]').forEach(tabs)
-    document.querySelectorAll('[data-copy]').forEach(copyButton)
-  })
+  document.querySelectorAll('[data-tabs]').forEach(tabs)
+  document.querySelectorAll('[data-copy]').forEach(copyButton)
 })()

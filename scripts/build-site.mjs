@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Builds the site in site/: the landing page from site/_src/index.html, and the guide pages from
-// the Markdown documents of the repo. Each page gets the Ember Workbench footer.
+// the Markdown documents of the repo. Each page gets the header and the footer
+// of the Ember Workbench, from the copy of the kit in scripts/workbench-footer/.
 //
 //   node scripts/build-site.mjs           write the pages that changed
 //   node scripts/build-site.mjs --check   exit 1 when a page is old or a local link is broken
@@ -12,7 +13,7 @@ import { createRequire } from 'node:module'
 import { dirname, join, posix, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Marked } from 'marked'
-import { renderFooter } from './workbench-footer/footer.mjs'
+import { renderFooter, renderHeader } from './workbench-footer/footer.mjs'
 
 const require = createRequire(import.meta.url)
 const Prism = require('prismjs')
@@ -109,31 +110,19 @@ function head({ title, description, canonical, up }) {
 <title>${esc(title)}</title>
 <meta name="description" content="${esc(description)}">
 <link rel="canonical" href="${canonical}">
-<meta name="theme-color" content="#0b0b14">
+<meta name="theme-color" content="#1b1c1e">
 <link rel="icon" href="${up}favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@400;600&amp;display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400..500&amp;family=Mona+Sans:wght@400..700&amp;display=swap">
 <link rel="stylesheet" href="${up}site.css">
+<link rel="stylesheet" href="${up}workbench-guide.css">
 <link rel="stylesheet" href="${up}workbench-footer.css">
-<script src="${up}site.js"></script>
 </head>`
 }
 
-function bar(up) {
-  return `<a class="skip" href="#main">Skip to the content</a>
-<nav class="site-nav" aria-label="Site">
-<div class="container">
-<a href="${up}index.html" class="brand-link"><img src="${up}logo.svg" alt="" width="28" height="28">Ledger</a>
-<ul>
-<li><a href="${up}guide/index.html">Guide</a></li>
-<li><a href="${up}index.html#demo">Demo</a></li>
-<li class="wide-only"><a href="${REPO}">GitHub</a></li>
-<li><button type="button" class="theme-toggle" data-theme-toggle aria-label="Change to the dark theme">Dark</button></li>
-</ul>
-</div>
-</nav>`
-}
+const headerBlock = (header) =>
+  `<!-- workbench-header: written by scripts/build-site.mjs from workbench-footer.json; do not edit -->\n<!-- prettier-ignore -->\n${header}\n<!-- /workbench-header -->`
 
 const footerBlock = (footer) =>
   `<!-- workbench-footer: written by scripts/build-site.mjs from workbench-footer.json; do not edit -->\n<!-- prettier-ignore -->\n${footer}\n<!-- /workbench-footer -->`
@@ -145,18 +134,18 @@ function sideNav(current) {
       const items = PAGES.filter(([g]) => g === group)
         .map(([, title, , page]) => `<li><a href="${page}"${page === current ? ' aria-current="page"' : ''}>${esc(title)}</a></li>`)
         .join('\n')
-      return `<h2>${group}</h2>\n<ul>\n${items}\n</ul>`
+      return `<li><p>${group}</p><ul>\n${items}\n</ul></li>`
     })
     .join('\n')
-  return `<nav class="guide-nav" aria-label="Guide">
-<details open>
+  return `<details class="guide-sidebar" open>
 <summary>The pages of the guide</summary>
-<div>
+<nav aria-label="Guide">
+<ul>
 ${lists}
-</div>
+</ul>
+</nav>
 </details>
-<script>if (!matchMedia('(min-width: 992px)').matches) document.currentScript.previousElementSibling.open = false</script>
-</nav>`
+<script>if (matchMedia('(max-width: 860px)').matches) document.currentScript.previousElementSibling.open = false</script>`
 }
 
 /** The HTML of one Markdown document, with IDs on the headings and the links of the guide. */
@@ -204,7 +193,7 @@ function firstParagraph(html) {
 
 function guidePage(root, config, family, [, title, source, page]) {
   const body = renderMarkdown(readFileSync(join(root, source), 'utf8'), source)
-  const footer = renderFooter(config, family, { up: '../', page: `guide/${page}` })
+  const at = { up: '../', page: `guide/${page}` }
   return `<!doctype html>
 <!-- Written by scripts/build-site.mjs from ${source}. Do not edit: change the source, then run pnpm site. -->
 <html lang="en">
@@ -214,15 +203,18 @@ ${head({
   canonical: `${SITE}guide/${page === 'index.html' ? '' : page}`,
   up: '../',
 })}
-<body>
-${bar('../')}
-<div class="container guide">
+<body class="guide">
+<a class="skip" href="#main">Skip to the content</a>
+${headerBlock(renderHeader(config, family, at))}
+<div class="guide-layout">
 ${sideNav(page)}
-<main id="main" class="doc">
+<main id="main" class="guide-main">
+<article class="guide-prose">
 ${body}<p class="doc-source">The source of this page is <a href="${REPO}/blob/main/${source}"><code>${source}</code></a>.</p>
+</article>
 </main>
 </div>
-${footerBlock(footer)}
+${footerBlock(renderFooter(config, family, at))}
 </body>
 </html>
 `
@@ -230,17 +222,19 @@ ${footerBlock(footer)}
 
 function landingPage(root, config, family) {
   const source = readFileSync(join(root, 'site/_src/index.html'), 'utf8')
-  const footer = renderFooter(config, family, { up: '', page: 'index.html' })
-  if (!source.includes('<!-- workbench-footer -->')) throw new Error('site/_src/index.html has no <!-- workbench-footer --> marker')
+  const at = { up: '', page: 'index.html' }
+  for (const part of ['header', 'footer'])
+    if (!source.includes(`<!-- workbench-${part} -->`)) throw new Error(`site/_src/index.html has no <!-- workbench-${part} --> marker`)
   return source
     .replace(
       '<!doctype html>',
       '<!doctype html>\n<!-- Written by scripts/build-site.mjs from site/_src/index.html. Do not edit: change the source, then run pnpm site. -->',
     )
-    .replace(/<pre><code class="language-([\w-]+)">([\s\S]*?)<\/code><\/pre>/g, (_, lang, code) => {
-      return `<pre><code class="language-${lang}">${highlight(unescape(code), lang)}</code></pre>`
+    .replace(/<pre class="cb"><code class="language-([\w-]+)">([\s\S]*?)<\/code><\/pre\s*>/g, (_, lang, code) => {
+      return `<pre class="cb"><code class="language-${lang}">${highlight(unescape(code), lang)}</code></pre>`
     })
-    .replace('<!-- workbench-footer -->', footerBlock(footer))
+    .replace('<!-- workbench-header -->', () => headerBlock(renderHeader(config, family, at)))
+    .replace('<!-- workbench-footer -->', () => footerBlock(renderFooter(config, family, at)))
 }
 
 /** Each file of the site: a map from the path in the repo to its text. */
@@ -250,7 +244,8 @@ export function buildSite(root) {
   const files = new Map()
   files.set('site/index.html', landingPage(root, config, family))
   for (const entry of PAGES) files.set(`site/guide/${entry[3]}`, guidePage(root, config, family, entry))
-  files.set('site/workbench-footer.css', readFileSync(join(root, 'scripts/workbench-footer/footer.css'), 'utf8'))
+  for (const part of ['footer', 'landing', 'guide'])
+    files.set(`site/workbench-${part}.css`, readFileSync(join(root, `scripts/workbench-footer/${part}.css`), 'utf8'))
   return files
 }
 

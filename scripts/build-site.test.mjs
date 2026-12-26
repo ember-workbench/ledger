@@ -31,16 +31,31 @@ test('highlight marks the tokens of a language, and escapes text with no languag
   assert.equal(highlight('a < b', 'text'), 'a &lt; b')
 })
 
-test('the built site has the footer, the guide pages and the highlighted code', () => {
+test('the built site has the guide pages and the highlighted code', () => {
   const files = buildSite(root)
   const index = files.get('site/index.html')
-  assert.ok(index.includes('class="wb-footer"'))
   assert.ok(index.includes('<span class="token keyword">class</span>'))
   assert.ok(!index.includes('<!-- workbench-footer -->'))
   const http = files.get('site/guide/http.html')
   assert.ok(http.includes('<h2 id="send-a-command">Send a command<a class="section-link" href="#send-a-command"'))
   assert.ok(http.includes('aria-current="page"'))
-  assert.ok(files.has('site/workbench-footer.css'))
+})
+
+test('each page has the header, its search and the footer of the Workbench, one time', () => {
+  for (const [path, html] of buildSite(root)) {
+    if (!path.endsWith('.html')) continue
+    assert.equal(html.split('<header class="wb-header">').length, 2, path)
+    assert.equal(html.split('<footer class="wb-footer">').length, 2, path)
+    for (const where of ['header', 'footer']) assert.ok(html.includes(`data-workbench-search="${where}"`), `${path}: the ${where} search`)
+    assert.ok(html.includes(path === 'site/index.html' ? 'href="workbench-landing.css"' : 'href="../workbench-guide.css"'), path)
+    assert.ok(!html.includes('<!-- workbench-header -->'), path)
+  }
+})
+
+test('the styles of the Workbench are copies of the kit', () => {
+  const files = buildSite(root)
+  for (const part of ['footer', 'landing', 'guide'])
+    assert.equal(files.get(`site/workbench-${part}.css`), readFileSync(join(root, `scripts/workbench-footer/${part}.css`), 'utf8'))
 })
 
 test('each local link and anchor of the built site resolves', () => {
