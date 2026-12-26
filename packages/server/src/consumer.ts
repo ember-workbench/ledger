@@ -60,32 +60,37 @@ export class Consumer {
     const counts: Record<string, number> = {}
     let next = await this.position()
     let sinceWrite = 0
+    for await (const message of this.#messages(next)) {
+      const outcome = await fn(message)
+      counts[outcome] = (counts[outcome] ?? 0) + 1
+      if (outcome === 'unfinished') break
+      next = message.globalPosition + 1
+      sinceWrite += 1
+      if (sinceWrite >= this.positionInterval) {
+        await this.#writePosition(message.globalPosition)
+        sinceWrite = 0
+      }
+    }
+    if (sinceWrite > 0) await this.#writePosition(next - 1)
+    return counts
+  }
+
+  /** The messages of the category from a position. It reads the next batch after the last message of a batch is handled. */
+  async *#messages(from: number): AsyncGenerator<MessageData, void> {
+    let position = from
     for (;;) {
       const batch = await this.messageStore.readCategory(this.category, {
-        position: next,
+        position,
         batchSize: this.batchSize,
         correlation: this.correlation,
         consumerGroupMember: this.groupMember,
         consumerGroupSize: this.groupSize,
       })
-      for (const message of batch) {
-        const outcome = await fn(message)
-        counts[outcome] = (counts[outcome] ?? 0) + 1
-        if (outcome === 'unfinished') {
-          if (sinceWrite > 0) await this.#writePosition(next - 1)
-          return counts
-        }
-        next = message.globalPosition + 1
-        sinceWrite += 1
-        if (sinceWrite >= this.positionInterval) {
-          await this.#writePosition(message.globalPosition)
-          sinceWrite = 0
-        }
-      }
-      if (batch.length < this.batchSize) break
+      yield* batch
+      const last = batch[batch.length - 1]
+      if (!last || batch.length < this.batchSize) return
+      position = last.globalPosition + 1
     }
-    if (sinceWrite > 0) await this.#writePosition(next - 1)
-    return counts
   }
 
   /**

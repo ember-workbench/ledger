@@ -1,6 +1,7 @@
 import { ConfigurationError } from './errors.js'
 import type { CommandType, EventType, Message } from './message.js'
 import type { Projection } from './projection.js'
+import { parseTime } from './time.js'
 
 export type CommandStatus = 'accepted' | 'rejected'
 
@@ -20,7 +21,7 @@ export class HandlerContext {
    */
   get time(): Date {
     const value = this.#command?.metadata['commandTime']
-    if (typeof value === 'string') return new Date(value)
+    if (typeof value === 'string') return parseTime(value)
     return this.#command?.time ?? new Date()
   }
 
@@ -80,7 +81,7 @@ export class Handler<D> {
     if (!entry) throw new ConfigurationError(`No function handles ${command.type}`)
     const context = new HandlerContext(command)
     await entry[1](command, entity, context)
-    return { events: context.events, status: context.rejection ? 'rejected' : 'accepted', reason: context.rejection }
+    return { events: context.events, status: context.rejection === null ? 'accepted' : 'rejected', reason: context.rejection }
   }
 }
 

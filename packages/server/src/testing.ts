@@ -8,6 +8,7 @@ import { MemoryPublisher } from './publisher.js'
 import type { Result } from './result.js'
 import { Runtime, type RuntimeOptions, type SendOptions } from './runtime.js'
 import { MemoryStore } from './stores/memory.js'
+import { parseTime } from './time.js'
 
 /** The result of a handler on its own. */
 export interface HandlerResult<D> {
@@ -55,7 +56,7 @@ export async function handle<D>(
   if (options.time !== undefined) command.metadata['commandTime'] = formatTime(options.time)
   const shape = handler.projection.entity.shape
   const entity = project(handler.projection, options.given ?? [])
-  const copy = shape.load(shape.dump(entity))
+  const copy = shape.load(structuredClone(shape.dump(entity)))
   const outcome = await handler.call(command, copy)
   return {
     events: outcome.events,
@@ -99,7 +100,7 @@ export class FixedClock {
   #time: Date
 
   constructor(time: Date | string = controls.time()) {
-    this.#time = new Date(time)
+    this.#time = typeof time === 'string' ? parseTime(time) : new Date(time)
   }
 
   readonly now = (): Date => new Date(this.#time)
@@ -110,7 +111,7 @@ export class FixedClock {
   }
 
   set(time: Date | string): Date {
-    this.#time = new Date(time)
+    this.#time = typeof time === 'string' ? parseTime(time) : new Date(time)
     return this.now()
   }
 }

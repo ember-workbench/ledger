@@ -1,11 +1,12 @@
 import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { main } from '../src/cli.js'
-import { ConfigurationError, MemoryStore, type Runtime } from '../src/index.js'
+import { ConfigurationError, groupMember, MemoryStore, type Runtime } from '../src/index.js'
 import { Tools } from '../src/tools.js'
 import { accountRuntime } from './support/account.js'
+import { runtime as cliRuntime } from './support/cli-runtime.js'
 
 describe('the tools of the CLI', () => {
   let runtime: Runtime
@@ -94,6 +95,71 @@ describe('ledger-ts', () => {
     expect(read.lines.map((line) => JSON.parse(line).type)).toEqual(['Deposited', 'ledger.handled'])
     const host = await cli('host', module, '--once')
     expect(host.status).toBe(0)
+  })
+
+  it('runs each command', async () => {
+    const path = join(mkdtempSync(join(tmpdir(), 'ledger-cli-')), 'contract.json')
+    expect(await cli('contract', module, '--output', path)).toEqual({ status: 0, lines: [`ledger: wrote ${path}`] })
+    expect((await cli('replay', module, 'account-a1')).lines.length).toBeGreaterThanOrEqual(4)
+    expect((await cli('read', module, 'account-a1', '--position', '1', '--limit', '2')).lines).toHaveLength(2)
+    expect((await cli('rebuild', module, 'account_activity')).lines).toEqual(['ledger: 1 event applied to account_activity'])
+    expect((await cli('rewind', module, 'account_activity')).lines[0]).toContain('named account_activity start again')
+    const dropped = ['ledger: dropped the snapshots of 0 entities']
+    expect((await cli('snapshots-drop', module, 'account')).lines).toEqual(dropped)
+    expect((await cli('snapshots-drop', module, 'account', 'a1')).lines).toEqual(dropped)
+    expect((await cli('conformance', module, '--yes')).status).toBe(0)
+    const empty = join(import.meta.dirname, 'support', 'cli-empty.ts')
+    expect(await cli('host', empty, '--once')).toEqual({ status: 0, lines: ['No messages'] })
+    const member = await cli('host', module, '--once', '--name', 'group', '--group-member', '0', '--group-size', '1')
+    expect(member.lines).toEqual([expect.stringMatching(/(^|, )skipped: \d+$/)])
+    expect(await cliRuntime.messageStore.lastMessage('account:command+position-group')).not.toBeNull()
+  })
+
+  it('gives the options of a command to the tools', async () => {
+    const contract = vi.spyOn(Tools.prototype, 'contract').mockResolvedValue(0)
+    const drop = vi.spyOn(Tools.prototype, 'dropSnapshots').mockResolvedValue(0)
+    await cli('contract', module)
+    await cli('snapshots-drop', module, 'account', 'a1')
+    await cli('snapshots-drop', module, 'account')
+    expect(contract).toHaveBeenCalledWith('ledger-contract.json')
+    expect(drop.mock.calls).toEqual([
+      ['account', 'a1'],
+      ['account', null],
+    ])
+    vi.restoreAllMocks()
+    const member = groupMember('account:command-a1', 2)
+    const lines = async (of: number) => (await cli('host', module, '--once', '--name', `two-${of}`, '--group-member', String(of), '--group-size', '2')).lines[0]
+    expect(await lines(member)).toMatch(/skipped: \d+$/)
+    expect(await lines(1 - member)).not.toContain('skipped')
+  })
+
+  it('stops the host on a signal', async () => {
+    const before = process.listeners('SIGTERM')
+    const running = cli('host', module, '--interval', '60000')
+    await vi.waitFor(() => expect(process.listeners('SIGTERM').length).toBeGreaterThan(before.length))
+    for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+      const added = process.listeners(signal).at(-1) as () => void
+      process.off(signal, added)
+      added()
+    }
+    expect(await running).toEqual({ status: 0, lines: [] })
+  })
+
+  it('refuses what is not a command, an argument or a number', async () => {
+    for (const name of ['nothing', 'constructor', '__proto__']) {
+      const { status, lines } = await cli(name, module)
+      expect([status, lines[0]?.slice(0, 16)]).toEqual([1, 'Usage: ledger-ts'])
+    }
+    expect((await cli('--help')).status).toBe(0)
+    expect((await cli('streams')).status).toBe(1)
+    await expect(cli('streams', module)).rejects.toThrow('Give the category')
+    await expect(cli('read', module)).rejects.toThrow('Give the stream or category')
+    await expect(cli('replay', module)).rejects.toThrow('Give the stream')
+    await expect(cli('rebuild', module)).rejects.toThrow('Give the view')
+    await expect(cli('rewind', module)).rejects.toThrow('Give the name')
+    await expect(cli('snapshots-drop', module)).rejects.toThrow('Give the category')
+    await expect(cli('read', module, 'account-a1', '--limit', 'x')).rejects.toThrow('Not a whole number: x')
+    await expect(cli('host', module, '--once', '--group-size', '1.5')).rejects.toThrow('Not a whole number: 1.5')
   })
 
   it('asks for --yes before the store suite', async () => {

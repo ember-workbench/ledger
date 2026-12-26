@@ -11,7 +11,7 @@ import type { Presenter } from './presenter.js'
 import type { Process } from './process.js'
 import { commandTopic, entityTopic, nullPublisher, type Publisher } from './publisher.js'
 import { newResult, resultJson, type Result } from './result.js'
-import { EntityStore, SNAPSHOT_TYPE } from './store.js'
+import { EntityStore, type Fetched, SNAPSHOT_TYPE } from './store.js'
 import { categoryOf, commandStream, entityCategory, idOf, streamName } from './stream-name.js'
 import type { View } from './view.js'
 
@@ -89,9 +89,17 @@ export class Runtime {
     this.maxAttempts = options.maxAttempts ?? 3
     this.cache = options.cache ?? new Cache()
     this.snapshots = options.snapshots ?? true
+    this.#addCommands()
+    this.#checkInlineViews()
+  }
+
+  #addCommands(): void {
     for (const handler of this.handlers) {
       for (const [type, [commandType]] of handler.handlers) this.#commands.set(type, [handler, commandType])
     }
+  }
+
+  #checkInlineViews(): void {
     if (this.views.some((item) => item.inline) && typeof this.messageStore.transaction !== 'function') {
       throw new ConfigurationError('Inline views need a message store with transactions')
     }
@@ -121,18 +129,10 @@ export class Runtime {
     const message = typeof command === 'string' ? this.#build(command, options.data ?? {}) : command
     const commandType = this.commandType(message.type)
     const mode = options.mode ?? commandType.mode
-    const stored = toNewMessage(message)
-    if (options.id) stored.id = options.id
-    stored.metadata = { ...stored.metadata, ...(options.metadata ?? {}) }
-    stored.metadata['commandTime'] = formatTime((stored.metadata['commandTime'] as string | undefined) ?? this.clock())
+    const stored = this.#stored(message, options)
     const stream = commandStream(commandType.category ?? '', commandType.entityId(message))
 
-    try {
-      await this.messageStore.write([stored], stream)
-    } catch (error) {
-      if (error instanceof DuplicateMessageIdError) return { ...(await this.result(stored.id)), replayed: true }
-      throw error
-    }
+    if (!(await this.#writeOnce(stored, stream))) return { ...(await this.result(stored.id)), replayed: true }
 
     const written = await this.messageStore.messageById(stored.id)
     if (!written) throw new ConfigurationError(`The command ${stored.id} was not read after its write`)
@@ -141,6 +141,26 @@ export class Runtime {
     const [outcome, attempts] = await this.#handleThrough(written)
     const final = { ...(await this.result(written.id)), attempts }
     return outcome === 'unfinished' ? { ...final, status: 'unfinished' } : final
+  }
+
+  /** Writes a command. Gives false when the store has its message ID already (check 1). */
+  async #writeOnce(command: Required<NewMessage>, stream: string): Promise<boolean> {
+    try {
+      await this.messageStore.write([command], stream)
+      return true
+    } catch (error) {
+      if (error instanceof DuplicateMessageIdError) return false
+      throw error
+    }
+  }
+
+  /** The stored form of a command to send, with its message ID and its time. */
+  #stored(message: Message<any>, options: SendOptions): Required<NewMessage> {
+    const stored = toNewMessage(message)
+    if (options.id) stored.id = options.id
+    stored.metadata = { ...stored.metadata, ...(options.metadata ?? {}) }
+    stored.metadata['commandTime'] = formatTime((stored.metadata['commandTime'] as string | undefined) ?? this.clock())
+    return stored
   }
 
   /** The result of a command, from the message store. */
@@ -232,21 +252,26 @@ export class Runtime {
     await found.clear({ runtime: this, transaction: writer })
     let applied = 0
     for (const category of found.reads) {
-      let last = 0
-      let position = 1
-      for (;;) {
-        const options = { position, batchSize: 1000 }
-        const batch = writer?.readCategory ? await writer.readCategory(category, options) : await this.messageStore.readCategory(category, options)
-        for (const message of batch) if ((await this.applyView(found, message, writer)) === 'applied') applied += 1
-        if (batch.length > 0) last = batch[batch.length - 1]!.globalPosition
-        if (batch.length < 1000) break
-        position = last + 1
-      }
+      const { count, last } = await this.#applyCategory(found, category, writer)
+      applied += count
       if (!found.inline) {
         await new Consumer({ messageStore: this.messageStore, category, name: found.name }).seek(last, writer ?? this.messageStore)
       }
     }
     return applied
+  }
+
+  /** Applies each message of a category to a view. `last` is the global position of the last one (0: no messages). */
+  async #applyCategory(found: View, category: string, writer: MessageWriter | null): Promise<{ count: number; last: number }> {
+    let count = 0
+    let last = 0
+    for (;;) {
+      const options = { position: last + 1, batchSize: 1000 }
+      const batch = writer?.readCategory ? await writer.readCategory(category, options) : await this.messageStore.readCategory(category, options)
+      for (const message of batch) if ((await this.applyView(found, message, writer)) === 'applied') count += 1
+      if (batch.length > 0) last = batch[batch.length - 1]!.globalPosition
+      if (batch.length < 1000) return { count, last }
+    }
   }
 
   #entry(type: string): [Handler<any>, CommandType<any>] {
@@ -273,12 +298,11 @@ export class Runtime {
     let conflicts = 0
     for (;;) {
       const fetched = await store.fetch(entityId)
-      if (fetched.commandPosition >= command.position) return ['done', attempts]
-      const [next] = await this.messageStore.readStream(command.streamName, { position: fetched.commandPosition + 1, batchSize: 1 })
+      const next = await this.#nextCommand(command, fetched.commandPosition)
       if (!next) return ['done', attempts]
       attempts += 1
       try {
-        await this.#handleOne(next, fetched.entity, fetched.version, store, entityId)
+        await this.#handleOne(next, fetched, store, entityId)
       } catch (error) {
         if (!(error instanceof ExpectedVersionError)) throw error
         conflicts += 1
@@ -287,7 +311,14 @@ export class Runtime {
     }
   }
 
-  async #handleOne(stored: MessageData, entity: unknown, version: number | null, store: EntityStore<any>, entityId: string) {
+  /** The command after the position `handled` in the command stream of `last`. Null when `last` is handled. */
+  async #nextCommand(last: MessageData, handled: number): Promise<MessageData | null> {
+    if (handled >= last.position) return null
+    const [next] = await this.messageStore.readStream(last.streamName, { position: handled + 1, batchSize: 1 })
+    return next ?? null
+  }
+
+  async #handleOne(stored: MessageData, { entity, version }: Fetched<unknown>, store: EntityStore<any>, entityId: string) {
     const [handler, commandType] = this.#entry(stored.type)
     const command = commandType.build(stored)
     const outcome = (await this.#reserve(command, commandType)) ?? (await handler.call(command, entity))

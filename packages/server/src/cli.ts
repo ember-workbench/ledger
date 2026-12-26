@@ -49,85 +49,101 @@ const integer = (value: string | undefined): number | undefined => {
   return number
 }
 
+const OPTIONS = {
+  name: { type: 'string' },
+  'group-member': { type: 'string' },
+  'group-size': { type: 'string' },
+  interval: { type: 'string' },
+  once: { type: 'boolean' },
+  position: { type: 'string' },
+  limit: { type: 'string' },
+  output: { type: 'string' },
+  yes: { type: 'boolean' },
+  help: { type: 'boolean', short: 'h' },
+} as const
+
+const parse = (argv: string[]) => parseArgs({ args: argv, allowPositionals: true, options: OPTIONS })
+
+/** What a command gets: the runtime, the options, and the arguments after the module. */
+interface Invocation {
+  runtime: Runtime
+  tools: Tools
+  values: ReturnType<typeof parse>['values']
+  rest: string[]
+  out: (line: string) => void
+}
+
+function argument({ rest }: Invocation, label: string): string {
+  const value = rest[0]
+  if (value === undefined) throw new Error(`Give the ${label}`)
+  return value
+}
+
+/** The commands. A Map has no inherited names, so an unknown command is not found. */
+const COMMANDS = new Map<string, (run: Invocation) => Promise<number>>([
+  ['host', (run) => host(run.runtime, run.values, run.out)],
+  ['streams', (run) => run.tools.streams(argument(run, 'category'))],
+  [
+    'read',
+    (run) =>
+      run.tools.read(argument(run, 'stream or category'), {
+        position: integer(run.values.position) ?? null,
+        limit: integer(run.values.limit) ?? 100,
+      }),
+  ],
+  ['replay', (run) => run.tools.replay(argument(run, 'stream'))],
+  ['rebuild', (run) => run.tools.rebuild(argument(run, 'view'))],
+  ['rewind', (run) => run.tools.rewind(argument(run, 'name'), new Host(run.runtime, groupOf(run.values)))],
+  ['snapshots-drop', (run) => run.tools.dropSnapshots(argument(run, 'category'), run.rest[1] ?? null)],
+  ['contract', (run) => run.tools.contract(run.values.output ?? 'ledger-contract.json')],
+  ['conformance', conformance],
+])
+
+async function conformance({ values, tools, out }: Invocation): Promise<number> {
+  if (values.yes) return tools.conformance()
+  out('ledger: the suite writes streams in new test categories. Use a test database, and give --yes')
+  return 1
+}
+
 export async function main(argv: string[], out: (line: string) => void = (line) => process.stdout.write(`${line}\n`)): Promise<number> {
-  const { values, positionals } = parseArgs({
-    args: argv,
-    allowPositionals: true,
-    options: {
-      name: { type: 'string' },
-      'group-member': { type: 'string' },
-      'group-size': { type: 'string' },
-      interval: { type: 'string' },
-      once: { type: 'boolean' },
-      position: { type: 'string' },
-      limit: { type: 'string' },
-      output: { type: 'string' },
-      yes: { type: 'boolean' },
-      help: { type: 'boolean', short: 'h' },
-    },
-  })
+  const { values, positionals } = parse(argv)
   const [command, specifier, ...rest] = positionals
   if (values.help || !command || !specifier) {
     out(USAGE)
     return values.help ? 0 : 1
   }
   const runtime = await loadRuntime(specifier)
-  const tools = new Tools(runtime, out)
-  const argument = (index: number, label: string): string => {
-    const value = rest[index]
-    if (value === undefined) throw new Error(`Give the ${label}`)
-    return value
+  const run = COMMANDS.get(command)
+  if (!run) {
+    out(USAGE)
+    return 1
   }
-  switch (command) {
-    case 'host':
-      return host(runtime, values, out)
-    case 'streams':
-      return tools.streams(argument(0, 'category'))
-    case 'read':
-      return tools.read(argument(0, 'stream or category'), { position: integer(values.position) ?? null, limit: integer(values.limit) ?? 100 })
-    case 'replay':
-      return tools.replay(argument(0, 'stream'))
-    case 'rebuild':
-      return tools.rebuild(argument(0, 'view'))
-    case 'rewind':
-      return tools.rewind(argument(0, 'name'), new Host(runtime, groupOf(values)))
-    case 'snapshots-drop':
-      return tools.dropSnapshots(argument(0, 'category'), rest[1] ?? null)
-    case 'contract':
-      return tools.contract(values.output ?? 'ledger-contract.json')
-    case 'conformance':
-      if (!values.yes) {
-        out('ledger: the suite writes streams in new test categories. Use a test database, and give --yes')
-        return 1
-      }
-      return tools.conformance()
-    default:
-      out(USAGE)
-      return 1
-  }
+  return run({ runtime, tools: new Tools(runtime, out), values, rest, out })
 }
 
 /** The member that a host is. With no options, the host has no group, and a rewind moves each member. */
-function groupOf(values: Record<string, unknown>): { groupMember?: number; groupSize?: number } {
-  const groupMember = integer(values['group-member'] as string | undefined)
-  const groupSize = integer(values['group-size'] as string | undefined)
+function groupOf(values: Invocation['values']): { groupMember?: number; groupSize?: number } {
+  const groupMember = integer(values['group-member'])
+  const groupSize = integer(values['group-size'])
   if (groupMember === undefined && groupSize === undefined) return {}
   if (groupMember === undefined || groupSize === undefined) throw new Error('Give --group-member and --group-size together')
   return { groupMember, groupSize }
 }
 
-async function host(runtime: Runtime, values: Record<string, unknown>, out: (line: string) => void): Promise<number> {
-  const options: { name?: string; groupMember?: number; groupSize?: number } = groupOf(values)
-  if (typeof values['name'] === 'string') options.name = values['name']
-  const instance = new Host(runtime, options)
-  if (values['once']) {
+function hostOptions(values: Invocation['values']): { name?: string; groupMember?: number; groupSize?: number } {
+  return { ...groupOf(values), ...(values.name === undefined ? {} : { name: values.name }) }
+}
+
+async function host(runtime: Runtime, values: Invocation['values'], out: (line: string) => void): Promise<number> {
+  const instance = new Host(runtime, hostOptions(values))
+  if (values.once) {
     const counts = await instance.runOnce()
     const entries = Object.entries(counts).sort(([a], [b]) => a.localeCompare(b))
     out(entries.map(([key, value]) => `${key}: ${value}`).join(', ') || 'No messages')
     return 0
   }
   for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, () => instance.stop())
-  await instance.run(integer(values['interval'] as string | undefined) ?? 100)
+  await instance.run(integer(values.interval) ?? 100)
   return 0
 }
 

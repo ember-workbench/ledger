@@ -59,6 +59,12 @@ describe('Scribe and the Ledger routes', () => {
 
   const open = (id = 'a1') => run('points.open', { arguments: { accountId: id, owner: 'alice' } })
 
+  it('answers 404 for a path that is not valid percent-encoding', async () => {
+    for (const path of ['/ledger/commands/%ZZ', '/ledger/presenters/points_account/%E0%A4%A', '/ledger/inspect/streams/%']) {
+      expect(await get(path, 'admin'), path).toMatchObject({ status: 404, body: { errors: [{ code: 'not-found' }] } })
+    }
+  })
+
   it('serves the inspect routes to the allowed users', async () => {
     await open('a9')
     await run('points.credit', { arguments: { creditId: 'r9', points: 4 }, context: { points_account: 'a9' } })

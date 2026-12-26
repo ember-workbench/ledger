@@ -1,4 +1,4 @@
-import { Cache } from './cache.js'
+import { Cache, type CacheEntry } from './cache.js'
 import type { EntityType } from './entity.js'
 import type { MessageData } from './message-data.js'
 import type { MessageStore } from './message-store.js'
@@ -36,6 +36,7 @@ interface State<D> {
  * transaction that rolled back, or a store that was cleared, makes the entry stale.
  */
 export class EntityStore<D> {
+  // skillsaw-exempt CQ-PARAM: The public options of an entity store
   constructor(
     readonly messageStore: MessageStore,
     readonly projection: Projection<D>,
@@ -60,25 +61,10 @@ export class EntityStore<D> {
     const useCache = options.useCache ?? true
     const snapshots = options.snapshots ?? this.snapshots
     const schemaVersion = options.schemaVersion ?? this.entityType.schemaVersion
-    const stream = this.streamName(id)
-    const entry = useCache ? this.cache.get<D>(stream) : null
-    let state = entry ? await this.fromCache(id, entry) : null
-    if (entry && !state) this.cache.delete(stream)
-    state ??= await this.fromStore(id, snapshots, schemaVersion)
+    const state = (useCache ? await this.fromCache(id) : null) ?? (await this.fromStore(id, snapshots, schemaVersion))
 
-    if (snapshots && schemaVersion === this.entityType.schemaVersion && this.snapshotDue(state)) {
-      await this.writeSnapshot(id, state)
-      state.snapshotVersion = state.version
-    }
-    if (useCache && state.version !== null && state.lastId !== null) {
-      this.cache.put(stream, {
-        entity: state.entity,
-        version: state.version,
-        snapshotVersion: state.snapshotVersion,
-        commandPosition: state.commandPosition,
-        lastId: state.lastId,
-      })
-    }
+    if (snapshots && schemaVersion === this.entityType.schemaVersion) await this.snapshotWhenDue(id, state)
+    if (useCache) this.toCache(id, state)
     return {
       entity: state.entity,
       version: state.version,
@@ -107,16 +93,30 @@ export class EntityStore<D> {
       const batch = await this.messageStore.readStream(this.streamName(id), { position, batchSize: this.batchSize })
       for (const message of batch) {
         this.applyMessages(id, state, [message])
-        pairs.push([message, this.entityType.shape.dump(state.entity) as Record<string, unknown>])
+        // The stored form has the value of a json field itself: the next message can change it.
+        pairs.push([message, structuredClone(this.entityType.shape.dump(state.entity))])
       }
       if (batch.length < this.batchSize) return pairs
     }
   }
 
-  private async fromCache(
-    id: string,
-    entry: { entity: D; version: number; snapshotVersion: number | null; commandPosition: number; lastId: string },
-  ): Promise<State<D> | null> {
+  private toCache(id: string, state: State<D>): void {
+    const { entity, version, snapshotVersion, commandPosition, lastId } = state
+    if (version === null || lastId === null) return
+    this.cache.put(this.streamName(id), { entity, version, snapshotVersion, commandPosition, lastId })
+  }
+
+  /** The state from the cache, or null. An entry that is stale goes out of the cache. */
+  private async fromCache(id: string): Promise<State<D> | null> {
+    const stream = this.streamName(id)
+    const entry = this.cache.get<D>(stream)
+    if (!entry) return null
+    const state = await this.fromEntry(id, entry)
+    if (!state) this.cache.delete(stream)
+    return state
+  }
+
+  private async fromEntry(id: string, entry: CacheEntry<D>): Promise<State<D> | null> {
     const batch = await this.messageStore.readStream(this.streamName(id), { position: entry.version, batchSize: this.batchSize })
     if (batch[0]?.id !== entry.lastId) return null
     const state: State<D> = { ...entry, snapshotUsed: false }
@@ -187,6 +187,12 @@ export class EntityStore<D> {
       version: Number(message.data['version']),
       commandPosition: Number(message.data['commandPosition']),
     }
+  }
+
+  private async snapshotWhenDue(id: string, state: State<D>): Promise<void> {
+    if (!this.snapshotDue(state)) return
+    await this.writeSnapshot(id, state)
+    state.snapshotVersion = state.version
   }
 
   private async writeSnapshot(id: string, state: State<D>): Promise<void> {

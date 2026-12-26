@@ -78,6 +78,15 @@ const json = (status: number, body: unknown) =>
 
 const error = (status: number, code: string, title: string) => json(status, { errors: [{ status: String(status), code, title }] })
 
+/** The parts of a path, or null when one is not valid percent-encoding. */
+function decodedParts(path: string): string[] | null {
+  try {
+    return path.split('/').map(decodeURIComponent)
+  } catch {
+    return null
+  }
+}
+
 /**
  * The Ledger routes on the Web `Request` and `Response`:
  *
@@ -92,42 +101,77 @@ export function ledgerRoutes(options: LedgerHttpOptions) {
   const mount = options.mount ?? '/ledger'
   return async (request: Request): Promise<Response | null> => {
     if (request.method !== 'GET') return null
-    const path = new URL(request.url).pathname
-    if (!path.startsWith(`${mount}/`)) return null
-    const parts = path.slice(mount.length + 1).split('/').map(decodeURIComponent)
+    const url = new URL(request.url)
+    if (!url.pathname.startsWith(`${mount}/`)) return null
+    const parts = decodedParts(url.pathname.slice(mount.length + 1))
+    if (!parts) return error(404, 'not-found', 'Not found')
     const user = await options.user(request)
 
-    if (parts[0] === 'commands' && parts.length === 2 && parts[1]) {
-      if (!(await commandAllowed(options, user, parts[1]))) return error(404, 'not-found', 'Not found')
-      return json(200, resultResponse(await options.runtime.result(parts[1]), mount))
-    }
-    if (parts[0] === 'presenters' && parts.length === 3 && parts[1] && parts[2]) {
-      const presenter = options.runtime.presenters.get(parts[1])
-      if (!presenter) return error(404, 'not-found', 'Not found')
-      if (!presenter.allowed || !(await presenter.allowed(user, parts[2]))) return error(403, 'forbidden', 'Not allowed')
-      const fetched = await options.runtime.storeFor(presenter.category).fetch(parts[2])
-      return json(200, {
-        name: presenter.name,
-        id: parts[2],
-        streamName: streamName(presenter.category, parts[2]),
-        version: fetched.version === null ? null : String(fetched.version),
-        data: presenter.present(fetched.entity, options.runtime.clock()),
-      })
-    }
-    if (parts[0] === 'inspect' && parts.length === 3 && parts[2]) {
-      if (!options.inspectAllowed || !(await options.inspectAllowed(user))) return error(403, 'forbidden', 'Not allowed')
-      const inspector = new Inspector(options.runtime)
-      if (parts[1] === 'categories') return json(200, await inspector.categoryDocument(parts[2]))
-      if (parts[1] !== 'streams') return null
-      if (!parts[2].includes('-')) return error(404, 'not-found', 'Not found')
-      const query = new URL(request.url).searchParams
-      const position = query.get('position') ? Number(query.get('position')) : null
-      const limit = query.get('limit') ? Number(query.get('limit')) : 100
-      if ((position !== null && !Number.isInteger(position)) || !Number.isInteger(limit)) return error(400, 'bad-request', 'Not a number')
-      return json(200, await inspector.streamDocument(parts[2], { position, limit: Math.min(Math.max(limit, 1), 1000) }))
-    }
-    return null
+    return answer(options, user, parts, url.searchParams)
   }
+}
+
+async function answer(options: LedgerHttpOptions, user: unknown, parts: string[], query: URLSearchParams): Promise<Response | null> {
+  const [route = '', ...names] = parts
+  if (route === 'commands') return names.length === 1 && names[0] ? commandRoute(options, user, names[0]) : null
+  const [first = '', second = ''] = names
+  if (names.length !== 2 || !second) return null
+  return nestedRoute(options, user, [route, first, second], query)
+}
+
+/** The routes with two names after the route: a presenter and an ID, or the kind and the name of an inspection. */
+async function nestedRoute(
+  options: LedgerHttpOptions,
+  user: unknown,
+  [route, first, second]: [string, string, string],
+  query: URLSearchParams,
+): Promise<Response | null> {
+  if (route === 'inspect') return inspectRoute(options, user, [first, second], query)
+  if (route === 'presenters' && first) return presenterRoute(options, user, first, second)
+  return null
+}
+
+async function commandRoute(options: LedgerHttpOptions, user: unknown, id: string): Promise<Response> {
+  if (!(await commandAllowed(options, user, id))) return error(404, 'not-found', 'Not found')
+  return json(200, resultResponse(await options.runtime.result(id), options.mount))
+}
+
+async function presenterRoute(options: LedgerHttpOptions, user: unknown, name: string, id: string): Promise<Response> {
+  const presenter = options.runtime.presenters.get(name)
+  if (!presenter) return error(404, 'not-found', 'Not found')
+  if (!presenter.allowed || !(await presenter.allowed(user, id))) return error(403, 'forbidden', 'Not allowed')
+  const fetched = await options.runtime.storeFor(presenter.category).fetch(id)
+  return json(200, {
+    name: presenter.name,
+    id,
+    streamName: streamName(presenter.category, id),
+    version: fetched.version === null ? null : String(fetched.version),
+    data: presenter.present(fetched.entity, options.runtime.clock()),
+  })
+}
+
+async function inspectRoute(
+  options: LedgerHttpOptions,
+  user: unknown,
+  [kind, name]: [string, string],
+  query: URLSearchParams,
+): Promise<Response | null> {
+  if (!options.inspectAllowed || !(await options.inspectAllowed(user))) return error(403, 'forbidden', 'Not allowed')
+  const inspector = new Inspector(options.runtime)
+  if (kind === 'categories') return json(200, await inspector.categoryDocument(name))
+  if (kind !== 'streams') return null
+  if (!name.includes('-')) return error(404, 'not-found', 'Not found')
+  const position = wholeNumber(query.get('position'), null)
+  const limit = wholeNumber(query.get('limit'), 100)
+  if (position === undefined || limit === undefined) return error(400, 'bad-request', 'Not a number')
+  return json(200, await inspector.streamDocument(name, { position, limit: Math.min(Math.max(limit, 1), 1000) }))
+}
+
+/** The number of a query parameter, or `missing` when it has no value. Undefined: not a whole number. */
+function wholeNumber<T>(value: string | null, missing: T): number | T | undefined {
+  if (!value) return missing
+  const number = Number(value)
+  return Number.isInteger(number) ? number : undefined
 }
 
 export type { CommandType }
