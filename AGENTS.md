@@ -31,7 +31,7 @@ Release with:
 bash ~/.claude/skills/oss-release/release.sh
 ```
 
-The release publishes the npm packages, the gem `ledger-rails`, and the PyPI packages `ledger-core`,
+The release publishes the npm packages, the gem `ledger-rails`, and the PyPI packages `ledger-py-core`,
 `ledger-django` and `ledger-fastapi`. The versions of the gem and the PyPI packages are in their
 own files: a release publishes only a version that the registry does not have.
 

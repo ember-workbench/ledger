@@ -17,7 +17,7 @@ at https://ember-workbench.dev/ledger/, with a live demo.
 | `conformance/runtime/`         | The runtime conformance suite (YAML), on the account fixture.       |
 | `conformance/contract.schema.json` | The JSON Schema of `ledger-contract.json`.                      |
 | `ruby/ledger-rails/`           | The Ruby core and the Rails package. This is the reference.         |
-| `python/`                      | `ledger-core`, `ledger-django` and `ledger-fastapi` (a uv workspace). |
+| `python/`                      | `ledger-py-core`, `ledger-django` and `ledger-fastapi` (a uv workspace). |
 | `packages/`                    | `@ledger-ts/server` and `@ledger-ts/ember`.                         |
 | `examples/rewards/`            | The demo: a rewards points registry on Rails, Django and Node, and its Ember app. |
 | `skills/ledger-intake/`        | A skill that runs an intake for a new component, then writes its code and tests. |

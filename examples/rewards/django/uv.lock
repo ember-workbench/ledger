@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.11"
 resolution-markers = [
     "python_full_version >= '3.12'",
@@ -104,31 +104,31 @@ wheels = [
 ]
 
 [[package]]
-name = "ledger-core"
-version = "0.1.0"
-source = { editable = "../../../python/ledger-core" }
-
-[package.metadata]
-requires-dist = [{ name = "pyyaml", marker = "extra == 'conformance'", specifier = ">=6.0" }]
-provides-extras = ["conformance"]
-
-[[package]]
 name = "ledger-django"
-version = "0.1.0"
+version = "0.2.0"
 source = { editable = "../../../python/ledger-django" }
 dependencies = [
     { name = "django", version = "5.2.20", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "django", version = "6.1.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
-    { name = "ledger-core" },
+    { name = "ledger-py-core" },
     { name = "scribe-django" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "django", specifier = ">=5.2" },
-    { name = "ledger-core", editable = "../../../python/ledger-core" },
+    { name = "ledger-py-core", editable = "../../../python/ledger-core" },
     { name = "scribe-django", specifier = ">=1.0,<2" },
 ]
+
+[[package]]
+name = "ledger-py-core"
+version = "0.2.0"
+source = { editable = "../../../python/ledger-core" }
+
+[package.metadata]
+requires-dist = [{ name = "pyyaml", marker = "extra == 'conformance'", specifier = ">=6.0" }]
+provides-extras = ["conformance"]
 
 [[package]]
 name = "packaging"
@@ -267,8 +267,8 @@ source = { virtual = "." }
 dependencies = [
     { name = "django", version = "5.2.20", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "django", version = "6.1.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
-    { name = "ledger-core" },
     { name = "ledger-django" },
+    { name = "ledger-py-core" },
     { name = "pyyaml" },
 ]
 
@@ -281,8 +281,8 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "django", specifier = ">=5.2" },
-    { name = "ledger-core", editable = "../../../python/ledger-core" },
     { name = "ledger-django", editable = "../../../python/ledger-django" },
+    { name = "ledger-py-core", editable = "../../../python/ledger-core" },
     { name = "pyyaml", specifier = ">=6.0" },
 ]
 

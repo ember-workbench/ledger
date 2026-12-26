@@ -230,11 +230,11 @@ The text below has them.
 
 These changes come from the build of the Python packages. The text below has them.
 
-- **There are three Python packages.** `ledger-core` (import `ledger_core`) is the core, with no
+- **There are three Python packages.** `ledger-py-core` (import `ledger_core`) is the core, with no
   dependencies. `ledger-django` and `ledger-fastapi` use it. The names `ledger` and `ledger-py`
-  are taken on PyPI. `ledger-core`, `ledger-django` and `ledger-fastapi` were free on
-  2026-12-12.
-- **The suites ship in `ledger-core`.** `ledger_core.conformance` has the store runner, the
+  are taken on PyPI. PyPI also refuses `ledger-core`, because the project `ledgercore` exists. The
+  folder of the core stays `python/ledger-core`.
+- **The suites ship in `ledger-py-core`.** `ledger_core.conformance` has the store runner, the
   runtime runner, the account fixture and the points domain of the framework tests. A build hook
   copies the YAML into the wheel. A `conformance` command comes with the CLI in phase 10.
 - **The Python classes use class attributes and decorators.** A field is `field.integer()`, a
@@ -349,7 +349,7 @@ example runs on Rails, Django and Node. It is not part of the library.
 Deliverables:
 
 - The repo `joegaudet/ledger` (public, MIT).
-- The `ledger-rails` gem, the `ledger-core`, `ledger-django` and `ledger-fastapi` Python
+- The `ledger-rails` gem, the `ledger-py-core`, `ledger-django` and `ledger-fastapi` Python
   packages, and the `@ledger-ts/server` and `@ledger-ts/ember` npm packages.
 - The store conformance suite and the runtime conformance suite.
 - A site and a guide at `ember-workbench.dev/ledger`, with the rewards demo on three servers.
@@ -1104,7 +1104,7 @@ tested from the client through Scribe, the Node runtime and an in-page Dovetail 
 ### Phase 4: Django and FastAPI
 
 `ledger-django` (sync) and `ledger-fastapi` (async), on Scribe's Python command servers. The
-Django ORM adapter. Both suites are green. (Done: `ledger-core` with the memory store,
+Django ORM adapter. Both suites are green. (Done: `ledger-py-core` with the memory store,
 `ledger-django` with the Django ORM store, and `ledger-fastapi` with the SQLAlchemy store. Both
 suites are green on SQLite, PostgreSQL and MySQL.)
 
@@ -1229,7 +1229,7 @@ Each is a branch in its own repo:
   `pending`. Proposal: 10 seconds, a setting of each command.
 - **One hash for consumer groups.** Ruby, Python and Node must give the same hash for a stream
   ID. The suite has fixed vectors.
-- **Names.** Check `ledger-rails`, `ledger-core`, `ledger-django`, `ledger-fastapi` and
+- **Names.** Check `ledger-rails`, `ledger-py-core`, `ledger-django`, `ledger-fastapi` and
   `@ledger-ts` on the three registries before the first publish.
 - **Personal data.** Events have IDs only, with no names or emails. A delete request then removes
   the record of the person in the app, not the events.

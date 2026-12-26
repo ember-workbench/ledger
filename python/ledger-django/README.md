@@ -2,7 +2,7 @@
 
 The Django app of [Ledger](../../README.md): event sourcing on the server, in classes, for Ember
 apps. Commands run through [Scribe](https://pypi.org/project/scribe-django/). The core is
-[ledger-core](../ledger-core/README.md).
+[ledger-py-core](../ledger-core/README.md).
 
 Status: 0.x, in development. Django 5.2 or later.
 

@@ -20,7 +20,7 @@ Rules for an agent that writes Ledger code:
 - [Rails](https://ember-workbench.dev/ledger/guide/rails.html): ledger-rails: the Ruby core and the Rails engine. Markdown: https://raw.githubusercontent.com/joegaudet/ledger/main/ruby/ledger-rails/README.md
 - [Django](https://ember-workbench.dev/ledger/guide/django.html): ledger-django. Markdown: https://raw.githubusercontent.com/joegaudet/ledger/main/python/ledger-django/README.md
 - [FastAPI](https://ember-workbench.dev/ledger/guide/fastapi.html): ledger-fastapi. Markdown: https://raw.githubusercontent.com/joegaudet/ledger/main/python/ledger-fastapi/README.md
-- [The Python core](https://ember-workbench.dev/ledger/guide/python-core.html): ledger-core: the classes of Django and FastAPI. Markdown: https://raw.githubusercontent.com/joegaudet/ledger/main/python/ledger-core/README.md
+- [The Python core](https://ember-workbench.dev/ledger/guide/python-core.html): ledger-py-core: the classes of Django and FastAPI. Markdown: https://raw.githubusercontent.com/joegaudet/ledger/main/python/ledger-core/README.md
 - [Node](https://ember-workbench.dev/ledger/guide/node.html): @ledger-ts/server. Markdown: https://raw.githubusercontent.com/joegaudet/ledger/main/packages/server/README.md
 
 ## Client

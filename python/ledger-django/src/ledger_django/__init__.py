@@ -25,7 +25,7 @@ from ledger_core import Result, Runtime, command_topic, entity_topic
 from ledger_core import stream_name as streams
 from ledger_core.message_data import MessageData
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 _lock = threading.Lock()
 _runtime: Runtime | None = None

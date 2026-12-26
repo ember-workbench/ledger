@@ -294,11 +294,11 @@ writes its rows through it. FastAPI: an inline view writes through <code>store.b
 <h2 id="changes-in-revision-8">Changes in revision 8<a class="section-link" href="#changes-in-revision-8" aria-label="Link to “Changes in revision 8”">#</a></h2>
 <p>These changes come from the build of the Python packages. The text below has them.</p>
 <ul>
-<li><strong>There are three Python packages.</strong> <code>ledger-core</code> (import <code>ledger_core</code>) is the core, with no
+<li><strong>There are three Python packages.</strong> <code>ledger-py-core</code> (import <code>ledger_core</code>) is the core, with no
 dependencies. <code>ledger-django</code> and <code>ledger-fastapi</code> use it. The names <code>ledger</code> and <code>ledger-py</code>
-are taken on PyPI. <code>ledger-core</code>, <code>ledger-django</code> and <code>ledger-fastapi</code> were free on
-2026-12-12.</li>
-<li><strong>The suites ship in <code>ledger-core</code>.</strong> <code>ledger_core.conformance</code> has the store runner, the
+are taken on PyPI. PyPI also refuses <code>ledger-core</code>, because the project <code>ledgercore</code> exists. The
+folder of the core stays <code>python/ledger-core</code>.</li>
+<li><strong>The suites ship in <code>ledger-py-core</code>.</strong> <code>ledger_core.conformance</code> has the store runner, the
 runtime runner, the account fixture and the points domain of the framework tests. A build hook
 copies the YAML into the wheel. A <code>conformance</code> command comes with the CLI in phase 10.</li>
 <li><strong>The Python classes use class attributes and decorators.</strong> A field is <code>field.integer()</code>, a
@@ -408,7 +408,7 @@ example runs on Rails, Django and Node. It is not part of the library.</p>
 <p>Deliverables:</p>
 <ul>
 <li>The repo <code>joegaudet/ledger</code> (public, MIT).</li>
-<li>The <code>ledger-rails</code> gem, the <code>ledger-core</code>, <code>ledger-django</code> and <code>ledger-fastapi</code> Python
+<li>The <code>ledger-rails</code> gem, the <code>ledger-py-core</code>, <code>ledger-django</code> and <code>ledger-fastapi</code> Python
 packages, and the <code>@ledger-ts/server</code> and <code>@ledger-ts/ember</code> npm packages.</li>
 <li>The store conformance suite and the runtime conformance suite.</li>
 <li>A site and a guide at <code>ember-workbench.dev/ledger</code>, with the rewards demo on three servers.</li>
@@ -1409,7 +1409,7 @@ first full path from the Ember app to the store and back. (Done, except the publ
 tested from the client through Scribe, the Node runtime and an in-page Dovetail server.)</p>
 <h3 id="phase-4-django-and-fastapi">Phase 4: Django and FastAPI</h3>
 <p><code>ledger-django</code> (sync) and <code>ledger-fastapi</code> (async), on Scribe&#39;s Python command servers. The
-Django ORM adapter. Both suites are green. (Done: <code>ledger-core</code> with the memory store,
+Django ORM adapter. Both suites are green. (Done: <code>ledger-py-core</code> with the memory store,
 <code>ledger-django</code> with the Django ORM store, and <code>ledger-fastapi</code> with the SQLAlchemy store. Both
 suites are green on SQLite, PostgreSQL and MySQL.)</p>
 <h3 id="phase-5-node">Phase 5: Node</h3>
@@ -1512,7 +1512,7 @@ before Phase 3. A user must not get the topic of an entity that the policy hides
 <code>pending</code>. Proposal: 10 seconds, a setting of each command.</li>
 <li><strong>One hash for consumer groups.</strong> Ruby, Python and Node must give the same hash for a stream
 ID. The suite has fixed vectors.</li>
-<li><strong>Names.</strong> Check <code>ledger-rails</code>, <code>ledger-core</code>, <code>ledger-django</code>, <code>ledger-fastapi</code> and
+<li><strong>Names.</strong> Check <code>ledger-rails</code>, <code>ledger-py-core</code>, <code>ledger-django</code>, <code>ledger-fastapi</code> and
 <code>@ledger-ts</code> on the three registries before the first publish.</li>
 <li><strong>Personal data.</strong> Events have IDs only, with no names or emails. A delete request then removes
 the record of the person in the app, not the events.</li>

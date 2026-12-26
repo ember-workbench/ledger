@@ -131,7 +131,7 @@ runs it, and the result comes on a topic. See <a href="http.html">HTTP and topic
 <td><a href="node.html">Node</a></td>
 </tr>
 </tbody></table></div>
-<p>Django and FastAPI use the classes of <code>ledger-core</code>: see
+<p>Django and FastAPI use the classes of <code>ledger-py-core</code>: see
 <a href="python-core.html">the Python core</a>. The Ember app uses <code>@ledger-ts/ember</code>: see
 <a href="ember.html">the Ember client</a>.</p>
 <p>The packages use one table, <code>ledger_messages</code>, with one stored form. A Rails app, a Django app and
@@ -143,7 +143,7 @@ next to your app, and use its folders as path dependencies.</p>
 <p>Rails:</p>
 <pre><code class="language-ruby"><span class="token comment"># Gemfile</span>
 gem <span class="token string-literal"><span class="token string">"ledger-rails"</span></span><span class="token punctuation">,</span> <span class="token symbol">path</span><span class="token operator">:</span> <span class="token string-literal"><span class="token string">"../ledger/ruby/ledger-rails"</span></span></code></pre>
-<p>Django or FastAPI (<code>ledger-django</code> and <code>ledger-fastapi</code> need <code>ledger-core</code>):</p>
+<p>Django or FastAPI (<code>ledger-django</code> and <code>ledger-fastapi</code> need <code>ledger-py-core</code>):</p>
 <pre><code class="language-bash">pip <span class="token function">install</span> <span class="token parameter variable">-e</span> <span class="token punctuation">..</span>/ledger/python/ledger-core <span class="token parameter variable">-e</span> <span class="token punctuation">..</span>/ledger/python/ledger-django</code></pre>
 <p>Node and the Ember app. The packages give their <code>dist</code> folder, so build them first:</p>
 <pre><code class="language-bash"><span class="token punctuation">(</span>cd <span class="token punctuation">..</span>/ledger <span class="token operator">&amp;&amp;</span> <span class="token function">pnpm</span> <span class="token function">install</span> <span class="token operator">&amp;&amp;</span> <span class="token function">pnpm</span> <span class="token parameter variable">--filter</span> @ledger-ts/server <span class="token parameter variable">--filter</span> @ledger-ts/ember build<span class="token punctuation">)</span>

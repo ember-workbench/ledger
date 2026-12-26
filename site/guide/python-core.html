@@ -74,7 +74,7 @@
 <script>if (!matchMedia('(min-width: 992px)').matches) document.currentScript.previousElementSibling.open = false</script>
 </nav>
 <main id="main" class="doc">
-<h1>ledger-core</h1>
+<h1>ledger-py-core</h1>
 <p>The Python core of <a href="repository.html">Ledger</a>: commands, events, entities, projections, handlers,
 the entity store, the runtime, the consumer and a memory message store.
 <a href="django.html">ledger-django</a> uses it. It has no dependencies.</p>
@@ -89,7 +89,7 @@ result<span class="token punctuation">.</span>status  <span class="token comment
 commands that a request did not finish, and run the async views and the processes. It also runs
 the clocks.</p>
 <p><code>Host(runtime, group_member=0, group_size=2)</code> is one member of a consumer group. <strong>A consumer group of
-ledger-core 0.1 lost messages:</strong> see
+Ledger 0.1 lost messages:</strong> see
 <a href="views-and-processes.html#upgrade-a-group-of-ledger-01">Upgrade a group of Ledger 0.1</a>.</p>
 <h2 id="views-processes-and-clocks">Views, processes and clocks<a class="section-link" href="#views-processes-and-clocks" aria-label="Link to “Views, processes and clocks”">#</a></h2>
 <pre><code class="language-python"><span class="token keyword">from</span> ledger_core <span class="token keyword">import</span> Clock<span class="token punctuation">,</span> Process<span class="token punctuation">,</span> Source<span class="token punctuation">,</span> View<span class="token punctuation">,</span> <span class="token builtin">apply</span><span class="token punctuation">,</span> on

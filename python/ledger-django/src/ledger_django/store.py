@@ -103,7 +103,7 @@ class DjangoStore:
         query = self.messages.filter(stream_name=stream_name, position__gte=position).order_by("position")
         return self._rows(query[:batch_size])
 
-    # skillsaw-exempt CQ-PARAM: The MessageStore protocol of ledger-core sets these parameters
+    # skillsaw-exempt CQ-PARAM: The MessageStore protocol of ledger-py-core sets these parameters
     def read_category(
         self,
         category: str,

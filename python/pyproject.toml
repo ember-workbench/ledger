@@ -6,7 +6,7 @@
 members = ["ledger-core", "ledger-django", "ledger-fastapi"]
 
 [tool.uv.sources]
-ledger-core = { workspace = true }
+ledger-py-core = { workspace = true }
 ledger-django = { workspace = true }
 ledger-fastapi = { workspace = true }
 

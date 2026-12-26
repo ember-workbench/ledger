@@ -38,7 +38,7 @@ Status: 0.x, in development. The plan, with each decision and its reason, is
 | FastAPI | `ledger-fastapi`    | [FastAPI](../python/ledger-fastapi/README.md) |
 | Node    | `@ledger-ts/server` | [Node](../packages/server/README.md)    |
 
-Django and FastAPI use the classes of `ledger-core`: see
+Django and FastAPI use the classes of `ledger-py-core`: see
 [the Python core](../python/ledger-core/README.md). The Ember app uses `@ledger-ts/ember`: see
 [the Ember client](../packages/ember/README.md).
 
@@ -61,7 +61,7 @@ Rails:
 gem "ledger-rails", path: "../ledger/ruby/ledger-rails"
 ```
 
-Django or FastAPI (`ledger-django` and `ledger-fastapi` need `ledger-core`):
+Django or FastAPI (`ledger-django` and `ledger-fastapi` need `ledger-py-core`):
 
 ```sh
 pip install -e ../ledger/python/ledger-core -e ../ledger/python/ledger-django

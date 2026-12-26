@@ -30,7 +30,7 @@ from .store import SNAPSHOT_TYPE, EntityStore, FetchInfo
 from .stores.memory import MemoryStore
 from .view import View
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 __all__ = [
     "HANDLED_TYPE",

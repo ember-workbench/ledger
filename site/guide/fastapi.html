@@ -6,7 +6,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>FastAPI: the Ledger guide</title>
-<meta name="description" content="The FastAPI package of Ledger: event sourcing on the server, in classes, for Ember apps. Commands run through Scribe. The core is ledger-core. The store is one SQL table, through SQLAlchemy.">
+<meta name="description" content="The FastAPI package of Ledger: event sourcing on the server, in classes, for Ember apps. Commands run through Scribe. The core is ledger-py-core. The store is one SQL table, through SQLAlchemy.">
 <link rel="canonical" href="https://ember-workbench.dev/ledger/guide/fastapi.html">
 <meta name="theme-color" content="#0b0b14">
 <link rel="icon" href="../favicon.svg" type="image/svg+xml">
@@ -77,7 +77,7 @@
 <h1>ledger-fastapi</h1>
 <p>The FastAPI package of <a href="repository.html">Ledger</a>: event sourcing on the server, in classes, for
 Ember apps. Commands run through <a href="https://pypi.org/project/scribe-fastapi/">Scribe</a>. The core is
-<a href="python-core.html">ledger-core</a>. The store is one SQL table, through SQLAlchemy.</p>
+<a href="python-core.html">ledger-py-core</a>. The store is one SQL table, through SQLAlchemy.</p>
 <p>Status: 0.x, in development.</p>
 <h2 id="install">Install<a class="section-link" href="#install" aria-label="Link to “Install”">#</a></h2>
 <pre><code class="language-bash">pip <span class="token function">install</span> ledger-fastapi</code></pre>
@@ -116,14 +116,14 @@ views and the processes. It also runs the clocks.</p>
 inline view writes in the transaction of the events: use <code>ledger.store.bound_session</code> in the view
 to get the session of that transaction. See
 <a href="views-and-processes.html">docs/views-and-processes.md</a>.</p>
-<p>The classes are the classes of <code>ledger-core</code>. The <a href="django.html">ledger-django README</a>
+<p>The classes are the classes of <code>ledger-py-core</code>. The <a href="django.html">ledger-django README</a>
 has an example.</p>
 <h2 id="transactions">Transactions<a class="section-link" href="#transactions" aria-label="Link to “Transactions”">#</a></h2>
 <p>A Scribe command writes its events in the session of the Scribe run. The events and the run commit
 together. The topics go out after the commit, and a rollback drops them.</p>
 <p>The routes are async. The core is sync: the routes run it in the thread pool, as Scribe does.</p>
 <h2 id="topics">Topics<a class="section-link" href="#topics" aria-label="Link to “Topics”">#</a></h2>
-<p>There is no Python package for Dovetail. <code>DovetailPublisher</code> from <code>ledger-core</code> gives each topic
+<p>There is no Python package for Dovetail. <code>DovetailPublisher</code> from <code>ledger-py-core</code> gives each topic
 message, as a JSON:API document, to a function that you supply. Add <code>ledger.authorize_topic</code> to
 the <code>authorize</code> hook of the Dovetail server. It gives <code>None</code> for a room that is not a Ledger topic.</p>
 <h2 id="command-line">Command line<a class="section-link" href="#command-line" aria-label="Link to “Command line”">#</a></h2>
