@@ -14,7 +14,7 @@
       content="Ledger is event sourcing for Ember apps. Write commands, events, entities and handlers as classes in Rails, Django, FastAPI or Node. The Ember client runs the commands and shows entities that stay current."
     />
     <link rel="canonical" href="https://ember-workbench.dev/ledger/" />
-    <!-- Link previews. The source of the card is docs/social-card.html. -->
+    <!-- Link previews. card.mjs of the footer kit renders the image from this page. -->
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Ledger" />
     <meta property="og:title" content="Ledger: event sourcing on the server, with an Ember client" />
@@ -26,7 +26,7 @@
     <meta property="og:image" content="https://ember-workbench.dev/ledger/social-card.png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="Ledger: event sourcing on the server, with an Ember client." />
+    <meta property="og:image:alt" content="Ledger: Event sourcing on the server, with an Ember client." />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="theme-color" content="#1b1c1e" />
     <link rel="icon" href="favicon.svg" type="image/svg+xml" />
@@ -735,8 +735,8 @@ bin/rails ledger:contract                         <span class="token comment"># 
             <div>
               <h2 id="install-title">Install<a class="section-link" href="#install" aria-label="Link to “Install”">#</a></h2>
               <p class="sub">
-                Version 0.x is in development, and the packages are not on RubyGems, PyPI or npm yet. Until the first release, use the
-                folders of the repository as path dependencies: the guide shows how.
+                The npm packages are at version 0.2.0, and the gem <code>ledger-rails</code> is at 0.1.0. The Python packages are not on
+                PyPI yet: use the folders of the repository as path dependencies, as the guide shows.
               </p>
               <p class="note">The client needs Ember 6.12 or later.</p>
               <p class="note"><a href="guide/index.html#install">Guide: install</a></p>
@@ -746,7 +746,7 @@ bin/rails ledger:contract                         <span class="token comment"># 
                 Terminal<button type="button" class="b2 copy" data-copy aria-label="Copy the install commands">Copy</button>
               </div>
               <pre class="cb"><code class="language-bash">bundle <span class="token function">add</span> ledger-rails                 <span class="token comment"># Rails</span>
-pip <span class="token function">install</span> ledger-django               <span class="token comment"># Django (or ledger-fastapi)</span>
+pip <span class="token function">install</span> <span class="token parameter variable">-e</span> <span class="token punctuation">..</span>/ledger/python/ledger-core <span class="token parameter variable">-e</span> <span class="token punctuation">..</span>/ledger/python/ledger-django   <span class="token comment"># Django, from the repository</span>
 <span class="token function">pnpm</span> <span class="token function">add</span> @ledger-ts/server kysely       <span class="token comment"># Node</span>
 <span class="token function">pnpm</span> <span class="token function">add</span> @ledger-ts/ember               <span class="token comment"># the Ember app</span></code></pre>
             </div>

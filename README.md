@@ -6,7 +6,7 @@ Event sourcing on the server, in classes, for Ember apps. Ledger is part of the
 The event sourcing runs on the server: Rails, Django, FastAPI or Node. The Ember app is a client. It runs
 commands, reads presenters and views, and waits on Dovetail topics for results.
 
-Status: 0.x, in development. The plan is [docs/plan.md](docs/plan.md). The site and the guide are
+Status: 0.x, on npm and RubyGems. The API can change before 1.0. The plan is [docs/plan.md](docs/plan.md). The site and the guide are
 at https://ember-workbench.dev/ledger/, with a live demo.
 
 ## The parts of this repo
@@ -21,7 +21,7 @@ at https://ember-workbench.dev/ledger/, with a live demo.
 | `packages/`                    | `@ledger-ts/server` and `@ledger-ts/ember`.                         |
 | `examples/rewards/`            | The demo: a rewards points registry on Rails, Django and Node, and its Ember app. |
 | `skills/ledger-intake/`        | A skill that runs an intake for a new component, then writes its code and tests. |
-| `docs/`                        | The plan, the guide pages, and the source of the share image.       |
+| `docs/`                        | The plan and the guide pages.                                       |
 | `site/`                        | The landing page and the guide. `pnpm site` writes them.            |
 | `scripts/`                     | The site build, and a copy of the Workbench footer kit.             |
 
@@ -98,7 +98,7 @@ LEDGER_MYSQL_URL=mysql://ledger:ledger@127.0.0.1:3306/ledger_test \
 pnpm site          # write site/index.html and site/guide/ from site/_src/ and the Markdown
 pnpm site:test     # the tests of the build: the pages are current, each local link resolves
 pnpm site:demo     # build the demo app into site/demo/ (not in git)
-pnpm site:card     # render site/social-card.png from docs/social-card.html
+pnpm site:card     # render site/social-card.png from the landing page
 ```
 
 The guide pages come from `docs/` and the README of each package: change the Markdown, then run

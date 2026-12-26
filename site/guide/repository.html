@@ -93,7 +93,7 @@
 <a href="https://ember-workbench.dev/">Ember Workbench</a>.</p>
 <p>The event sourcing runs on the server: Rails, Django, FastAPI or Node. The Ember app is a client. It runs
 commands, reads presenters and views, and waits on Dovetail topics for results.</p>
-<p>Status: 0.x, in development. The plan is <a href="plan.html">docs/plan.md</a>. The site and the guide are
+<p>Status: 0.x, on npm and RubyGems. The API can change before 1.0. The plan is <a href="plan.html">docs/plan.md</a>. The site and the guide are
 at <a href="https://ember-workbench.dev/ledger/">https://ember-workbench.dev/ledger/</a>, with a live demo.</p>
 <h2 id="the-parts-of-this-repo">The parts of this repo<a class="section-link" href="#the-parts-of-this-repo" aria-label="Link to “The parts of this repo”">#</a></h2>
 <div class="table-wrap"><table>
@@ -137,7 +137,7 @@ at <a href="https://ember-workbench.dev/ledger/">https://ember-workbench.dev/led
 </tr>
 <tr>
 <td><code>docs/</code></td>
-<td>The plan, the guide pages, and the source of the share image.</td>
+<td>The plan and the guide pages.</td>
 </tr>
 <tr>
 <td><code>site/</code></td>
@@ -238,7 +238,7 @@ uv run pytest               <span class="token comment"># memory, SQLite, Django
 <pre><code class="language-bash"><span class="token function">pnpm</span> site          <span class="token comment"># write site/index.html and site/guide/ from site/_src/ and the Markdown</span>
 <span class="token function">pnpm</span> site:test     <span class="token comment"># the tests of the build: the pages are current, each local link resolves</span>
 <span class="token function">pnpm</span> site:demo     <span class="token comment"># build the demo app into site/demo/ (not in git)</span>
-<span class="token function">pnpm</span> site:card     <span class="token comment"># render site/social-card.png from docs/social-card.html</span></code></pre>
+<span class="token function">pnpm</span> site:card     <span class="token comment"># render site/social-card.png from the landing page</span></code></pre>
 <p>The guide pages come from <code>docs/</code> and the README of each package: change the Markdown, then run
 <code>pnpm site</code>. The footer comes from the Ember Workbench footer kit in <code>scripts/workbench-footer/</code>
 (do not edit the copy) and <code>workbench-footer.json</code>. <code>.github/workflows/pages.yml</code> publishes the
