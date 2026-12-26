@@ -328,7 +328,7 @@ wheels = [
 
 [[package]]
 name = "ledger-django"
-version = "0.1.0"
+version = "0.2.0"
 source = { editable = "ledger-django" }
 dependencies = [
     { name = "django", version = "5.2.20", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
@@ -346,7 +346,7 @@ requires-dist = [
 
 [[package]]
 name = "ledger-fastapi"
-version = "0.1.0"
+version = "0.2.0"
 source = { editable = "ledger-fastapi" }
 dependencies = [
     { name = "fastapi" },
@@ -365,7 +365,7 @@ requires-dist = [
 
 [[package]]
 name = "ledger-py-core"
-version = "0.1.0"
+version = "0.2.0"
 source = { editable = "ledger-core" }
 
 [package.optional-dependencies]

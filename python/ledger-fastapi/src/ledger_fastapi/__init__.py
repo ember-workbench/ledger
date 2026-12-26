@@ -60,7 +60,7 @@ from .publishers import AfterCommitPublisher
 from .schema import LedgerTables, create_tables, drop_tables, ledger_tables
 from .store import SqlAlchemyStore, immediate_transactions
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 __all__ = [
     "Ledger",
