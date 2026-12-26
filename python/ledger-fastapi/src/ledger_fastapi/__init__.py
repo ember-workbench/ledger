@@ -54,6 +54,7 @@ from ledger_core import (
 )
 from ledger_core import stream_name as streams
 from ledger_core.message import format_time
+from ledger_core.message_data import MessageData
 
 from .publishers import AfterCommitPublisher
 from .schema import LedgerTables, create_tables, drop_tables, ledger_tables
@@ -74,8 +75,15 @@ __all__ = [
 
 
 def default_user_id(user: Any) -> str | None:
-    """The actor of Scribe for FastAPI: the `id` of the user, or the user."""
-    return None if user is None else str(getattr(user, "id", user))
+    """The actor of Scribe for FastAPI: the `id` of the user, or the user. None for a user with no ID."""
+    value = getattr(user, "id", user)
+    return None if value is None else str(value)
+
+
+def _sent_by(command: MessageData | None, uid: str | None) -> bool:
+    """True when the command has a user, and `uid` is the ID of that user."""
+    sender = command.metadata.get("userId") if command is not None else None
+    return bool(uid) and sender is not None and str(sender) == uid
 
 
 @dataclass
@@ -182,7 +190,7 @@ class Ledger:
         """A client ID that names a command of another user, or of another type, gets a 409 with
         the code bad-header. The Rails, Django and Node packages answer the same."""
         command = self.store.message_by_id(result.command_id)
-        if command is not None and command.type == type_name and str(command.metadata.get("userId")) == str(uid):
+        if command is not None and command.type == type_name and _sent_by(command, uid):
             return
         raise ScribeError(
             409,
@@ -208,9 +216,7 @@ class Ledger:
 
     def command_allowed(self, user: Any, command_id: str) -> bool:
         """True when the user sent the command."""
-        command = self.store.message_by_id(command_id)
-        uid = self.user_id(user)
-        return command is not None and uid is not None and str(command.metadata.get("userId")) == uid
+        return _sent_by(self.store.message_by_id(command_id), self.user_id(user))
 
     def entity_allowed(self, user: Any, stream_name: str) -> bool:
         """True when a presenter of the category of the stream allows the user."""

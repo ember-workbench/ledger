@@ -10,6 +10,7 @@ import uuid
 from collections.abc import Iterator
 from datetime import UTC, date, datetime
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import jsonschema
@@ -221,6 +222,15 @@ def test_the_same_client_id_replays_the_first_answer(client: TestClient) -> None
     assert len(ledger.store.read_stream("points-a1")) == 2
 
 
+@pytest.mark.parametrize("user", [None, "None"])
+def test_a_replay_compares_the_user(client: TestClient, user: str | None, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(points.Open, "allowed", staticmethod(lambda user, context: True))
+    client_id = str(uuid.uuid4())
+    ledger.runtime.send_command("points.open", id=client_id, data={"accountId": "a1", "owner": "alice"})
+    run = run_command(client, "points.open", {"accountId": "a2", "owner": "bob"}, user=user, client_id=client_id)
+    assert run.status == 409
+
+
 def test_the_client_id_of_another_user_is_a_conflict(client: TestClient) -> None:
     client_id = str(uuid.uuid4())
     run_command(client, "points.open", {"accountId": "a1", "owner": "alice"}, client_id=client_id)
@@ -316,6 +326,13 @@ def test_the_topic_policy_for_dovetail(client: TestClient) -> None:
     assert ledger.authorize_topic("bob", "ledger.entity.points-a1") is False
     assert ledger.authorize_topic("alice", "ledger.entity.points-a1", "write") is False
     assert ledger.authorize_topic("alice", "note:1") is None
+
+
+@pytest.mark.parametrize("user", [None, "", "None", SimpleNamespace(id=None), SimpleNamespace(id="")])
+def test_the_policy_compares_the_user_of_a_command(user: Any) -> None:
+    result = ledger.runtime.send_command("points.open", data={"accountId": "a1", "owner": "alice"})
+    assert ledger.command_allowed(user, result.command_id) is False
+    assert ledger.authorize_topic(user, f"ledger.command.{result.command_id}") is False
 
 
 def test_a_rolled_back_session_leaves_no_state_and_no_topics() -> None:

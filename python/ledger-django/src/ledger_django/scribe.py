@@ -67,7 +67,7 @@ def _check_replay(result: Result, type_name: str, uid: str | None) -> None:
     code bad-header. The user does not get that result. The Rails and Node packages answer the
     same."""
     command = ledger_django.runtime().message_store.message_by_id(result.command_id)
-    if command is not None and command.type == type_name and str(command.metadata.get("userId")) == str(uid):
+    if command is not None and command.type == type_name and ledger_django.sent_by(command, uid):
         return
     raise ScribeError(
         409,
