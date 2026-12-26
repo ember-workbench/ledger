@@ -1,5 +1,5 @@
 {
-  "repo": "joegaudet/ledger",
+  "repo": "ember-workbench/ledger",
   "node": "22",
   "npm": { "packages": "packages/*", "legalFiles": ["LICENSE"] },
   "pages": true,
