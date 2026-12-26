@@ -1,5 +1,5 @@
 // The Ledger routes and the Scribe commands: each branch that decides an answer.
-import { defineCommand } from '@scribe-ts/server'
+import type { CommandDefinition } from '@scribe-ts/server'
 import { describe, expect, it, vi } from 'vitest'
 import { withClientId } from '../src/http.js'
 import { ledgerRoutes, MemoryStore, presenter, Runtime, type LedgerHttpOptions } from '../src/index.js'
@@ -19,7 +19,7 @@ function setup(options: Partial<LedgerHttpOptions> = {}) {
   const routes = ledgerRoutes({ runtime, user, userId, inspectAllowed: async (value) => userId(value) === 'admin', ...options })
   const get = async (path: string, name = 'admin', method = 'GET') => {
     const response = await routes(new Request(`http://test${path}`, { method, headers: { 'x-user': name } }))
-    return response && { status: response.status, type: response.headers.get('content-type'), body: (await response.json()) as any }
+    return response && { status: response.status, type: response.headers.get('content-type'), body: await response.json() }
   }
   return { runtime, user, get }
 }
@@ -88,7 +88,7 @@ describe('ledgerRoutes', () => {
       'other-1',
     )
     const types = async (query: string) =>
-      (await get(`/ledger/inspect/streams/other-1${query}`))?.body.messages.map((message: any) => message.type)
+      (await get(`/ledger/inspect/streams/other-1${query}`))?.body.messages.map((message: { type: string }) => message.type)
     expect(await types('?position=3&limit=2')).toEqual(['3', '4'])
     expect(await types('')).toHaveLength(100)
     expect(await types('?position=&limit=')).toHaveLength(100)
@@ -101,21 +101,20 @@ describe('ledgerRoutes', () => {
   })
 })
 
+type RunContext = Parameters<NonNullable<CommandDefinition['run']>>[0]
+
 describe('scribeCommand', () => {
-  const run = (
-    definition: ReturnType<typeof defineCommand>,
-    input: { args?: object; context?: object; user?: unknown },
-    clientId = CLIENT_ID,
-  ) =>
+  const run = (definition: CommandDefinition, input: Partial<RunContext>, clientId = CLIENT_ID) =>
     withClientId(async () => {
-      const result = await (definition as any).run({ args: {}, context: {}, user: null, ...input })
+      const context = { args: {}, context: {}, user: null, ifMatch: null, client: null, checkVersion: () => {}, ...input }
+      const result = await definition.run?.(context)
       return Response.json(result)
-    })(new Request('http://test/', { headers: { 'x-command-client-id': clientId } })).then((response) => response.json() as Promise<any>)
+    })(new Request('http://test/', { headers: { 'x-command-client-id': clientId } })).then((response) => response.json())
 
   it('sends the arguments, the entity ID of the context and the user', async () => {
     const { runtime } = setup()
     const [open, credit] = scribeCommands({ runtime, mount: '/m' })
-    const opened = await run(open!, { args: { accountId: 'a1', owner: 'x' }, user: { id: 7 } })
+    const opened = await run(open!, { args: { accountId: 'a1', owner: 'x' }, user: { id: '7' } })
     expect(opened).toMatchObject({ commandId: CLIENT_ID, status: 'accepted', replayed: false, location: `/m/commands/${CLIENT_ID}` })
     expect((await runtime.messageStore.messageById(CLIENT_ID))?.metadata['userId']).toBe('7')
     const other = '0f8c7d3e-0000-4000-8000-000000000002'
@@ -136,11 +135,11 @@ describe('scribeCommand', () => {
     const { runtime } = setup()
     const args = { accountId: 'a1', owner: 'x' }
     const open = scribeCommand(Open, { runtime, userId: (user) => (user as { name: string }).name })
-    const alice = { name: 'alice' }
+    const alice = { id: '1', name: 'alice' }
     await run(open, { args, user: alice })
     expect(await run(open, { args, user: alice }, CLIENT_ID.toUpperCase())).toMatchObject({ commandId: CLIENT_ID, replayed: true })
     const conflict = { status: 409, errors: [{ status: '409', code: 'bad-header', source: { header: 'X-Command-Client-Id' } }] }
-    await expect(run(open, { args, user: { name: 'bob' } })).rejects.toMatchObject(conflict)
+    await expect(run(open, { args, user: { id: '2', name: 'bob' } })).rejects.toMatchObject(conflict)
     await expect(run(open, { args })).rejects.toMatchObject(conflict)
     const credit = scribeCommand(Credit, { runtime, userId: () => 'alice' })
     await expect(run(credit, { args: { creditId: 'c', points: 1 }, context: { points_account: 'a1' }, user: alice })).rejects.toMatchObject(

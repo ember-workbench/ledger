@@ -366,8 +366,8 @@ describe('command()', () => {
 describe('the exports', () => {
   it('writes the contract of the points domain', () => {
     const runtime = new Runtime({ messageStore: new MemoryStore(), handlers: [pointsHandler], presenters: [pointsPresenter] })
-    const built = contract(runtime) as any
-    expect(Object.keys(built.commands[1])).toEqual([
+    const { commands } = contract(runtime) as { commands: object[] }
+    expect(Object.keys(commands[1]!)).toEqual([
       'type',
       'title',
       'category',
@@ -379,7 +379,7 @@ describe('the exports', () => {
       'reservation',
       'rejections',
     ])
-    expect(Object.keys(built.commands[0])).toEqual(['type', 'title', 'category', 'idField', 'mode', 'fields', 'schema', 'rejections'])
+    expect(Object.keys(commands[0]!)).toEqual(['type', 'title', 'category', 'idField', 'mode', 'fields', 'schema', 'rejections'])
   })
 
   it('leaves the empty attributes out of a cloud event', () => {
