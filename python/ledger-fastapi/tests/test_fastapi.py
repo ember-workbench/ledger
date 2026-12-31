@@ -27,6 +27,7 @@ from sqlalchemy.schema import CreateTable
 
 from ledger_core import (
     ConfigurationError,
+    Consumer,
     DuplicateMessageIdError,
     ExpectedVersionError,
     MemoryPublisher,
@@ -495,9 +496,22 @@ def test_the_command_line_reads_the_streams(client: TestClient, capsys: pytest.C
 
 
 def test_the_command_line_rewinds_each_member_or_one_member(capsys: pytest.CaptureFixture[str]) -> None:
+    def members() -> list[Consumer]:
+        return [Consumer(ledger.store, "points:command", name="host", group_member=number, group_size=2) for number in (0, 1)]
+
+    def positions() -> list[int]:
+        return [member.position() for member in members()]
+
+    for member in members():
+        member.seek(7)
+    assert positions() == [8, 8]
     rewind = ["rewind", "test_fastapi:ledger", "host"]
     assert main(rewind) == 0
+    assert positions() == [1, 1]
+    for member in members():
+        member.seek(7)
     assert main([*rewind, "--group-member", "1", "--group-size", "2"]) == 0
+    assert positions() == [8, 1]
     assert capsys.readouterr().out.splitlines() == [
         "ledger: the consumers named host start again from the first message",
         "ledger: the consumers named host start again from the first message (only member 1 of 2)",
