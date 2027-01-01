@@ -8,8 +8,6 @@ AllCops:
 
 Style/StringLiterals:
   EnforcedStyle: double_quotes
-Style/StringLiteralsInInterpolation:
-  EnforcedStyle: double_quotes
 
 Layout/LineLength:
   Max: 130
@@ -33,6 +31,12 @@ Metrics/ClassLength:
   Max: 150
 Metrics/ParameterLists:
   Max: 6
+
+# `finish` gives one message to the block. Its value tells the read loop to go on: it is not a question.
+Naming/PredicateMethod:
+  AllowedMethods:
+    - call
+    - finish
 
 # Bundler.require loads the gem by its name.
 Naming/FileName:

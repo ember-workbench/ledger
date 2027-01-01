@@ -12,6 +12,7 @@ class CoreTest < Minitest::Test
 
   class Label
     include Ledger::Attributes
+
     attribute :text, :string
   end
 
@@ -37,7 +38,7 @@ class CoreTest < Minitest::Test
     first.marks["a"] << "changed by a handler"
     again, = boards.fetch("1")
     assert_equal({ "a" => [true], "b" => [true] }, again.marks)
-    assert_equal [%w[a], %w[a b]], boards.replay("1").map { |_message, entity| entity.marks.keys }
+    assert_equal([%w[a], %w[a b]], boards.replay("1").map { |_message, entity| entity.marks.keys })
   end
 
   def test_a_string_of_a_copy_is_its_own_string
@@ -48,6 +49,7 @@ class CoreTest < Minitest::Test
 
   class Parcel
     include Ledger::Attributes
+
     attribute :label, Label, default: Label.new(text: "a")
     attribute :tags, :json, default: { "list" => [] }
     attribute :note, :string, default: +""
@@ -58,12 +60,13 @@ class CoreTest < Minitest::Test
     first.label.text = "b"
     first.tags["list"] << "x"
     first.note << "y"
-    assert_equal ["a", { "list" => [] }, ""], Parcel.new.then { |parcel| [parcel.label.text, parcel.tags, parcel.note] }
+    assert_equal(["a", { "list" => [] }, ""], Parcel.new.then { |parcel| [parcel.label.text, parcel.tags, parcel.note] })
   end
 
   def test_a_message_from_the_memory_store_is_a_copy
     store = Ledger::Stores::Memory.new
-    store.write([Ledger::MessageData.new(id: "m1", type: "A", data: { "list" => [] }, metadata: { "causationMessageId" => "c" })], "a-1")
+    message = Ledger::MessageData.new(id: "m1", type: "A", data: { "list" => [] }, metadata: { "causationMessageId" => "c" })
+    store.write([message], "a-1")
     reads = { read_stream: ["a-1"], read_category: ["a"], last_message: ["a-1"], message_by_id: ["m1"], read_by_causation: ["c"] }
     reads.each do |name, arguments|
       message = [store.public_send(name, *arguments)].flatten.first

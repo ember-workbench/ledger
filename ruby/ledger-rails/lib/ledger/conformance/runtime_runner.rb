@@ -119,8 +119,8 @@ module Ledger
 
       def step_send(args)
         interfere(args["interfere"].to_i)
-        result = begin
-          send_command(args)
+        begin
+          result = send_command(args)
         rescue Failure
           raise
         rescue StandardError => e
@@ -222,8 +222,8 @@ module Ledger
       # Runs the consumers of a host until a run reads no message. A member that the group does not
       # have gives an error.
       def step_run_host(args)
-        host = begin
-          host_of(args)
+        begin
+          host = host_of(args)
         rescue ConfigurationError => e
           return { "status" => "error", "error" => e.message }
         end

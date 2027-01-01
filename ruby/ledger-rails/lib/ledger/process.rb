@@ -24,8 +24,8 @@ module Ledger
   # `correlation:` reads only the events with a `correlationStreamName` of that category.
   #
   # Each command gets a deterministic ID from the process name, the event ID and a key: by
-  # default the index of the command in the block. When the process gets an event again, it sends the same IDs, and the runtime replays
-  # the first results. The commands carry the causation of the event and a correlation stream:
+  # default the index of the command in the block. When the process gets an event again, it sends the
+  # same IDs, and the runtime replays the first results. The commands carry the causation of the event and a correlation stream:
   # by default the correlation of the event, or the stream of the event.
   class Process
     Source = Struct.new(:category, :correlation, keyword_init: true)

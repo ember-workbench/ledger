@@ -15,7 +15,7 @@ module Ledger
     # A table of the streams of a category: name, version, the type and time of the last message.
     def streams(category)
       rows = @inspector.streams(category).map { |row| row.values_at("streamName", "version", "type", "time") }
-      table(%w[stream version last\ type last\ time], rows)
+      table(["stream", "version", "last type", "last time"], rows)
       0
     end
 

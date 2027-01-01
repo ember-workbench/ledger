@@ -158,7 +158,7 @@ module Ledger
         rejects(rejection, reasons: [reason])
       end
 
-      def reservation = @reservation
+      attr_reader :reservation
 
       # Declares a rejection event and its reasons, for the contract.
       def rejects(event_class, reasons:)

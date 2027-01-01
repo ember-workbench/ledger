@@ -26,7 +26,7 @@ class TestingKitTest < Minitest::Test
   def test_handle_gives_the_command_a_time_and_the_events_have_it
     command = Deposit.new(account_id: "a1", deposit_id: "d1", amount: 5)
     result = Ledger::Testing.handle(Handler, command, given: [opened], time: "2026-03-01T10:00:00Z")
-    assert_equal ["2026-03-01T10:00:00.000Z"], result.events.map { |event| event.metadata["commandTime"] }
+    assert_equal(["2026-03-01T10:00:00.000Z"], result.events.map { |event| event.metadata["commandTime"] })
     assert_equal Time.utc(2026, 3, 1, 10), Handler.new(command, Account.new).time
   end
 
@@ -37,8 +37,8 @@ class TestingKitTest < Minitest::Test
   end
 
   def test_project_applies_events_and_upcasts_the_stored_form
-    old = Ledger::Testing::Controls.message_data(type: "Deposited", data: { "accountId" => "a1", "depositId" => "d", "value" => 7 },
-                                                 metadata: { "schemaVersion" => 1 })
+    data = { "accountId" => "a1", "depositId" => "d", "value" => 7 }
+    old = Ledger::Testing::Controls.message_data(type: "Deposited", data: data, metadata: { "schemaVersion" => 1 })
     entity = Ledger::Testing.project(Projection, [opened, old])
     assert_equal [7, "open"], [entity.balance, entity.status]
   end

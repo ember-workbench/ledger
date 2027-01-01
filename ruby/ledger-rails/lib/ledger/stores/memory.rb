@@ -43,7 +43,8 @@ module Ledger
 
       def read_stream(stream_name, position: 0, batch_size: 1000)
         @monitor.synchronize do
-          @streams.fetch(stream_name, []).select { |message| message.position >= position }.first(batch_size).map { |message| copy(message) }
+          found = @streams.fetch(stream_name, []).select { |message| message.position >= position }
+          found.first(batch_size).map { |message| copy(message) }
         end
       end
 
@@ -92,7 +93,9 @@ module Ledger
       def savepoint(staged)
         count = staged.size
         yield
-      rescue Exception # A block that stops early with `break` or `throw` keeps its writes.
+      # An error of each class drops the writes, also one that is not a StandardError. A block that
+      # stops early with `break` or `throw` keeps its writes.
+      rescue Exception # rubocop:disable Lint/RescueException
         staged.slice!(count..)
         raise
       end

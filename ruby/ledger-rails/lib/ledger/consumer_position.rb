@@ -66,6 +66,7 @@ module Ledger
       unless count.is_a?(Integer) && count.positive?
         raise ConfigurationError, "The size of a group is a whole number of 1 or more, not #{size}"
       end
+
       is_member = member.nil? ? count == 1 : member.is_a?(Integer) && (0...count).cover?(member)
       return count if is_member
       raise ConfigurationError, "Give the member and the size of the group together" if member.nil? || size.nil?

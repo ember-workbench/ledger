@@ -11,8 +11,8 @@ module ActiveRecordDatabases
   DATABASES = {
     "Sqlite" => { adapter: "sqlite3", database: File.join(Dir.mktmpdir("ledger"), "ledger.sqlite3"),
                   pool: 30, timeout: 10_000 },
-    "Postgres" => ENV["LEDGER_DATABASE_URL"] && { url: ENV["LEDGER_DATABASE_URL"], pool: 30 },
-    "Mysql" => ENV["LEDGER_MYSQL_URL"] && { url: ENV["LEDGER_MYSQL_URL"], pool: 30 }
+    "Postgres" => ENV.fetch("LEDGER_DATABASE_URL", nil) && { url: ENV.fetch("LEDGER_DATABASE_URL", nil), pool: 30 },
+    "Mysql" => ENV.fetch("LEDGER_MYSQL_URL", nil) && { url: ENV.fetch("LEDGER_MYSQL_URL", nil), pool: 30 }
   }.compact
 
   # An abstract base class for each database, and a store with a new table.
@@ -53,7 +53,7 @@ class TextColumnTest < Minitest::Test
     message = Ledger::MessageData.new(type: "A", data: { "list" => [1, nil] }, metadata: { "userId" => "u" })
     store.write([message], "a-1")
     assert_equal '{"list":[1,null]}', connection.select_value("SELECT data FROM text_messages")
-    assert_equal [message.data, message.metadata], store.last_message("a-1").then { |found| [found.data, found.metadata] }
+    assert_equal([message.data, message.metadata], store.last_message("a-1").then { |found| [found.data, found.metadata] })
   end
 end
 
@@ -95,7 +95,7 @@ class ActiveRecordTableTest < Minitest::Test
                    "made_messages_category" => [%w[category global_position], false],
                    "made_messages_causation_id" => [["causation_id"], false] }, indexes)
     assert_equal(["category"], connection.columns(:made_messages_locks).map(&:name))
-    assert_equal ["global_position", "category"], %w[made_messages made_messages_locks].map { |name| connection.primary_key(name) }
+    assert_equal(%w[global_position category], %w[made_messages made_messages_locks].map { |name| connection.primary_key(name) })
   end
 
   def test_the_row_of_a_message

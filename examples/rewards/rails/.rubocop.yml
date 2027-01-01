@@ -1,1 +1,11 @@
 inherit_from: ../../../ruby/ledger-rails/.rubocop.yml
+
+# RuboCop reads an inherited path from the folder of its own file, so these paths are here again.
+AllCops:
+  Exclude:
+    - vendor/**/*
+    - tmp/**/*
+
+Metrics:
+  Exclude:
+    - test/**/*

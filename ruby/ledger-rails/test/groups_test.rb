@@ -12,8 +12,11 @@ class GroupsTest < Minitest::Test
     attr_accessor :race
 
     def write(messages, stream_name, expected_version: nil)
-      race, @race = @race, nil if expected_version
-      race&.call
+      if expected_version
+        race = @race
+        @race = nil
+        race&.call
+      end
       super
     end
   end
@@ -31,7 +34,7 @@ class GroupsTest < Minitest::Test
     assert_equal "#{SHARED}+1of2", consumer(1, 2).position_stream
   end
 
-  def test_a_consumer_with_no_group_writes_the_same_position_as_ledger_0_1
+  def test_a_consumer_with_no_group_writes_the_same_position_as_an_old_ledger
     @store.write([Ledger::MessageData.new(type: "account.open", data: {})], "account:command-a1")
     _out, warnings = capture_io do
       assert_equal 1, consumer.position
@@ -133,7 +136,7 @@ class GroupsTest < Minitest::Test
     skipped
     out = StringIO.new
     Ledger::Tools.new(runtime, out: out).streams("account:command+position")
-    assert_equal [SHARED, "#{SHARED}+0of2", "#{SHARED}+1of2"], out.string.lines.drop(1).map { |line| line.split.first }
+    assert_equal([SHARED, "#{SHARED}+0of2", "#{SHARED}+1of2"], out.string.lines.drop(1).map { |line| line.split.first })
   end
 
   private

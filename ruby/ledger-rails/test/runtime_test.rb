@@ -31,7 +31,7 @@ class RuntimeTest < Minitest::Test
 
   # The consumer
 
-  def consumer(store, **options) = Ledger::Consumer.new(message_store: store, category: "a", name: "c", **options)
+  def consumer(store, **) = Ledger::Consumer.new(message_store: store, category: "a", name: "c", **)
 
   def positions(store) = store.read_stream("a:position-c").map { |message| message.data["position"] }
 
@@ -98,12 +98,12 @@ class RuntimeTest < Minitest::Test
     apply(Counted) { |counted| entity.sum += counted.n }
   end
 
-  def totals(store, **options)
-    Ledger::Store.new(message_store: store, projection: TotalProjection, category: :big_total, **options)
+  def totals(store, **)
+    Ledger::Store.new(message_store: store, projection: TotalProjection, category: :big_total, **)
   end
 
-  def fetched(store, **options)
-    entity, version, info = store.fetch("1", **options)
+  def fetched(store, **)
+    entity, version, info = store.fetch("1", **)
     [entity.sum, version, info.snapshot_used, info.snapshot_version]
   end
 
@@ -171,7 +171,7 @@ class RuntimeTest < Minitest::Test
     store.write(messages(3, "Counted"), "bigTotal-1")
     fetched(reader)
     store.clear!
-    store.write([Message.new(type: "Counted", data: { "n" => 7 })] * 1 + messages(3, "Counted"), "bigTotal-1")
+    store.write([Message.new(type: "Counted", data: { "n" => 7 })] + messages(3, "Counted"), "bigTotal-1")
     assert_equal [10, 3, false, nil], fetched(reader)
   end
 
@@ -217,10 +217,10 @@ class RuntimeTest < Minitest::Test
 
   # The runtime
 
-  def runtime(store = Memory.new, **options) = AccountFixture.runtime(store, **options)
+  def runtime(store = Memory.new, **) = AccountFixture.runtime(store, **)
 
-  def open_account(runtime, id = "a1", **options)
-    runtime.send_command("account.open", data: { "accountId" => id, "customerId" => "c" }, **options)
+  def open_account(runtime, id = "a1", **)
+    runtime.send_command("account.open", data: { "accountId" => id, "customerId" => "c" }, **)
   end
 
   def test_a_command_that_has_a_conflict_each_time_is_unfinished
@@ -252,9 +252,9 @@ class RuntimeTest < Minitest::Test
     runtime = runtime(clock: -> { Time.utc(2026, 1, 1) })
     open_account(runtime, id: "m1", metadata: { userId: "u" })
     open_account(runtime, id: "m2", metadata: { "commandTime" => "2025-01-01T01:00:00+01:00" })
-    assert_equal [{ "userId" => "u", "commandTime" => "2026-01-01T00:00:00.000Z" },
+    assert_equal([{ "userId" => "u", "commandTime" => "2026-01-01T00:00:00.000Z" },
                   { "commandTime" => "2025-01-01T00:00:00.000Z" }],
-                 %w[m1 m2].map { |id| runtime.message_store.message_by_id(id).metadata }
+                 %w[m1 m2].map { |id| runtime.message_store.message_by_id(id).metadata })
     replay = open_account(runtime, id: "m1")
     assert_equal [true, :accepted], [replay.replayed, replay.status]
     assert_equal :not_found, runtime.result("none").status

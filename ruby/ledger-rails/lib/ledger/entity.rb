@@ -35,7 +35,7 @@ module Ledger
         @snapshot_interval = Integer(every)
       end
 
-      def snapshot_interval = @snapshot_interval
+      attr_reader :snapshot_interval
     end
 
     # A deep copy, through the stored form. The stored form has the value of a json attribute, and

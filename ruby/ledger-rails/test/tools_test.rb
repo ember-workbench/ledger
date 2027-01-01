@@ -24,13 +24,13 @@ class ToolsTest < Minitest::Test
   def test_read_prints_json_lines
     @tools.read("account-a1", position: "2", limit: "1")
     message = JSON.parse(@out.string)
-    assert_equal ["Deposited", "2"], message.values_at("type", "position")
+    assert_equal %w[Deposited 2], message.values_at("type", "position")
   end
 
   def test_replay_prints_the_entity_after_each_message
     @tools.replay("account-a1")
     rows = @out.string.lines.map { |line| JSON.parse(line) }
-    assert_equal [0, 0, 10, 10], rows.map { |row| row["entity"]["balance"] }
+    assert_equal([0, 0, 10, 10], rows.map { |row| row["entity"]["balance"] })
   end
 
   def test_drop_snapshots_counts_the_entities
@@ -42,7 +42,8 @@ class ToolsTest < Minitest::Test
     @tools.rebuild("account_activity")
     @tools.rewind("account_activity")
     assert_equal ["ledger: 1 event applied to account_activity",
-                  "ledger: the consumers named account_activity start again from the first message"], @out.string.lines.map(&:chomp)
+                  "ledger: the consumers named account_activity start again from the first message"],
+                 @out.string.lines.map(&:chomp)
     assert_raises(Ledger::ConfigurationError) { @tools.rewind("nothing") }
   end
 

@@ -21,7 +21,7 @@ module Ledger
     end
 
     def self.load_cases(suite)
-      Dir[File.join(root, suite, "*.yaml")].sort.flat_map { |file| YAML.load_file(file).fetch("cases") }
+      Dir[File.join(root, suite, "*.yaml")].flat_map { |file| YAML.load_file(file).fetch("cases") }
     end
 
     # Replaces $cat.<name>, $id.<name> and $n in each string of a value.
