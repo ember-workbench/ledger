@@ -9,5 +9,6 @@ gem "minitest", "~> 5.25"
 
 gem "pg", "~> 1.5"
 gem "rake", "~> 13.2"
+gem "rubocop", "~> 1.71", require: false
 gem "sqlite3", "~> 2.1"
 gem "trilogy", "~> 2.9"
