@@ -70,8 +70,9 @@ describe('Scribe and the Ledger routes', () => {
     await run('points.credit', { arguments: { creditId: 'r9', points: 4 }, context: { points_account: 'a9' } })
 
     expect((await get('/ledger/inspect/streams/points-a9', 'alice')).status).toBe(403)
-    let { status, body } = await get('/ledger/inspect/streams/points-a9?position=2', 'admin')
-    expect(status).toBe(200)
+    const fromPosition = await get('/ledger/inspect/streams/points-a9?position=2', 'admin')
+    expect(fromPosition.status).toBe(200)
+    let { body } = fromPosition
     expect(body.messages.map((message: any) => message.type)).toEqual(['points.credited', 'ledger.handled'])
     expect(body.messages[0].position).toBe('2')
     expect(body.entities.map((row: any) => row.entity.balance)).toEqual([0, 0, 4, 4])

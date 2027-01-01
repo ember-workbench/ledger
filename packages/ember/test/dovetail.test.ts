@@ -35,7 +35,6 @@ describe('the Ember client on Dovetail', () => {
       return id ? { id } : null
     }
     const userId = (value: unknown) => (value as { id: string } | null)?.id ?? null
-    let options: Parameters<typeof authorizeTopic>[0]
     page = inPageServer<{ id: string }>({
       authenticate: (token) => (token ? { id: token } : null),
       authorize: async (who, room, action) => (await authorizeTopic(options, who, room, action)) ?? false,
@@ -47,7 +46,7 @@ describe('the Ember client on Dovetail', () => {
       presenters: [pointsPresenter],
       publisher: dovetailPublisher(page.server),
     })
-    options = { runtime, user, userId }
+    const options: Parameters<typeof authorizeTopic>[0] = { runtime, user, userId }
     const scribe = createServer({ store: memoryStore(), user, commands: scribeCommands({ runtime }) })
     serve = ledgerFetch({ scribe, runtime, user, userId })
   })

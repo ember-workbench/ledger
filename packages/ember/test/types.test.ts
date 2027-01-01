@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { eventData, LedgerClient, type ReasonOf } from '../src/client/index.js'
 import { FakeLedger } from '../src/test-support/index.js'
-import { type LedgerEvents, PointsAccount, PointsCredit, PointsOpen } from './generated/points.js'
+import { type LedgerEvents, PointsAccount, PointsCredit, type PointsOpen } from './generated/points.js'
 
 describe('the generated refs', () => {
   it('type the arguments, the context, the reasons and the presenter data', async () => {
