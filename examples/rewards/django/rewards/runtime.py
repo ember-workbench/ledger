@@ -10,7 +10,7 @@ from typing import Any
 import yaml
 from ledger_core import Clock, MessageStore, Presenter, Runtime
 
-from .domain import AccountHandler, Expire, PointsAccount, TransferHandler, TransferProcess, time
+from .domain import AccountHandler, Expire, Lot, PointsAccount, TransferHandler, TransferProcess, time
 from .views import BalancesView, ExpiringLotsView, LiabilityView, StatementView
 
 VIEWS = [BalancesView, StatementView, ExpiringLotsView, LiabilityView]
@@ -34,19 +34,24 @@ class ExpiryClock(Clock):
             self.send_command(Expire(account_id=account_id))
 
 
+def _points(lots: list[Lot]) -> int:
+    return sum(lot.remaining for lot in lots)
+
+
 def _present(account: PointsAccount, at: datetime) -> dict[str, Any]:
     now = time(at)
-    live = [lot for lot in account.lots if lot.remaining > 0 and not lot.reversed and not lot.has_expired(now)]
+    live = sorted((lot for lot in account.lots if lot.is_live(now)), key=Lot.debit_key)
+    available = [lot for lot in live if lot.is_spendable(now)]
     return {
         "status": account.status,
         "balance": account.balance,
-        "available": sum(lot.remaining for lot in live if lot.is_spendable(now)),
-        "pending": sum(lot.remaining for lot in live if not lot.is_spendable(now)),
+        "available": _points(available),
+        "pending": _points(live) - _points(available),
         "reserved": account.reserved,
         "debt": account.debt,
         "lots": [
             {"lotId": lot.lot_id, "points": lot.remaining, "availableTime": lot.available_time, "expiryTime": lot.expiry_time}
-            for lot in sorted(live, key=lambda lot: lot.debit_key())
+            for lot in live
         ],
     }
 

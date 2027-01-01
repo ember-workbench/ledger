@@ -77,6 +77,10 @@ class Lot(Model):
     def is_spendable(self, now: str) -> bool:
         return not self.reversed and self.remaining > 0 and (self.available_time or "") <= now and not self.has_expired(now)
 
+    def is_live(self, now: str) -> bool:
+        """True when the lot has points that count, also when they are not available yet."""
+        return not self.reversed and self.remaining > 0 and not self.has_expired(now)
+
     def has_expired(self, now: str) -> bool:
         return bool((self.expiry_time or "") <= now)
 
@@ -625,6 +629,10 @@ class PointsAccount(Entity):
     def spendable(self, points: int, now: str) -> list[Allocation] | None:
         return self.allocate(points, lambda lot: lot.is_spendable(now))
 
+    def removable(self, points: int, now: str) -> list[Allocation] | None:
+        """The allocations of an adjustment that takes points: also from a lot that is not available yet."""
+        return self.allocate(points, lambda lot: lot.is_live(now))
+
     def held_from(self, lot_id: str) -> list[HeldPoints]:
         """The points of a lot in each hold."""
         held = []
@@ -831,6 +839,20 @@ def _add_lot(account: PointsAccount, item: Allocation, source: str, event: Event
     )
 
 
+def _points_reason(points: int) -> str | None:
+    """The reason that a count of points to spend gives for a rejection, or None."""
+    return "invalid_points" if points <= 0 else None
+
+
+def _adjustment_reason(command: Adjust, account: PointsAccount) -> str | None:
+    """The reason that the values of an adjustment give for a rejection, or None."""
+    if command.points == 0 or (command.points > 0 and command.expiry_time is None):
+        return "invalid_points"
+    if command.adjustment_id in account.adjustments or account.lot(command.adjustment_id):
+        return "duplicate_adjustment"
+    return None
+
+
 class AccountHandler(Handler):
     category = "pointsAccount"
     projection = AccountProjection
@@ -866,10 +888,8 @@ class AccountHandler(Handler):
 
     @handle(Redeem)
     def redeem(self, command: Redeem, account: PointsAccount) -> None:
-        reason = account.status_reason()
+        reason = account.status_reason() or _points_reason(command.points)
         allocations = None
-        if reason is None and command.points <= 0:
-            reason = "invalid_points"
         if reason is None and account.redemption(command.redemption_id):
             reason = "duplicate_redemption"
         if reason is None:
@@ -883,10 +903,8 @@ class AccountHandler(Handler):
 
     @handle(Reserve)
     def reserve(self, command: Reserve, account: PointsAccount) -> None:
-        reason = account.status_reason()
+        reason = account.status_reason() or _points_reason(command.points)
         allocations = None
-        if reason is None and command.points <= 0:
-            reason = "invalid_points"
         if reason is None and (account.hold(command.hold_id) or account.redemption(command.hold_id)):
             reason = "duplicate_hold"
         if reason is None:
@@ -949,17 +967,10 @@ class AccountHandler(Handler):
 
     @handle(Adjust)
     def adjust(self, command: Adjust, account: PointsAccount) -> None:
-        now = self.now
-        reason = account.status_reason(suspended=False)
+        reason = account.status_reason(suspended=False) or _adjustment_reason(command, account)
         allocations: list[Allocation] | None = []
-        if reason is None and (command.points == 0 or (command.points > 0 and command.expiry_time is None)):
-            reason = "invalid_points"
-        if reason is None and (command.adjustment_id in account.adjustments or account.lot(command.adjustment_id)):
-            reason = "duplicate_adjustment"
         if reason is None and command.points < 0:
-            allocations = account.allocate(
-                -command.points, lambda lot: not lot.reversed and lot.remaining > 0 and not lot.has_expired(now)
-            )
+            allocations = account.removable(-command.points, self.now)
             if allocations is None:
                 reason = "insufficient_points"
         if reason:
@@ -973,16 +984,7 @@ class AccountHandler(Handler):
         if account.status is None or account.is_closed():
             return
         now = self.now
-        returned: dict[str, int] = defaultdict(int)
-        for hold in account.holds:
-            if hold.has_ended(now):
-                for item in hold.allocations:
-                    returned[item.lot_id] += item.points
-                self.write(
-                    HoldEnded.follow(
-                        command, hold_id=hold.hold_id, points=hold.points, allocations=account.current(hold.allocations)
-                    )
-                )
+        returned = self._end_holds(command, account, now)
         for lot in account.lots:
             points = lot.remaining + returned[lot.lot_id]
             if not lot.reversed and points > 0 and lot.has_expired(now):
@@ -1045,6 +1047,17 @@ class AccountHandler(Handler):
         self.write(TransferReturned.follow(command, points=points, lots=lots))
         if account.is_closed() and points > 0:
             self.write(PointsForfeited.follow(command, points=points))
+
+    def _end_holds(self, command: Expire, account: PointsAccount, now: str) -> dict[str, int]:
+        """Ends each hold whose time is over. Gives the points that go back to each lot."""
+        returned: dict[str, int] = defaultdict(int)
+        for hold in account.holds:
+            if hold.has_ended(now):
+                for item in hold.allocations:
+                    returned[item.lot_id] += item.points
+                allocations = account.current(hold.allocations)
+                self.write(HoldEnded.follow(command, hold_id=hold.hold_id, points=hold.points, allocations=allocations))
+        return returned
 
     def _refund(self, command: Refund, account: PointsAccount, redemption: Redemption) -> RedemptionRefunded:
         now = self.now

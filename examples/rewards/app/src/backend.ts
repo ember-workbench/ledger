@@ -69,26 +69,26 @@ function wrap(send: RequestFetch, user: () => string): RequestFetch {
     const commandName = command ? await commandOf(request.clone()) : null
     const response = await send(new Request(request, { headers }))
     if (commandName) {
-      const body = (await response
-        .clone()
-        .json()
-        .catch(() => null)) as {
-        data?: { attributes?: { result?: { status?: string; reason?: string; replayed?: boolean } } }
-        errors?: { title?: string }[]
-      } | null
-      const result = body?.data?.attributes?.result
-      requests.unshift({
-        at: new Date().toISOString().slice(11, 19),
-        command: commandName,
-        status: response.status,
-        result: result ? [result.status, result.reason].filter(Boolean).join(': ') : (body?.errors?.[0]?.title ?? ''),
-        // 200: Scribe had this client ID, and gave its first answer again.
-        replayed: response.status === 200 || result?.replayed === true,
-        clientId,
-      })
+      requests.unshift({ command: commandName, clientId, ...(await outcomeOf(response.clone())) })
       if (requests.length > 12) requests.splice(12)
     }
     return response
+  }
+}
+
+/** What the request list shows of the response to a command. */
+async function outcomeOf(response: Response): Promise<Omit<RequestEntry, 'command' | 'clientId'>> {
+  const body = (await response.json().catch(() => null)) as {
+    data?: { attributes?: { result?: { status?: string; reason?: string; replayed?: boolean } } }
+    errors?: { title?: string }[]
+  } | null
+  const result = body?.data?.attributes?.result
+  return {
+    at: new Date().toISOString().slice(11, 19),
+    status: response.status,
+    result: result ? [result.status, result.reason].filter(Boolean).join(': ') : (body?.errors?.[0]?.title ?? ''),
+    // 200: Scribe had this client ID, and gave its first answer again.
+    replayed: response.status === 200 || result?.replayed === true,
   }
 }
 

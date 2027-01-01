@@ -54,6 +54,30 @@ export function viewAllowed(user: DemoUser | null, name: string, id: string): bo
   return user !== null && name !== 'rewards_liability' && memberOf(id) === user.id
 }
 
+const notFound = () => problem(404, 'not-found', 'Not found')
+const forbidden = () => problem(403, 'forbidden', 'Not allowed')
+
+/** GET /rewards/views/:name/:id */
+function viewRoute(request: Request, [name, id, ...more]: string[]): Response {
+  if (request.method !== 'GET' || !name || !id || more.length > 0) return notFound()
+  if (!VIEWS.some((item) => item.name === name)) return problem(404, 'not-found', 'No view has this name')
+  if (!viewAllowed(demoUser(request), name, id)) return forbidden()
+  return json(200, { data: readView(name, id) })
+}
+
+/** GET /rewards/accounts */
+function accountsRoute(request: Request): Response {
+  if (request.method !== 'GET') return notFound()
+  return isAdmin(demoUser(request)) ? json(200, { data: allBalances() }) : forbidden()
+}
+
+/** The days in the body of `POST /rewards/clock`, or null when they are not a whole number from 0 to 3650. */
+async function daysOf(request: Request): Promise<number | null> {
+  const body = (await request.json().catch(() => null)) as { days?: unknown } | null
+  const days = Number(body?.days)
+  return Number.isInteger(days) && days >= 0 && days <= 3650 ? days : null
+}
+
 export class DemoServer {
   readonly runtime: Runtime
   readonly host: Host
@@ -147,28 +171,20 @@ export class DemoServer {
     const url = new URL(request.url)
     if (!url.pathname.startsWith('/rewards/')) return null
     const parts = url.pathname.slice('/rewards/'.length).split('/').map(decodeURIComponent)
-    const user = demoUser(request)
+    const [route, ...rest] = parts
+    if (route === 'views') return viewRoute(request, rest)
+    if (route === 'accounts' && rest.length === 0) return accountsRoute(request)
+    if (route === 'clock' && rest.length === 0) return this.#clockRoute(request)
+    return notFound()
+  }
 
-    if (request.method === 'GET' && parts[0] === 'views' && parts.length === 3 && parts[1] && parts[2]) {
-      const [, name, id] = parts as [string, string, string]
-      if (!VIEWS.some((item) => item.name === name)) return problem(404, 'not-found', 'No view has this name')
-      if (!viewAllowed(user, name, id)) return problem(403, 'forbidden', 'Not allowed')
-      return json(200, { data: readView(name, id) })
-    }
-    if (request.method === 'GET' && parts[0] === 'accounts' && parts.length === 1) {
-      if (!isAdmin(user)) return problem(403, 'forbidden', 'Not allowed')
-      return json(200, { data: allBalances() })
-    }
-    if (parts[0] === 'clock' && parts.length === 1) {
-      if (request.method === 'GET') return json(200, { data: { now: this.now().toISOString() } })
-      if (request.method !== 'POST') return problem(405, 'method-not-allowed', 'Use GET or POST')
-      if (!isAdmin(user)) return problem(403, 'forbidden', 'Not allowed')
-      const body = (await request.json().catch(() => null)) as { days?: unknown } | null
-      const days = Number(body?.days)
-      if (!Number.isInteger(days) || days < 0 || days > 3650) return problem(400, 'bad-request', 'days is a whole number from 0 to 3650')
-      const sent = await this.advance(days)
-      return json(200, { data: { now: this.now().toISOString(), sent } })
-    }
-    return problem(404, 'not-found', 'Not found')
+  async #clockRoute(request: Request): Promise<Response> {
+    if (request.method === 'GET') return json(200, { data: { now: this.now().toISOString() } })
+    if (request.method !== 'POST') return problem(405, 'method-not-allowed', 'Use GET or POST')
+    if (!isAdmin(demoUser(request))) return forbidden()
+    const days = await daysOf(request)
+    if (days === null) return problem(400, 'bad-request', 'days is a whole number from 0 to 3650')
+    const sent = await this.advance(days)
+    return json(200, { data: { now: this.now().toISOString(), sent } })
   }
 }

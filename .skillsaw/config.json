@@ -2,11 +2,7 @@
   "quality": {
     "gate": {
       "min": 95,
-      "margin": 1,
-      "packages": {
-        "examples/rewards/node": 85,
-        "examples/rewards/django": 86
-      }
+      "margin": 1
     }
   }
 }

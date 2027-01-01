@@ -475,6 +475,10 @@ export const allocate = (account: Account, points: number, usable: (lot: Lot) =>
 
 const spendable = (account: Account, points: number, now: string) => allocate(account, points, (lot) => isSpendable(lot, now))
 
+/** The allocations of an adjustment that takes points: also from a lot that is not available yet. */
+const removable = (account: Account, points: number, now: string) =>
+  allocate(account, points, (lot) => !lot.reversed && lot.remaining > 0 && !hasExpired(lot, now))
+
 /** The points of a lot in each hold. */
 const heldFrom = (account: Account, lotId: string): HeldPoints[] =>
   account.holds
@@ -657,6 +661,27 @@ const refund = (command: Message<{ redemptionId: string }>, account: Account, re
   return RedemptionRefunded.follow(command, { points: redemption.points, allocations: back, newLots, debtPaid })
 }
 
+type Adjustment = { adjustmentId: string; points: number; expiryTime: string | null }
+
+/** The reason that the values of an adjustment give for a rejection, or null. */
+const adjustmentReason = (command: Message<Adjustment>, account: Account): string | null => {
+  const { points, adjustmentId, expiryTime } = command.data
+  if (points === 0 || (points > 0 && expiryTime === null)) return 'invalid_points'
+  if (account.adjustments.includes(adjustmentId) || findLot(account, adjustmentId)) return 'duplicate_adjustment'
+  return null
+}
+
+/** Ends each hold whose time is over. Gives the points that go back to each lot. */
+const endHolds = (command: Message<{ accountId: string }>, account: Account, h: HandlerContext): Map<string, number> => {
+  const now = nowOf(h)
+  const returned = new Map<string, number>()
+  for (const hold of account.holds.filter((item) => hasEnded(item, now))) {
+    for (const item of hold.allocations) returned.set(item.lotId, (returned.get(item.lotId) ?? 0) + item.points)
+    h.write(HoldEnded.follow(command, { holdId: hold.holdId, points: hold.points, allocations: current(account, hold.allocations) }))
+  }
+  return returned
+}
+
 export const accountHandler = handler({ category: 'pointsAccount', projection: accountProjection })
   .handle(OpenAccount, (command, account, h) => {
     if (account.status === null) h.write(AccountOpened.follow(command, { program: programOf(command.data.accountId) }))
@@ -731,14 +756,11 @@ export const accountHandler = handler({ category: 'pointsAccount', projection: a
     h.write(refund(command, account, redemption, nowOf(h)))
   })
   .handle(Adjust, (command, account, h) => {
-    const now = nowOf(h)
-    const { points, adjustmentId, expiryTime } = command.data
-    let reason = statusReason(account, false)
+    const { points, expiryTime } = command.data
+    let reason = statusReason(account, false) ?? adjustmentReason(command, account)
     let items: Allocation[] | null = []
-    if (!reason && (points === 0 || (points > 0 && expiryTime === null))) reason = 'invalid_points'
-    if (!reason && (account.adjustments.includes(adjustmentId) || findLot(account, adjustmentId))) reason = 'duplicate_adjustment'
     if (!reason && points < 0) {
-      items = allocate(account, -points, (lot) => !lot.reversed && lot.remaining > 0 && !hasExpired(lot, now))
+      items = removable(account, -points, nowOf(h))
       if (!items) reason = 'insufficient_points'
     }
     if (reason) return void h.reject(AdjustmentRejected, command, { reason })
@@ -747,11 +769,7 @@ export const accountHandler = handler({ category: 'pointsAccount', projection: a
   .handle(Expire, (command, account, h) => {
     if (account.status === null || account.status === 'closed') return
     const now = nowOf(h)
-    const returned = new Map<string, number>()
-    for (const hold of account.holds.filter((item) => hasEnded(item, now))) {
-      for (const item of hold.allocations) returned.set(item.lotId, (returned.get(item.lotId) ?? 0) + item.points)
-      h.write(HoldEnded.follow(command, { holdId: hold.holdId, points: hold.points, allocations: current(account, hold.allocations) }))
-    }
+    const returned = endHolds(command, account, h)
     for (const lot of account.lots) {
       const points = lot.remaining + (returned.get(lot.lotId) ?? 0)
       if (!lot.reversed && points > 0 && hasExpired(lot, now)) h.write(PointsExpired.follow(command, { lotId: lot.lotId, points }))

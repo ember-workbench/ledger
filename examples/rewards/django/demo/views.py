@@ -43,6 +43,10 @@ def accounts(request: HttpRequest) -> JsonResponse:
     return JsonResponse({"data": BalancesView.all()})
 
 
+def _is_day_count(value: Any) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= 3650
+
+
 @csrf_exempt
 def demo_clock(request: HttpRequest) -> JsonResponse:
     if request.method == "GET":
@@ -55,7 +59,7 @@ def demo_clock(request: HttpRequest) -> JsonResponse:
         days = json.loads(request.body or b"{}").get("days")
     except (ValueError, AttributeError):
         return _problem(400, "bad-request", "The body is not a JSON object")
-    if not isinstance(days, int) or isinstance(days, bool) or not 0 <= days <= 3650:
+    if not _is_day_count(days):
         return _problem(400, "bad-request", "days is a whole number from 0 to 3650")
     sent = host.advance(days)
     return JsonResponse({"data": {"now": time(clock.now()), "sent": sent}})
