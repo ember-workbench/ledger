@@ -259,11 +259,22 @@ describe('LedgerClient presenters', () => {
   })
 
   it('keeps the value and gives the error of a failed read', async () => {
-    const { client } = setup()
-    const watch = client.watch(Account, 'nobody', () => undefined)
+    const { ledger } = setup()
+    ledger.presenter(Account, 'a1', { balance: 10 })
+    let fails = false
+    const client = new LedgerClient(
+      ledger.clientOptions({ fetch: (request) => (fails ? Promise.resolve(new Response(null, { status: 503 })) : ledger.fetch(request)) }),
+    )
+    const watch = client.watch(Account, 'a1', () => undefined)
+    await flush()
+    expect(watch.state).toMatchObject({ status: 'loaded', value: { data: { balance: 10 } } })
+    fails = true
+    ledger.presenter(Account, 'a1', { balance: 15 })
     await flush()
     expect(watch.state.status).toBe('error')
     expect(watch.state.error).toBeInstanceOf(LedgerHttpError)
+    expect(watch.state.value?.data).toEqual({ balance: 10 })
+    watch.stop()
   })
 })
 

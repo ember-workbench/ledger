@@ -139,6 +139,9 @@ describe('the demo, with the server in the page', () => {
 
   it('shows points that expire: points that expire in 12 hours, then one day later', async () => {
     const { page, errors } = await newPage(browser)
+    // The liability has one row for each month (UTC). On the last day of a month, one day later is
+    // in the next row, so the page starts in the middle of a month.
+    await page.clock.install({ time: new Date('2026-06-10T12:00:00Z') })
     await open(page, 'wallet?user=ada')
     expect(await run(page, '[data-test-open]')).toBe('accepted')
 

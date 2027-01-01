@@ -50,9 +50,24 @@ def test_replay_prints_the_entity_after_each_message(tools: Tools) -> None:
     assert [row["entity"]["balance"] for row in rows] == [0, 0, 10, 10]
 
 
-def test_drop_snapshots_counts_the_entities(tools: Tools) -> None:
+def test_drop_snapshots_drops_them_and_counts_the_entities_that_had_one(tools: Tools) -> None:
+    # The account keeps a snapshot after each 10 messages.
+    for number in range(2, 11):
+        data = {"accountId": "a1", "depositId": f"d{number}", "amount": 10}
+        assert tools.runtime.send_command("account.deposit", data=data, id=f"s{number}").status == "accepted"
+
+    def last() -> str | None:
+        message = tools.runtime.message_store.last_message("account:snapshot-a1")
+        return message.type if message else None
+
+    assert last() == "ledger.snapshot"
     tools.drop_snapshots("account")
-    assert output(tools) == "ledger: dropped the snapshots of 0 entities\n"
+    assert last() == "ledger.snapshot_dropped"
+    tools.drop_snapshots("account")
+    assert output(tools).splitlines() == [
+        "ledger: dropped the snapshots of 1 entity",
+        "ledger: dropped the snapshots of 0 entities",
+    ]
 
 
 def test_rebuild_and_rewind_name_a_view(tools: Tools) -> None:

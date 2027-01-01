@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { main } from '../src/cli.js'
-import { ConfigurationError, groupMember, MemoryStore, type Runtime } from '../src/index.js'
+import { ConfigurationError, Consumer, groupMember, MemoryStore, type Runtime } from '../src/index.js'
 import { Tools } from '../src/tools.js'
 import { accountRuntime } from './support/account.js'
 import { runtime as cliRuntime } from './support/cli-runtime.js'
@@ -35,14 +35,26 @@ describe('the tools of the CLI', () => {
     expect(lines.map((line) => JSON.parse(line).entity.balance)).toEqual([0, 0, 10, 10])
   })
 
-  it('counts the entities of a snapshot drop', async () => {
+  it('drops the snapshots, and counts the entities that had one', async () => {
+    // The account keeps a snapshot after each 10 messages.
+    for (let n = 2; n <= 10; n++) {
+      const data = { accountId: 'a1', depositId: `d${n}`, amount: 10 }
+      expect((await runtime.sendCommand('account.deposit', { id: `s${n}`, data })).status).toBe('accepted')
+    }
+    const last = async () => (await runtime.messageStore.lastMessage('account:snapshot-a1'))?.type
+    expect(await last()).toBe('ledger.snapshot')
     await tools.dropSnapshots('account')
-    expect(lines).toEqual(['ledger: dropped the snapshots of 0 entities'])
+    expect(await last()).toBe('ledger.snapshot_dropped')
+    await tools.dropSnapshots('account')
+    expect(lines).toEqual(['ledger: dropped the snapshots of 1 entity', 'ledger: dropped the snapshots of 0 entities'])
   })
 
   it('rebuilds and rewinds a view by name', async () => {
+    const consumer = () => new Consumer({ messageStore: runtime.messageStore, category: 'account', name: 'account_activity' })
     await tools.rebuild('account_activity')
+    await consumer().seek(7)
     await tools.rewind('account_activity')
+    expect(await consumer().position()).toBe(1)
     expect(lines).toEqual([
       'ledger: 1 event applied to account_activity',
       'ledger: the consumers named account_activity start again from the first message',
