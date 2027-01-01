@@ -25,7 +25,7 @@ line-length = 130
 target-version = "py311"
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "UP", "B", "BLE"]
+select = ["E", "F", "I", "UP", "B", "BLE", "S110", "S113", "S602", "ASYNC251"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["rewards", "demo"]
