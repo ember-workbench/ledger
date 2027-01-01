@@ -7,4 +7,5 @@ gem "ledger-rails", path: "../../../ruby/ledger-rails"
 gem "minitest", "~> 5.25"
 gem "puma", "~> 7.1"
 gem "rake", "~> 13.2"
+gem "rubocop", "~> 1.71", require: false
 gem "sqlite3", "~> 2.1"

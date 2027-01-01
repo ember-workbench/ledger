@@ -46,6 +46,7 @@ jobs:
           ruby-version: "3.3"
           bundler-cache: true
           working-directory: ruby/ledger-rails
+      - run: bundle exec rubocop
       - run: bundle exec rake test
 
   site:
@@ -100,6 +101,7 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build
@@ -150,6 +152,7 @@ jobs:
       - run: uv sync --all-packages --locked
       - run: uv run ruff check
       - run: uv run ruff format --check
+      - run: uv run ruff check ../examples/rewards/django
       - run: uv run mypy
       - run: uv run pytest
       - name: Django 5.2
@@ -169,6 +172,8 @@ jobs:
           ruby-version: "3.3"
           bundler-cache: true
           working-directory: examples/rewards/rails
+      - run: bundle exec rubocop
+        working-directory: examples/rewards/rails
       - run: bundle exec rake test
         working-directory: examples/rewards/rails
       - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0

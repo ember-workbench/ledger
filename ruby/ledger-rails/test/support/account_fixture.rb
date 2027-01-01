@@ -401,11 +401,11 @@ module AccountFixture
   end
 
   # A runtime with empty views.
-  def self.runtime(message_store, **options)
+  def self.runtime(message_store, **)
     AccountBalances.clear
     AccountActivity.clear
     Ledger::Runtime.new(message_store: message_store, handlers: [Handler, TransferHandler], presenters: [PRESENTER],
                         views: [AccountBalances, AccountActivity], processes: [TransferProcess],
-                        clocks: [TouchClock], **options)
+                        clocks: [TouchClock], **)
   end
 end

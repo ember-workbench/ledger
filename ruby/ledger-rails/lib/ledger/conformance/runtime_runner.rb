@@ -14,7 +14,7 @@ module Ledger
     #
     # `clock` is the clock of the runtime, for the `time` step: a Ledger::Testing::FixedClock that
     # the runtime factory gives to the runtime.
-    class RuntimeRunner
+    class RuntimeRunner # rubocop:disable Metrics/ClassLength -- one class in each language: the three are easy to compare
       # Each operation has a private method `step_<operation>`, which gets the arguments of the step.
       OPERATIONS = %w[send time consume result entity present stream write_raw compare_entity causation contract
                       run_host rewind shared_position view rebuild_view clock cloud_event streams read replay
@@ -119,8 +119,8 @@ module Ledger
 
       def step_send(args)
         interfere(args["interfere"].to_i)
-        result = begin
-          send_command(args)
+        begin
+          result = send_command(args)
         rescue Failure
           raise
         rescue StandardError => e
@@ -222,8 +222,8 @@ module Ledger
       # Runs the consumers of a host until a run reads no message. A member that the group does not
       # have gives an error.
       def step_run_host(args)
-        host = begin
-          host_of(args)
+        begin
+          host = host_of(args)
         rescue ConfigurationError => e
           return { "status" => "error", "error" => e.message }
         end

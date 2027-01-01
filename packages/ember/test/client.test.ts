@@ -285,7 +285,7 @@ describe('dovetailTopics', () => {
       queueMicrotask(() => ledger.finish(run.clientId, { status: 'accepted' }))
       return { status: 'pending' }
     })
-    let connection: Parameters<typeof dovetailTopics>[0] | undefined
+    let connection: Parameters<typeof dovetailTopics>[0] | undefined = undefined
     const topics = dovetailTopics(() => (typeof connection === 'function' ? connection() : connection))
     const client = new LedgerClient(ledger.clientOptions({ topics, waitMs: 1_000 }))
     // No connection yet: the client reads the result after the subscribe.

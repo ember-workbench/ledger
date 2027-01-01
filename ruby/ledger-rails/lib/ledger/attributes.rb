@@ -98,6 +98,7 @@ module Ledger
       base.extend(ClassMethods)
     end
 
+    # The methods that a class with attributes gets.
     module ClassMethods
       def attributes
         @attributes ||= superclass.respond_to?(:attributes) ? superclass.attributes.dup : {}
@@ -140,13 +141,16 @@ module Ledger
       def contract_fields
         attributes.values.map do |attribute|
           field = { "name" => attribute.key, "type" => attribute.json_type }
-          field["of"] = attribute.type.respond_to?(:name) ? attribute.type.name.to_s.split("::").last : attribute.type.to_s if attribute.array || attribute.type.is_a?(Class)
+          field["of"] = Attributes.type_name(attribute.type) if attribute.array || attribute.type.is_a?(Class)
           field["required"] = true if attribute.required
           field["enum"] = attribute.enum.map(&:to_s) if attribute.enum
           field
         end
       end
     end
+
+    # The name of an attribute type in the contract.
+    def self.type_name(type) = type.respond_to?(:name) ? type.name.to_s.split("::").last : type.to_s
 
     def self.schema_for(attribute)
       one = attribute.type.is_a?(Class) ? class_schema(attribute.type) : SCHEMAS.fetch(attribute.type, {}).dup
@@ -160,9 +164,7 @@ module Ledger
     def initialize(**values)
       assign_defaults
       values.each do |name, value|
-        unless self.class.attributes.key?(name.to_sym)
-          raise ArgumentError, "#{self.class.name} has no attribute #{name}"
-        end
+        raise ArgumentError, "#{self.class.name} has no attribute #{name}" unless self.class.attributes.key?(name.to_sym)
 
         public_send("#{name}=", value)
       end

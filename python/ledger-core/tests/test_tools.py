@@ -85,7 +85,9 @@ def test_contract_writes_the_file(tools: Tools, tmp_path: Path) -> None:
     path = tmp_path / "contract.json"
     tools.contract(path, "test")
     assert output(tools) == f"ledger: wrote {path}\n"
-    assert "commands" in json.loads(path.read_text())
+    written = json.loads(path.read_text())
+    assert written["server"] == "test"
+    assert "commands" in written
 
 
 def test_conformance_runs_the_store_suite(tools: Tools) -> None:

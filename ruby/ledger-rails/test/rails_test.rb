@@ -91,7 +91,7 @@ class RailsTest < ActionDispatch::IntegrationTest
     assert_equal 201, response.status
     result = result_of(document)
     assert_equal "accepted", result["status"]
-    assert_equal ["points.opened"], result["events"].map { |event| event["type"] }
+    assert_equal(["points.opened"], result["events"].map { |event| event["type"] })
     assert_equal "ledger.command.#{client_id}", result["topic"]
     assert_equal "/ledger/commands/#{client_id}", result["location"]
 
@@ -145,7 +145,7 @@ class RailsTest < ActionDispatch::IntegrationTest
     assert_equal 201, response.status
     assert_equal "rejected", second["status"]
     assert_equal "duplicate_reference", second["reason"]
-    assert_equal ["points.credit_rejected"], second["events"].map { |event| event["type"] }
+    assert_equal(["points.credit_rejected"], second["events"].map { |event| event["type"] })
   end
 
   def test_scribe_checks_the_arguments_the_needs_and_the_policy
@@ -179,10 +179,10 @@ class RailsTest < ActionDispatch::IntegrationTest
     get "/ledger/commands/#{client_id}", headers: { "X-User" => "alice" }
     body = JSON.parse(response.body)
     assert_equal "accepted", body["status"]
-    assert_equal ["points.debited"], body["events"].map { |event| event["type"] }
+    assert_equal(["points.debited"], body["events"].map { |event| event["type"] })
 
     published = LedgerDummy::PUBLISHER.on("ledger.command.#{client_id}")
-    assert_equal ["accepted"], published.map { |payload| payload["status"] }
+    assert_equal(["accepted"], published.map { |payload| payload["status"] })
   end
 
   def test_the_result_of_a_command_is_only_for_its_user
@@ -204,8 +204,9 @@ class RailsTest < ActionDispatch::IntegrationTest
       refute Ledger::Rails.command_allowed?("guest", result.command_id)
       refute Ledger::Rails.authorize_topic("guest", "ledger.command.#{result.command_id}")
     end
-    Ledger::Rails.configure { |config| config.user_id = ->(user) { user.size } }
-    mine = Ledger::Rails.runtime.send_command("points.open", data: { "accountId" => "a2", "owner" => "x" }, metadata: { "userId" => 5 })
+    Ledger::Rails.configure { |config| config.user_id = :size.to_proc }
+    data = { "accountId" => "a2", "owner" => "x" }
+    mine = Ledger::Rails.runtime.send_command("points.open", data: data, metadata: { "userId" => 5 })
     assert Ledger::Rails.command_allowed?("alice", mine.command_id)
   ensure
     Ledger::Rails.configure { |config| config.user_id = user_id }
@@ -269,7 +270,7 @@ class RailsTest < ActionDispatch::IntegrationTest
   def test_an_inline_view_writes_in_the_transaction_of_the_events
     open_account("a5")
     run_command("points.credit", arguments: { creditId: "r5", points: 30 }, context: { points_account: "a5" })
-    assert_equal [30, 2], Points::BalanceRow.find_by!(account_id: "a5").then { |row| [row.balance, row.version] }
+    assert_equal([30, 2], Points::BalanceRow.find_by!(account_id: "a5").then { |row| [row.balance, row.version] })
 
     runtime = Ledger::Rails.runtime
     ActiveRecord::Base.transaction do
@@ -317,9 +318,9 @@ class RailsTest < ActionDispatch::IntegrationTest
       Rake::Task["ledger:streams"].execute(Rake::TaskArguments.new([:category], ["points"]))
     end
     output, = capture_io do
-      Rake::Task["ledger:read"].execute(Rake::TaskArguments.new(%i[name position limit], ["points-a8", "2"]))
+      Rake::Task["ledger:read"].execute(Rake::TaskArguments.new(%i[name position limit], %w[points-a8 2]))
     end
-    assert_equal %w[points.credited ledger.handled], output.lines.map { |line| JSON.parse(line)["type"] }
+    assert_equal(%w[points.credited ledger.handled], output.lines.map { |line| JSON.parse(line)["type"] })
     output, = capture_io do
       Rake::Task["ledger:replay"].execute(Rake::TaskArguments.new([:stream], ["points-a8"]))
     end
@@ -366,18 +367,18 @@ class RailsTest < ActionDispatch::IntegrationTest
     get "/ledger/inspect/streams/points-a9", params: { position: "2" }, headers: { "X-User" => "admin" }
     assert_response 200
     body = JSON.parse(response.body)
-    assert_equal %w[points.credited ledger.handled], body["messages"].map { |message| message["type"] }
+    assert_equal(%w[points.credited ledger.handled], body["messages"].map { |message| message["type"] })
     assert_equal "2", body["messages"].first["position"]
-    assert_equal [0, 0, 4, 4], body["entities"].map { |row| row["entity"]["balance"] }
+    assert_equal([0, 0, 4, 4], body["entities"].map { |row| row["entity"]["balance"] })
 
     get "/ledger/inspect/streams/points:command-a9", headers: { "X-User" => "admin" }
     body = JSON.parse(response.body)
-    assert_equal %w[points.open points.credit], body["messages"].map { |message| message["type"] }
+    assert_equal(%w[points.open points.credit], body["messages"].map { |message| message["type"] })
     assert_nil body["entities"]
 
     get "/ledger/inspect/categories/points", headers: { "X-User" => "admin" }
-    assert_equal [{ "streamName" => "points-a9", "version" => "3" }],
-                 JSON.parse(response.body)["streams"].map { |row| row.slice("streamName", "version") }
+    assert_equal([{ "streamName" => "points-a9", "version" => "3" }],
+                 JSON.parse(response.body)["streams"].map { |row| row.slice("streamName", "version") })
 
     get "/ledger/inspect/streams/points-a9", params: { limit: "x" }, headers: { "X-User" => "admin" }
     assert_response 400
@@ -386,7 +387,7 @@ class RailsTest < ActionDispatch::IntegrationTest
   def test_the_host_is_a_ledger_host
     host = Ledger::Rails::Host.new
     assert_kind_of Ledger::Host, host
-    assert_equal ["points:command"], host.consumers.map { |(consumer, _)| consumer.category }
+    assert_equal(["points:command"], host.consumers.map { |(consumer, _)| consumer.category })
   end
 
   def test_topics_are_published_after_the_commit
@@ -395,8 +396,8 @@ class RailsTest < ActionDispatch::IntegrationTest
       Ledger::Rails.runtime.send_command("points.open", data: { "accountId" => "a2", "owner" => "alice" })
       assert_empty publications
     end
-    assert_equal ["ledger.command.", "ledger.entity.points-a2"],
-                 publications.map { |(topic, _)| topic.start_with?("ledger.command.") ? "ledger.command." : topic }
+    assert_equal(["ledger.command.", "ledger.entity.points-a2"],
+                 publications.map { |(topic, _)| topic.start_with?("ledger.command.") ? "ledger.command." : topic })
   end
 
   def test_a_publisher_that_fails_after_the_commit_does_not_fail_the_request
@@ -416,7 +417,7 @@ class RailsTest < ActionDispatch::IntegrationTest
     end
     assert_equal %w[command entity command entity], published
     assert_equal 4, warnings.scan("[ledger] publish failed: the publisher is down").size
-    assert_equal [1, 1], %w[a10 a11].map { |id| Ledger::Rails.runtime.message_store.stream_version("points-#{id}") }
+    assert_equal([1, 1], %w[a10 a11].map { |id| Ledger::Rails.runtime.message_store.stream_version("points-#{id}") })
   ensure
     Ledger::Rails.configure { |config| config.publisher = LedgerDummy::PUBLISHER }
   end
@@ -468,7 +469,7 @@ class RailsTest < ActionDispatch::IntegrationTest
   def test_the_contract_matches_its_schema
     contract = JSON.parse(Ledger::Contract.new(Ledger::Rails.runtime).to_json)
     schema = JSONSchemer.schema(Pathname.new(File.join(Ledger::Conformance.root, "contract.schema.json")))
-    assert_empty schema.validate(contract).map { |error| error["error"] }
+    assert_empty(schema.validate(contract).map { |error| error["error"] })
 
     credit = contract["commands"].find { |command| command["type"] == "points.credit" }
     assert_equal({ "category" => "creditReference", "field" => "creditId" }, credit["reservation"])

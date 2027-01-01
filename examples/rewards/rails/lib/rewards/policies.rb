@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+# The policies of the demo: who can send a command.
 module Rewards
   # A user of the demo. A member has the ID of the member; the admin has `admin: true`.
   DemoUser = Data.define(:id, :admin) do

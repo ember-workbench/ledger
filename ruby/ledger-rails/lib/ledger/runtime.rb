@@ -15,7 +15,7 @@ module Ledger
   #    version -1. A second command with the same key is rejected.
   # 4. The expected version. The events of a command are written with the version of the entity
   #    that the handler read. On a conflict, the handler runs again, up to `max_attempts` times.
-  class Runtime
+  class Runtime # rubocop:disable Metrics/ClassLength -- one class in each language: the three are easy to compare
     HANDLED_TYPE = "ledger.handled"
     RESERVED_TYPE = "ledger.reserved"
     INTERNAL_TYPES = [HANDLED_TYPE, RESERVED_TYPE, Store::SNAPSHOT_TYPE].freeze
@@ -222,9 +222,8 @@ module Ledger
     # Handles the commands of one entity in order, up to and including `command_data` (check 2).
     # Gives [:done or :unfinished, the number of attempts].
     def handle_through(command_data)
-      category = StreamName.entity_category(command_data.category)
       entity_id = StreamName.id(command_data.stream_name)
-      store = store_for(category)
+      store = store_for(StreamName.entity_category(command_data.category))
       attempts = 0
       conflicts = 0
 

@@ -15,7 +15,7 @@ module Ledger
     # A table of the streams of a category: name, version, the type and time of the last message.
     def streams(category)
       rows = @inspector.streams(category).map { |row| row.values_at("streamName", "version", "type", "time") }
-      table(%w[stream version last\ type last\ time], rows)
+      table(["stream", "version", "last type", "last time"], rows)
       0
     end
 
@@ -41,7 +41,7 @@ module Ledger
 
     def rebuild(view_name)
       count = @runtime.rebuild_view(view_name)
-      @out.puts "ledger: #{count} #{count == 1 ? "event" : "events"} applied to #{view_name}"
+      @out.puts "ledger: #{count} #{count == 1 ? 'event' : 'events'} applied to #{view_name}"
       0
     end
 

@@ -67,36 +67,38 @@ export class Rows {
   }
 }
 
-/** How an event changes the balance, the reserved points and the debt of an account. */
-export function changes(event: Message<any>): [number, number, number] {
-  const data = event.data
-  switch (event.type) {
-    case PointsEarned.type:
-    case RedemptionRefunded.type:
-      return [data.points - data.debtPaid, 0, -data.debtPaid]
-    case PointsRedeemed.type:
-      return [-data.points, data.holdId ? -data.points : 0, 0]
-    case PointsReserved.type:
-      return [0, data.points, 0]
-    case ReservationReleased.type:
-    case HoldEnded.type:
-      return [0, -data.points, 0]
-    case EarnReversed.type: {
+/** A change of the balance, the reserved points and the debt of an account. */
+type Changes = [balance: number, reserved: number, debt: number]
+
+const paidChanges = ({ data }: Message<any>): Changes => [data.points - data.debtPaid, 0, -data.debtPaid]
+const added = ({ data }: Message<any>): Changes => [data.points, 0, 0]
+const removed = ({ data }: Message<any>): Changes => [-data.points, 0, 0]
+const holdReturned = ({ data }: Message<any>): Changes => [0, -data.points, 0]
+
+const CHANGES = new Map<string, (event: Message<any>) => Changes>([
+  [PointsEarned.type, paidChanges],
+  [RedemptionRefunded.type, paidChanges],
+  [PointsRedeemed.type, ({ data }) => [-data.points, data.holdId ? -data.points : 0, 0]],
+  [PointsReserved.type, ({ data }) => [0, data.points, 0]],
+  [ReservationReleased.type, holdReturned],
+  [HoldEnded.type, holdReturned],
+  [
+    EarnReversed.type,
+    (event) => {
       const held = heldPoints(event)
-      return [-(data.points + held), -held, data.debt]
-    }
-    case PointsAdjusted.type:
-    case TransferReceived.type:
-    case TransferReturned.type:
-      return [data.points, 0, 0]
-    case PointsExpired.type:
-    case PointsForfeited.type:
-    case TransferSent.type:
-      return [-data.points, 0, 0]
-    default:
-      return [0, 0, 0]
-  }
-}
+      return [-(event.data.points + held), -held, event.data.debt]
+    },
+  ],
+  [PointsAdjusted.type, added],
+  [TransferReceived.type, added],
+  [TransferReturned.type, added],
+  [PointsExpired.type, removed],
+  [PointsForfeited.type, removed],
+  [TransferSent.type, removed],
+])
+
+/** How an event changes the balance, the reserved points and the debt of an account. */
+export const changes = (event: Message<any>): Changes => CHANGES.get(event.type)?.(event) ?? [0, 0, 0]
 
 /** The statement kind of each event type, and the field of its reference. */
 export const KINDS = new Map<EventType<any>, [string, string | null]>([
@@ -211,53 +213,70 @@ const takeLots = (row: Row, items: Allocation[]) =>
     items.map((item) => allocation(item.lotId, -item.points)),
   )
 
-const expiringChange = (row: Row, event: Message<any>) => {
-  const data = event.data
-  switch (event.type) {
-    case PointsEarned.type:
-      return addLots(row, [allocation(data.reference, data.points - data.debtPaid, data.expiryTime)])
-    case PointsRedeemed.type:
+const returnHold = (row: Row, data: any) => {
+  delete row['holds'][data.holdId]
+  addLots(row, data.allocations)
+}
+const addTransferred = (row: Row, data: any) => addLots(row, data.lots)
+
+/** How an event of each type changes the lots and the holds of an account. */
+const LOT_CHANGES = new Map<string, (row: Row, data: any) => void>([
+  [PointsEarned.type, (row, data) => addLots(row, [allocation(data.reference, data.points - data.debtPaid, data.expiryTime)])],
+  [
+    PointsRedeemed.type,
+    (row, data) => {
       if (data.holdId) delete row['holds'][data.holdId]
       else takeLots(row, data.allocations)
-      return
-    case PointsReserved.type:
+    },
+  ],
+  [
+    PointsReserved.type,
+    (row, data) => {
       takeLots(row, data.allocations)
       row['holds'][data.holdId] = { points: data.points, endTime: data.endTime }
-      return
-    case ReservationReleased.type:
-    case HoldEnded.type:
-      delete row['holds'][data.holdId]
-      return addLots(row, data.allocations)
-    case EarnReversed.type:
+    },
+  ],
+  [ReservationReleased.type, returnHold],
+  [HoldEnded.type, returnHold],
+  [
+    EarnReversed.type,
+    (row, data) => {
       delete row['lots'][data.reference]
       for (const held of data.held) if (row['holds'][held.holdId]) row['holds'][held.holdId].points -= held.points
-      return
-    case RedemptionRefunded.type:
-      return addLots(row, [...data.allocations, ...data.newLots])
-    case PointsAdjusted.type:
-      if (data.points > 0) return addLots(row, [allocation(data.adjustmentId, data.points, data.expiryTime)])
-      return takeLots(row, data.allocations)
-    case PointsExpired.type:
-      return takeLots(row, [allocation(data.lotId, data.points)])
-    case ExpiryExtended.type:
+    },
+  ],
+  [RedemptionRefunded.type, (row, data) => addLots(row, [...data.allocations, ...data.newLots])],
+  [
+    PointsAdjusted.type,
+    (row, data) => {
+      if (data.points > 0) addLots(row, [allocation(data.adjustmentId, data.points, data.expiryTime)])
+      else takeLots(row, data.allocations)
+    },
+  ],
+  [PointsExpired.type, (row, data) => takeLots(row, [allocation(data.lotId, data.points)])],
+  [
+    ExpiryExtended.type,
+    (row, data) => {
       if (row['lots'][data.lotId]) row['lots'][data.lotId].expiryTime = data.expiryTime
-      return
-    case PointsForfeited.type:
+    },
+  ],
+  [
+    PointsForfeited.type,
+    (row) => {
       row['lots'] = {}
       row['holds'] = {}
-      return
-    case TransferSent.type:
-      return takeLots(row, data.allocations)
-    case TransferReceived.type:
-    case TransferReturned.type:
-      return addLots(row, data.lots)
-  }
-}
+    },
+  ],
+  [TransferSent.type, (row, data) => takeLots(row, data.allocations)],
+  [TransferReceived.type, addTransferred],
+  [TransferReturned.type, addTransferred],
+])
 
 export const expiringLotsView = applyEach(
   view({ name: 'rewards_expiring_lots', reads: ['pointsAccount'], mode: 'inline', clear: () => expiringRows.clear() }),
   [...KINDS.keys(), ExpiryExtended],
-  (event) => expiringRows.change(event.data.accountId, event, { lots: {}, holds: {} }, (row) => expiringChange(row, event)),
+  (event) =>
+    expiringRows.change(event.data.accountId, event, { lots: {}, holds: {} }, (row) => LOT_CHANGES.get(event.type)?.(row, event.data)),
 )
 
 const byKeys =

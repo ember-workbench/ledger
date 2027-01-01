@@ -6,6 +6,7 @@ require "test_helper"
 class AttributesTest < Minitest::Test
   class Label
     include Ledger::Attributes
+
     attribute :text, :string
   end
 
@@ -19,6 +20,7 @@ class AttributesTest < Minitest::Test
 
   class Parcel
     include Ledger::Attributes
+
     attribute :name, :string, required: true
     attribute :weight, :integer
     attribute :ratio, :number

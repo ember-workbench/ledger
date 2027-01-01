@@ -123,23 +123,30 @@ def test_the_member_and_the_size_of_one_host_are_optional() -> None:
     assert consumer(store, 2, 3).position_stream == f"{SHARED}+2of3"
 
 
-def test_a_member_uses_the_start_of_the_member_that_wrote_it_first() -> None:
+@pytest.mark.parametrize("before", [[], [{"position": 5}]], ids=["an empty shared stream", "a position with no group"])
+def test_a_member_uses_the_start_of_the_member_that_wrote_it_first(before: list[dict[str, Any]]) -> None:
     class Racing(MemoryStore):
         """Another member starts the group between the read and the first write of this member."""
 
-        raced = False
+        raced = True
 
         def write(self, messages: Sequence[MessageData], stream_name: str, expected_version: int | None = None) -> int:
-            if expected_version is not None and not self.raced:
+            if stream_name == SHARED and not self.raced:
                 self.raced = True
                 consumer(self, 1, 2).position()
             return super().write(messages, stream_name, expected_version)
 
     store = Racing()
-    write(store, 5)
-    assert consumer(store, 0, 2).position() == 6
-    assert data_of(store, SHARED) == [{"position": 5}, {"position": 5, "groupSize": 2}]
-    assert data_of(store, f"{SHARED}+0of2") == [{"position": 5, "groupStart": 1}]
+    for data in before:
+        write(store, data["position"])
+    position = before[-1]["position"] if before else 0
+    store.raced = False
+    assert consumer(store, 0, 2).position() == position + 1
+    assert store.raced
+    # The group has one start, and each member follows it.
+    assert data_of(store, SHARED) == [*before, {"position": position, "groupSize": 2}]
+    for member in (0, 1):
+        assert data_of(store, f"{SHARED}+{member}of2") == [{"position": position, "groupStart": len(before)}]
 
 
 def test_a_member_starts_again_on_an_empty_message_store() -> None:

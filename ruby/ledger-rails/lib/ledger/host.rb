@@ -59,7 +59,8 @@ module Ledger
         reader.wait_readable(interval) if counts.values.sum.zero?
       end
     ensure
-      wake, @wake = @wake, nil
+      wake = @wake
+      @wake = nil
       [reader, wake].compact.each(&:close)
     end
 

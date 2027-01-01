@@ -1,0 +1,16 @@
+inherit_from: ../../../ruby/ledger-rails/.rubocop.yml
+
+# RuboCop reads an inherited path from the folder of its own file, so these paths are here again.
+AllCops:
+  Exclude:
+    - vendor/**/*
+    - tmp/**/*
+
+Metrics:
+  Exclude:
+    - test/**/*
+
+# One short class for each message. Its type is its name, and ../domain.md describes it.
+Style/Documentation:
+  Exclude:
+    - lib/rewards/messages.rb

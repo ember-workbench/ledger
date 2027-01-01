@@ -57,8 +57,7 @@ module Ledger
 
         def add_indexes(connection, table_name)
           connection.add_index table_name, :message_id, unique: true, name: "#{table_name}_message_id"
-          connection.add_index table_name, %i[stream_name position], unique: true,
-                                                                    name: "#{table_name}_stream_position"
+          connection.add_index table_name, %i[stream_name position], unique: true, name: "#{table_name}_stream_position"
           connection.add_index table_name, %i[category global_position], name: "#{table_name}_category"
           connection.add_index table_name, :causation_id, name: "#{table_name}_causation_id"
         end
@@ -191,7 +190,8 @@ module Ledger
       end
 
       def rows(scope)
-        scope.pluck(*COLUMNS).map do |global_position, id, stream_name, position, type, data, metadata, time|
+        scope.pluck(*COLUMNS).map do |row|
+          global_position, id, stream_name, position, type, data, metadata, time = row
           MessageData.new(id: id, type: type, stream_name: stream_name, position: position,
                           global_position: global_position, data: data, metadata: metadata, time: time&.utc)
         end

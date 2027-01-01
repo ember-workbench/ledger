@@ -32,6 +32,7 @@ module Rewards
     def debit_key = [expiry_time.to_s, earned_time.to_s, lot_id.to_s]
   end
 
+  # Points that an order keeps until a capture, a release or the end time.
   class Hold
     include Ledger::Attributes
 
@@ -43,6 +44,7 @@ module Rewards
     def ended?(now) = end_time <= now
   end
 
+  # Points that an order used, with the lots that they came from.
   class Redemption
     include Ledger::Attributes
 

@@ -9,10 +9,10 @@ Run the gate of each part that you change.
 
 | Part | Command |
 | --- | --- |
-| Node, the kit check | `pnpm install && pnpm typecheck && pnpm test` |
-| Ruby | `cd ruby/ledger-rails && bundle install && bundle exec rake test` |
-| Python | `cd python && uv sync --all-packages && uv run pytest` |
-| Rewards, Rails | `cd examples/rewards/rails && bundle exec rake test` |
+| Node, the kit check | `pnpm install && pnpm lint && pnpm typecheck && pnpm test` |
+| Ruby | `cd ruby/ledger-rails && bundle install && bundle exec rubocop && bundle exec rake test` |
+| Python | `cd python && uv sync --all-packages && uv run ruff check && uv run pytest` |
+| Rewards, Rails | `cd examples/rewards/rails && bundle exec rubocop && bundle exec rake test` |
 | Rewards, Django | `cd examples/rewards/django && uv run pytest` |
 | Demo app in Chromium | `pnpm --filter rewards-demo-app e2e` |
 | Site | `pnpm site:test && pnpm site:check && pnpm format:site` |

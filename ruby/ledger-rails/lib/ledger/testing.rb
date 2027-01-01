@@ -95,7 +95,7 @@ module Ledger
       end
 
       # Sends a command. Gives its result.
-      def when(command, **options) = runtime.send_command(command, **options)
+      def when(command, **) = runtime.send_command(command, **)
 
       # Runs the consumers of the host until a run reads no message, then the clocks at the time of
       # the clock. Gives the counts of the outcomes.

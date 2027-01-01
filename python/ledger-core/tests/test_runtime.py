@@ -259,6 +259,7 @@ def test_the_contract_of_the_points_domain() -> None:
     ]
     fields = [{"name": "balance", "type": "integer"}, {"name": "status", "type": "string"}]
     assert built["presenters"] == [{"name": "points_account", "category": "points", "fields": fields}]
+    assert built["topics"] == {"command": "ledger.command.{id}", "entity": "ledger.entity.{streamName}"}
     assert "title" not in contract(account.runtime(MemoryStore()))["commands"][0]
     assert contract(runtime)["server"].startswith("ledger-py-core ")
 

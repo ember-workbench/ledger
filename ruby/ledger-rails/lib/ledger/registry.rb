@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+# Event sourcing for Rails: commands, events, entities, projections and consumers.
 module Ledger
   # Finds the class of a message type. Each message class registers its type when it declares it.
   class Registry

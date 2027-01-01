@@ -67,6 +67,7 @@ module Rewards
     end
   end
 
+  # Applies the events of an account to its lots, holds and redemptions.
   class AccountProjection < Ledger::Projection
     entity PointsAccount
 
@@ -210,7 +211,8 @@ module Rewards
     end
   end
 
-  class AccountHandler < Ledger::Handler
+  # Decides the events that a command of an account writes.
+  class AccountHandler < Ledger::Handler # rubocop:disable Metrics/ClassLength -- the same class in each language
     category :points_account
     projection AccountProjection
 
@@ -295,7 +297,9 @@ module Rewards
       reason ||= "duplicate_adjustment" if account.adjustments.include?(command.adjustment_id) ||
                                            account.lot(command.adjustment_id)
       if reason.nil? && command.points.negative?
-        allocations = account.allocate(-command.points) { |lot| !lot.reversed && lot.remaining.positive? && !lot.expired_at?(now) }
+        allocations = account.allocate(-command.points) do |lot|
+          !lot.reversed && lot.remaining.positive? && !lot.expired_at?(now)
+        end
         reason = "insufficient_points" unless allocations
       end
       next reject(AdjustmentRejected, command, reason: reason) if reason
@@ -378,29 +382,21 @@ module Rewards
     # The time of the command, in the form of the data.
     def now = @now ||= Rewards.time(time)
 
+    # The points of a live lot go back to it. The points of another lot pay the debt of a reversed
+    # earn first, and the rest becomes a new lot.
     def refund(account, redemption)
       debt = account.debt
-      debt_paid = 0
-      back = []
-      new_lots = []
-      redemption.allocations.each do |allocation|
-        lot = account.lot(allocation.lot_id)
-        points = allocation.points
-        if lot.reversed
-          pay = [points, debt].min
-          debt -= pay
-          debt_paid += pay
-          points -= pay
-          new_lots << grace_lot(allocation, points, redemption) if points.positive?
-        elsif lot.expired_at?(now)
-          new_lots << grace_lot(allocation, points, redemption)
-        else
-          back << Allocation.new(lot_id: lot.lot_id, points: points, expiry_time: lot.expiry_time)
-        end
+      gone, live = redemption.allocations.partition { |allocation| gone?(account.lot(allocation.lot_id)) }
+      new_lots = gone.filter_map do |allocation|
+        pay = account.lot(allocation.lot_id).reversed ? [allocation.points, debt].min : 0
+        debt -= pay
+        grace_lot(allocation, allocation.points - pay, redemption) if allocation.points > pay
       end
-      RedemptionRefunded.follow(command, points: redemption.points, allocations: back, new_lots: new_lots,
-                                         debt_paid: debt_paid)
+      RedemptionRefunded.follow(command, points: redemption.points, allocations: account.current(live),
+                                         new_lots: new_lots, debt_paid: account.debt - debt)
     end
+
+    def gone?(lot) = lot.reversed || lot.expired_at?(now)
 
     def grace_lot(allocation, points, redemption)
       Allocation.new(lot_id: "#{allocation.lot_id}/refund/#{redemption.redemption_id}", points: points,

@@ -1,12 +1,12 @@
 import { setComponentTemplate } from '@ember/component'
+import templateOnly from '@ember/component/template-only'
 import { precompileTemplate } from '@ember/template-compilation'
-import Component from '@glimmer/component'
 import type { EntityResource } from '@ledger-ts/ember'
 import type { AccountData } from '../commands.js'
 import { shortTime } from '../format.js'
 
 /** The figures and the lots of an account, from the points_account presenter. */
-export default class AccountSummary extends Component<{ Args: { account: EntityResource<AccountData>; accountId: string } }> {}
+const AccountSummary = templateOnly<{ Args: { account: EntityResource<AccountData>; accountId: string } }>()
 
 setComponentTemplate(
   precompileTemplate(
@@ -38,3 +38,5 @@ setComponentTemplate(
   ),
   AccountSummary,
 )
+
+export default AccountSummary
