@@ -5,6 +5,9 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   ruby:
     name: Ruby (memory, SQLite, Postgres, MySQL)
@@ -35,8 +38,10 @@ jobs:
       LEDGER_DATABASE_URL: postgres://postgres:postgres@localhost:5432/ledger_test
       LEDGER_MYSQL_URL: trilogy://ledger:ledger@127.0.0.1:3306/ledger_test
     steps:
-      - uses: actions/checkout@v4
-      - uses: ruby/setup-ruby@v1
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1.353.0
         with:
           ruby-version: "3.3"
           bundler-cache: true
@@ -47,9 +52,11 @@ jobs:
     name: Site (the pages are current, the links resolve, Prettier)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: pnpm
@@ -84,9 +91,11 @@ jobs:
       LEDGER_DATABASE_URL: postgres://postgres:postgres@localhost:5432/ledger_test
       LEDGER_MYSQL_URL: mysql://ledger:ledger@127.0.0.1:3306/ledger_test
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: pnpm
@@ -129,11 +138,13 @@ jobs:
       LEDGER_MYSQL_URL: mysql://ledger:ledger@127.0.0.1:3306/ledger_test
       UV_PYTHON: ${{ matrix.python }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       # mysqlclient builds from source, against the MariaDB connector: libmysqlclient-dev also
       # upgrades the mysql-server of the runner, and its setup fails on the port of the service.
       - run: sudo apt-get update && sudo apt-get install -y libmariadb-dev pkg-config
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
         with:
           enable-cache: true
       - run: uv sync --all-packages --locked
@@ -150,16 +161,18 @@ jobs:
     env:
       LEDGER_PROPERTY_RUNS: "100"
     steps:
-      - uses: actions/checkout@v4
-      - uses: ruby/setup-ruby@v1
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1.353.0
         with:
           ruby-version: "3.3"
           bundler-cache: true
           working-directory: examples/rewards/rails
       - run: bundle exec rake test
         working-directory: examples/rewards/rails
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: pnpm
