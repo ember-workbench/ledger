@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 module Rewards
+  # A transfer of points from one account to another.
   class PointsTransfer < Ledger::Entity
     attribute :id, :string
     attribute :source_id, :string
@@ -12,6 +13,7 @@ module Rewards
     def started? = status == "started"
   end
 
+  # Applies the events of a transfer to its status.
   class TransferProjection < Ledger::Projection
     entity PointsTransfer
 
@@ -33,6 +35,7 @@ module Rewards
     end
   end
 
+  # Decides the events that a command of a transfer writes.
   class TransferHandler < Ledger::Handler
     category :points_transfer
     projection TransferProjection

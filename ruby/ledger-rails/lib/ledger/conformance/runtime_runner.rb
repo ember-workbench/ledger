@@ -14,7 +14,7 @@ module Ledger
     #
     # `clock` is the clock of the runtime, for the `time` step: a Ledger::Testing::FixedClock that
     # the runtime factory gives to the runtime.
-    class RuntimeRunner
+    class RuntimeRunner # rubocop:disable Metrics/ClassLength -- one class in each language: the three are easy to compare
       # Each operation has a private method `step_<operation>`, which gets the arguments of the step.
       OPERATIONS = %w[send time consume result entity present stream write_raw compare_entity causation contract
                       run_host rewind shared_position view rebuild_view clock cloud_event streams read replay

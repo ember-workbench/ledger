@@ -190,7 +190,8 @@ module Ledger
       end
 
       def rows(scope)
-        scope.pluck(*COLUMNS).map do |global_position, id, stream_name, position, type, data, metadata, time|
+        scope.pluck(*COLUMNS).map do |row|
+          global_position, id, stream_name, position, type, data, metadata, time = row
           MessageData.new(id: id, type: type, stream_name: stream_name, position: position,
                           global_position: global_position, data: data, metadata: metadata, time: time&.utc)
         end

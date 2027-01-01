@@ -41,7 +41,7 @@ module Ledger
 
     def rebuild(view_name)
       count = @runtime.rebuild_view(view_name)
-      @out.puts "ledger: #{count} #{count == 1 ? "event" : "events"} applied to #{view_name}"
+      @out.puts "ledger: #{count} #{count == 1 ? 'event' : 'events'} applied to #{view_name}"
       0
     end
 

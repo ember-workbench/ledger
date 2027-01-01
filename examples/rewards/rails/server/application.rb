@@ -18,6 +18,7 @@ require_relative "../lib/rewards"
 
 ENV["DATABASE_URL"] ||= "sqlite3:#{File.expand_path('../tmp/demo.sqlite3', __dir__)}?timeout=10000"
 
+# The server of the demo: its clock, its user, its database and its host.
 module RewardsDemo
   # The time of the demo: the system clock and an offset that POST /rewards/clock moves.
   module Clock
@@ -69,6 +70,7 @@ module RewardsDemo
     end
   end
 
+  # The Rails application of the demo.
   class Application < Rails::Application
     config.root = File.expand_path("..", __dir__)
     config.load_defaults 8.1
@@ -81,37 +83,7 @@ module RewardsDemo
     config.api_only = true
     config.middleware.insert_before 0, RewardsDemo::Cors
   end
-end
 
-require_relative "demo_controller"
-
-Scribe.configure do |config|
-  config.current_user = ->(controller) { RewardsDemo.user(controller.request) }
-  config.user_id = ->(user) { user&.id }
-end
-
-Ledger::Rails.configure do |config|
-  config.handlers = [Rewards::AccountHandler, Rewards::TransferHandler]
-  config.presenters = [Rewards.presenter(allowed: ->(user, id) { RewardsDemo.account_allowed?(user, id) })]
-  config.views = Rewards::VIEWS
-  config.processes = [Rewards::TransferProcess]
-  config.clocks = [Rewards::ExpiryClock]
-  config.clock = -> { RewardsDemo::Clock.now }
-  config.inspect_allowed = ->(user) { Rewards.admin?(user) }
-end
-
-Rails.application.initialize!
-
-Rails.application.routes.draw do
-  mount Scribe::Rails::Engine => "/scribe"
-  mount Ledger::Rails::Engine => "/ledger"
-  get "/rewards/views/:name/:id", to: "rewards_demo/demo#view", constraints: { id: %r{[^/]+} }
-  get "/rewards/accounts", to: "rewards_demo/demo#accounts"
-  get "/rewards/clock", to: "rewards_demo/demo#clock"
-  post "/rewards/clock", to: "rewards_demo/demo#advance"
-end
-
-module RewardsDemo
   # Makes the tables of Scribe and Ledger when they are not there.
   def self.prepare_database!
     require Dir[File.join(Gem.loaded_specs["scribe-rails"].full_gem_path, "db/migrate/*_create_scribe_tables.rb")].first
@@ -161,6 +133,34 @@ module RewardsDemo
       Rails.logger.error("The host stopped: #{e.class}: #{e.message}")
     end
   end
+end
+
+require_relative "demo_controller"
+
+Scribe.configure do |config|
+  config.current_user = ->(controller) { RewardsDemo.user(controller.request) }
+  config.user_id = ->(user) { user&.id }
+end
+
+Ledger::Rails.configure do |config|
+  config.handlers = [Rewards::AccountHandler, Rewards::TransferHandler]
+  config.presenters = [Rewards.presenter(allowed: ->(user, id) { RewardsDemo.account_allowed?(user, id) })]
+  config.views = Rewards::VIEWS
+  config.processes = [Rewards::TransferProcess]
+  config.clocks = [Rewards::ExpiryClock]
+  config.clock = -> { RewardsDemo::Clock.now }
+  config.inspect_allowed = ->(user) { Rewards.admin?(user) }
+end
+
+Rails.application.initialize!
+
+Rails.application.routes.draw do
+  mount Scribe::Rails::Engine => "/scribe"
+  mount Ledger::Rails::Engine => "/ledger"
+  get "/rewards/views/:name/:id", to: "rewards_demo/demo#view", constraints: { id: %r{[^/]+} }
+  get "/rewards/accounts", to: "rewards_demo/demo#accounts"
+  get "/rewards/clock", to: "rewards_demo/demo#clock"
+  post "/rewards/clock", to: "rewards_demo/demo#advance"
 end
 
 FileUtils.mkdir_p(File.expand_path("../tmp", __dir__))

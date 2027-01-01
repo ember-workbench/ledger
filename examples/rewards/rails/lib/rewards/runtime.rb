@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+# The presenter, the runtime and the scenarios of the rewards registry.
 module Rewards
   VIEWS = [BalancesView, StatementView, ExpiringLotsView, LiabilityView].freeze
 
@@ -22,16 +23,16 @@ module Rewards
   end
 
   # A runtime of the rewards registry, with empty views.
-  def self.runtime(message_store, allowed: nil, **options)
+  def self.runtime(message_store, allowed: nil, **)
     VIEWS.each(&:clear)
     Ledger::Runtime.new(message_store: message_store, handlers: [AccountHandler, TransferHandler],
                         presenters: [presenter(allowed: allowed)], views: VIEWS, processes: [TransferProcess],
-                        clocks: [ExpiryClock], **options)
+                        clocks: [ExpiryClock], **)
   end
 
   # The scenarios of the demo (../../scenarios).
   def self.scenarios
-    Dir[File.expand_path("../../../scenarios/*.yaml", __dir__)].sort.flat_map do |file|
+    Dir[File.expand_path("../../../scenarios/*.yaml", __dir__)].flat_map do |file|
       YAML.load_file(file).fetch("cases")
     end
   end

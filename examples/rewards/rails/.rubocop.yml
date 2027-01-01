@@ -9,3 +9,8 @@ AllCops:
 Metrics:
   Exclude:
     - test/**/*
+
+# One short class for each message. Its type is its name, and ../domain.md describes it.
+Style/Documentation:
+  Exclude:
+    - lib/rewards/messages.rb

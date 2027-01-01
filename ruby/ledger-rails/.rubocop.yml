@@ -29,8 +29,14 @@ Metrics/ModuleLength:
   Max: 150
 Metrics/ClassLength:
   Max: 150
+# A keyword names its value at the call, so a long list of keywords is clear.
 Metrics/ParameterLists:
   Max: 6
+  CountKeywordArgs: false
+# The block of a namespace has each of its tasks.
+Metrics/BlockLength:
+  AllowedMethods:
+    - namespace
 
 # `finish` gives one message to the block. Its value tells the read loop to go on: it is not a question.
 Naming/PredicateMethod:

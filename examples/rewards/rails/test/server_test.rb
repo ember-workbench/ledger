@@ -55,7 +55,7 @@ class ServerTest < ActionDispatch::IntegrationTest
     assert_equal "accepted", result["status"]
     assert_equal "ledger.command.#{client_id}", result["topic"]
     assert_equal "/ledger/commands/#{client_id}", result["location"]
-    assert_equal ["AccountOpened"], result["events"].map { |event| event["type"] }
+    assert_equal(["AccountOpened"], result["events"].map { |event| event["type"] })
   end
 
   def test_an_async_command_is_pending_and_the_host_finishes_it
@@ -69,7 +69,7 @@ class ServerTest < ActionDispatch::IntegrationTest
     RewardsDemo.settle
     done = get_json("m1", "/ledger/commands/#{client_id}").last
     assert_equal "accepted", done["status"]
-    assert_equal ["PointsEarned"], done["events"].map { |event| event["type"] }
+    assert_equal(["PointsEarned"], done["events"].map { |event| event["type"] })
   end
 
   def test_the_presenter_and_the_views_are_for_the_member_and_the_admin
@@ -83,15 +83,15 @@ class ServerTest < ActionDispatch::IntegrationTest
     balances = get_json("m1", "/rewards/views/rewards_balances/#{ACCOUNT}").last["data"]
     assert_equal [true, "open", 100], balances.values_at("exists", "status", "balance")
     rows = get_json("m1", "/rewards/views/rewards_statement/#{ACCOUNT}").last.dig("data", "rows")
-    assert_equal [["earned", 100, "o1", 100, START]],
-                 rows.map { |row| row.values_at("kind", "points", "reference", "balance", "time") }
+    assert_equal([["earned", 100, "o1", 100, START]],
+                 rows.map { |row| row.values_at("kind", "points", "reference", "balance", "time") })
     assert_equal 403, get_json("m2", "/rewards/views/rewards_statement/#{ACCOUNT}").first
     assert_equal 403, get_json("m1", "/rewards/views/rewards_liability/gold").first
     assert_equal [{ "month" => "2026-03", "earned" => 100, "redeemed" => 0, "expired" => 0, "outstanding" => 100 }],
                  get_json("admin", "/rewards/views/rewards_liability/gold").last.dig("data", "months")
     assert_equal 404, get_json("admin", "/rewards/views/nothing/x").first
     accounts = get_json("admin", "/rewards/accounts").last["data"]
-    assert_equal [[ACCOUNT, 100]], accounts.map { |row| row.values_at("accountId", "balance") }
+    assert_equal([[ACCOUNT, 100]], accounts.map { |row| row.values_at("accountId", "balance") })
     assert_equal 403, get_json("m1", "/rewards/accounts").first
   end
 
@@ -116,8 +116,8 @@ class ServerTest < ActionDispatch::IntegrationTest
     assert_equal "2026-03-11T10:00:00.000Z", get_json("m1", "/rewards/clock").last.dig("data", "now")
     assert_equal 0, get_json("m1", "/rewards/views/rewards_balances/#{ACCOUNT}").last.dig("data", "balance")
     rows = get_json("m1", "/rewards/views/rewards_statement/#{ACCOUNT}").last.dig("data", "rows")
-    assert_equal [["earned", 100, START], ["expired", -100, "2026-03-11T10:00:00.000Z"]],
-                 rows.map { |row| row.values_at("kind", "points", "time") }
+    assert_equal([["earned", 100, START], ["expired", -100, "2026-03-11T10:00:00.000Z"]],
+                 rows.map { |row| row.values_at("kind", "points", "time") })
   end
 
   def test_the_cors_preflight_and_headers
