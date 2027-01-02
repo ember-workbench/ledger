@@ -21,9 +21,7 @@ To also run the stores on PostgreSQL and MySQL, set `LEDGER_DATABASE_URL` and `L
 
 ## Release
 
-The Workbench release kit is in `scripts/release-kit/` (a copy) and `release-kit.json`. Do not
-edit the copy or `.github/workflows/release.yml`. Change `release-kit.json`, then run
-`node scripts/release-kit/release-kit.mjs`.
+The release workflow in `.github/workflows/release.yml` pins the Workbench release kit.
 
 Release with:
 
