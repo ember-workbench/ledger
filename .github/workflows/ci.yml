@@ -1,15 +1,17 @@
-name: CI
+name: ci
 
 on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
 
 permissions:
   contents: read
 
 jobs:
   ruby:
+    if: github.event.pull_request.draft != true
     name: Ruby (memory, SQLite, Postgres, MySQL)
     runs-on: ubuntu-latest
     services:
@@ -50,6 +52,7 @@ jobs:
       - run: bundle exec rake test
 
   site:
+    if: github.event.pull_request.draft != true
     name: Site (the pages are current, the links resolve, Prettier)
     runs-on: ubuntu-latest
     steps:
@@ -67,6 +70,7 @@ jobs:
       - run: pnpm format:site
 
   node:
+    if: github.event.pull_request.draft != true
     name: Node (memory, SQLite, Postgres, MySQL)
     runs-on: ubuntu-latest
     services:
@@ -107,6 +111,7 @@ jobs:
       - run: pnpm build
 
   python:
+    if: github.event.pull_request.draft != true
     name: Python ${{ matrix.python }} (memory, SQLite, Postgres, MySQL)
     runs-on: ubuntu-latest
     strategy:
@@ -159,6 +164,7 @@ jobs:
         run: uv run --with "django>=5.2,<6" pytest ledger-django/tests
 
   rewards:
+    if: github.event.pull_request.draft != true
     name: Rewards demo (Ruby, the app in Chromium)
     runs-on: ubuntu-latest
     env:
@@ -190,3 +196,18 @@ jobs:
           LEDGER_E2E_SERVERS: node,rails
       - if: failure()
         run: cat examples/rewards/rails.log
+
+  health:
+    if: github.event.pull_request.draft != true
+    name: health
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: pipx install lizard==1.26.2
+      - run: npx -y @skillsaw/cli@0.26.0 quality gate

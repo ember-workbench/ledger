@@ -11,8 +11,6 @@ export default tseslint.config(
       '.claude/**',
       // `pnpm build` of packages/server writes this copy of conformance/.
       'packages/server/conformance/**',
-      // The Workbench release kit: a locked copy (scripts/release-kit/lock.json).
-      'scripts/release-kit/**',
       // The shared Ember Workbench footer: copies of the kit, written by its script.
       'scripts/workbench-footer/**',
       // The built demo app (pnpm site:demo).

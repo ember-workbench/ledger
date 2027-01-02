@@ -7,7 +7,7 @@
     "node": ">=22.12.0"
   },
   "scripts": {
-    "test": "pnpm -r test && node --test scripts/release-kit.test.mjs",
+    "test": "pnpm -r test",
     "typecheck": "pnpm -r typecheck",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
@@ -17,8 +17,7 @@
     "site:test": "node --test scripts/build-site.test.mjs",
     "site:demo": "pnpm --filter rewards-demo-app build --outDir ../../../site/demo --emptyOutDir",
     "site:card": "node scripts/workbench-footer/card.mjs site/index.html site/social-card.png",
-    "format:site": "prettier --check site/_src site/site.css site/site.js scripts/build-site.mjs scripts/build-site.test.mjs",
-    "release": "pnpm build && node scripts/release-kit/publish.mjs"
+    "format:site": "prettier --check site/_src site/site.css site/site.js scripts/build-site.mjs scripts/build-site.test.mjs"
   },
   "devDependencies": {
     "@changesets/cli": "^3.2.0",

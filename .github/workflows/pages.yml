@@ -12,6 +12,9 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  workflow_run:
+    workflows: [release]
+    types: [completed]
 
 concurrency:
   group: pages
@@ -23,6 +26,11 @@ permissions:
 jobs:
   # The build and the deploy are two jobs, as on the other Workbench sites.
   build:
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       startsWith(github.event.workflow_run.head_branch, 'v'))
     permissions:
       contents: read
       pages: read
